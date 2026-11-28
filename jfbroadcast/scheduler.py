@@ -214,7 +214,8 @@ class ScheduleManager:
         for n, src in enumerate(sources):
             if src.get("type") == "youtube":         # a YouTube video, playlist or channel URL
                 try:
-                    _, items, _ = youtube.list_source(src.get("id"), src.get("limit"))
+                    _, items, _ = youtube.list_source(src.get("id"), youtube.source_limit(src))
+                    items, _ = youtube.length_filter(items, src.get("min_minutes"), src.get("max_minutes"))
                 except Exception as e:
                     log.warning("YouTube source %s failed: %s", src.get("name") or src.get("id"), e)
                     self.source_errors.setdefault(ch["id"], []).append(f"YouTube ({src.get('name') or src.get('id')}): {e}")
@@ -512,6 +513,68 @@ class ScheduleManager:
             self._save_state(cid)
         log.info("channel %s: skipped %s", ch.get("name"), label)
         self.ensure(ch, now)
+        return label
+
+    def skip_failed(self, ch, at=None):
+        """A program couldn't be played (a YouTube 403, a broken file): drop the rest of it from `at` on, with its
+        later parts and breaks, and move what comes after it up so the next program starts right away. Time slots
+        and marathons keep their times; the gap before one gets filler or an "Up Next" card."""
+        cid = ch["id"]
+        at = at or time.time()
+        with self.lock(cid):
+            st = self._load_state(cid)
+            tl = st["timeline"]
+            i = next((n for n, e in enumerate(tl) if e["s"] <= at + 0.5 < e["s"] + e["d"]), None)
+            if i is None:
+                return None
+            cur = tl[i]
+            iid = (cur.get("i") or {}).get("id")
+            j = i + 1
+            while j < len(tl):                      # the program's own later parts and the breaks between them
+                e = tl[j]
+                if e["k"] == "program" and e.get("p") and (e.get("i") or {}).get("id") == iid:
+                    j += 1
+                elif e["k"] == "commercial" or (e["k"] == "bumper" and e.get("place") in ("into_break", "out_of_break")):
+                    j += 1
+                else:
+                    break
+            while j > i + 1 and tl[j - 1]["k"] != "program":    # breaks after its last part belong to what follows
+                j -= 1
+            cut = max(at, cur["s"])
+            if cut - cur["s"] < 10:              # failed right at the start: take it out of the guide altogether
+                cut = cur["s"]
+            end = tl[j - 1]["s"] + tl[j - 1]["d"]
+            shift = max(0.0, end - cut)
+            if cut > cur["s"] + 0.05:
+                cur["d"] = round(cut - cur["s"], 3)
+                cur["cut"] = True
+                del tl[i + 1:j]
+                k = i + 1
+            else:
+                del tl[i:j]
+                k = i
+            slot = cur.get("slot")
+            anchor = next((n for n in range(k, len(tl)) if tl[n].get("slot") and tl[n].get("slot") != slot), len(tl))
+            for e in tl[k:anchor]:
+                e["s"] = round(e["s"] - shift, 3)
+            if anchor < len(tl):                    # a time slot or marathon ahead keeps its time: fill up to it
+                while anchor > k and tl[anchor - 1]["k"] in ("slate", "filler"):    # old padding goes; re-fill
+                    del tl[anchor - 1]
+                    anchor -= 1
+                t = tl[anchor - 1]["s"] + tl[anchor - 1]["d"] if anchor > k else cut
+                fill, limit = [], tl[anchor]["s"]
+                pool = self._pool_ready(ch) or Pool()
+                while limit - t >= MIN_GAP:         # shorter programs that fit, then filler / an Up Next card
+                    t2 = self._fit_before(ch, st, pool, t, limit, fill, ch.get("breaks") or {})
+                    if t2 <= t + 0.01:
+                        break
+                    t = t2
+                if limit - t > 0.01:
+                    fill.append({"s": t, "d": round(tl[anchor]["s"] - t, 3), "k": "slate", "i": None})
+                tl[anchor:anchor] = fill
+            self._save_state(cid)
+        label = (cur.get("i") or {}).get("title") or cur["k"]
+        log.info("channel %s: %s couldn't be played; moved on to what's next", ch.get("name"), label)
         return label
 
     def rebuild_now(self, ch, now=None):

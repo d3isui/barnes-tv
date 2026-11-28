@@ -199,3 +199,7 @@ input[type=color] { width: 100%; height: 38px; border: 1px solid var(--line); bo
 .replans .spin { margin-right: 6px; color: var(--accent); }
 .zoomgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 22px; margin-bottom: 8px; }
 .zoomgrid b { display: block; font-weight: 600; margin: 2px 0 4px; }
+.ytopts { gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+.ytopts .f { flex: 1; min-width: 150px; }
+.chip.yt { cursor: pointer; }
+.chip.yt.editing { outline: 2px solid var(--accent); }

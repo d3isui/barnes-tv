@@ -175,23 +175,42 @@ def _item(e, channel=None, channel_id=None, pos=0):
             "chapters": [c.get("start_time") for c in (e.get("chapters") or []) if c.get("start_time")], "pos": pos}
 
 
+def source_limit(src_or_limit):
+    """How many videos to take from a playlist / channel: a number, or 0 for all of them (default 500)."""
+    v = src_or_limit.get("limit") if isinstance(src_or_limit, dict) else src_or_limit
+    try:
+        return max(0, int(v)) if v not in (None, "") else LIST_LIMIT_DEFAULT
+    except (TypeError, ValueError):
+        return LIST_LIMIT_DEFAULT
+
+
+def length_filter(items, min_minutes=None, max_minutes=None):
+    """(kept, dropped) by the source's own shortest/longest settings (minutes; empty or 0 = no limit)."""
+    lo = float(min_minutes or 0) * 60
+    hi = float(max_minutes or 0) * 60
+    kept = [i for i in items if i["duration"] >= lo and (not hi or i["duration"] <= hi)]
+    return kept, len(items) - len(kept)
+
+
 def list_source(url, limit=None):
     """Every playable video of a YouTube URL, in viewing order (playlists as listed, channels oldest first).
-    Returns (title, items, skipped)."""
+    limit: how many to take (the newest of a channel, the first of a playlist); 0 = all. Returns (title, items, skipped)."""
     url = normalize_url(url)
-    limit = int(limit or LIST_LIMIT_DEFAULT)
+    limit = source_limit(limit)
+    end = ["--playlist-end", str(limit)] if limit else []
+    wait = 300 if limit and limit <= 1000 else 1800        # every video of a big channel takes a while to list
     kind = kind_of(url)
     if kind == "video":
         d = _run(["-J", "--no-playlist", url], timeout=90)
         it = _item(d)
         return d.get("title") or url, ([it] if it else []), (0 if it else 1)
-    d = _run(["-J", "--flat-playlist", "--playlist-end", str(limit), url], timeout=300)
+    d = _run(["-J", "--flat-playlist", *end, url], timeout=wait)
     entries = d.get("entries") or []
     # a channel URL that still came back as a list of tabs: use its Videos tab
     if entries and all((e.get("_type") == "playlist" or e.get("ie_key") == "YoutubeTab") and not e.get("duration")
                        for e in entries if e):
         vids = next((e for e in entries if e and "videos" in str(e.get("url", "")).lower()), entries[0])
-        d = _run(["-J", "--flat-playlist", "--playlist-end", str(limit), vids.get("url")], timeout=300)
+        d = _run(["-J", "--flat-playlist", *end, vids.get("url")], timeout=wait)
         entries = d.get("entries") or []
     owner, owner_id = d.get("channel") or d.get("uploader"), d.get("channel_id") or d.get("uploader_id")
     items, skipped = [], 0

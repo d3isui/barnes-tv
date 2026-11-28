@@ -709,12 +709,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(youtube.update_status())
         if action == "inspect" and method == "GET":         # what a URL holds (when it's added to a channel)
             try:
-                title, items, skipped = youtube.list_source(qs.get("url", ""), qs.get("limit"))
+                title, items, skipped = youtube.list_source(qs.get("url", ""), youtube.source_limit(qs.get("limit")))
             except Exception as e:
                 return self.error(400, str(e))
+            items, by_length = youtube.length_filter(items, qs.get("min"), qs.get("max"))
             url = youtube.normalize_url(qs.get("url", ""))
             return self.json({"title": title, "kind": youtube.kind_of(url), "url": url, "videos": len(items),
-                              "skipped": skipped, "hours": round(sum(i["duration"] for i in items) / 3600, 1)})
+                              "skipped": skipped, "by_length": by_length,
+                              "hours": round(sum(i["duration"] for i in items) / 3600, 1)})
         if action == "test" and method == "GET":            # can we actually play it? (checks cookies + runtime)
             try:
                 _, items, _ = youtube.list_source(qs.get("url") or "https://www.youtube.com/watch?v=jNQXAC9IVRw", 1)

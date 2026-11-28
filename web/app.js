@@ -289,22 +289,46 @@ function sourcePicker(id, title, help) {
       <select id="${id}-list" class="big"><option value="">Choose…</option></select>
       <input type="url" id="${id}-yt" class="big" placeholder="Paste a YouTube video, playlist or channel link" style="display:none">
       <button type="button" class="btn small" id="${id}-add">Add</button>
-    </div><div class="sub" id="${id}-ytnote" style="display:none;margin-top:4px"></div></div>`;
+    </div>
+    <div class="row ytopts" id="${id}-ytopts" style="display:none">
+      <label class="f">Videos to take <span class="sub">(0 = all)</span><input type="number" id="${id}-ytn" min="0" step="50" value="500"></label>
+      <label class="f">Skip shorter than <span class="sub">(minutes)</span><input type="number" id="${id}-ytmin" min="0" step="1" placeholder="no limit"></label>
+      <label class="f">Skip longer than <span class="sub">(minutes)</span><input type="number" id="${id}-ytmax" min="0" step="1" placeholder="no limit"></label>
+    </div>
+    <div class="sub" id="${id}-ytnote" style="display:none;margin-top:4px"></div></div>`;
 }
 function wireSourcePicker(id, list, onChange = () => { }) {
   const chips = $(`#${id}-chips`), type = $(`#${id}-type`), q = $(`#${id}-q`), sel = $(`#${id}-list`);
-  const yt = $(`#${id}-yt`), ytnote = $(`#${id}-ytnote`);
+  const yt = $(`#${id}-yt`), ytnote = $(`#${id}-ytnote`), ytopts = $(`#${id}-ytopts`);
+  const ytn = $(`#${id}-ytn`), ytmin = $(`#${id}-ytmin`), ytmax = $(`#${id}-ytmax`);
+  let ytEdit = -1;           // index of the YouTube source being changed (clicked chip), or -1 when adding
+  const ytMeta = (s) => {
+    const bits = [];
+    if (!/watch\?|youtu\.be\//.test(s.id)) bits.push(+s.limit === 0 ? "all videos" : `${/list=/.test(s.id) ? "first" : "newest"} ${s.limit ?? 500}`);
+    if (+s.min_minutes || +s.max_minutes) bits.push(+s.min_minutes && +s.max_minutes ? `${s.min_minutes}–${s.max_minutes} min` : +s.min_minutes ? `≥ ${s.min_minutes} min` : `≤ ${s.max_minutes} min`);
+    return bits.length ? ` <span class="sub">· ${bits.join(" · ")}</span>` : "";
+  };
   const draw = () => {
-    chips.innerHTML = list.length ? list.map((s, i) => `<span class="chip" ${s.type === "youtube" ? `title="${esc(s.id)}"` : ""}><b>${s.type === "youtube" ? "▶ YouTube" : esc(s.type)}</b>${esc(s.name)}<button type="button" data-i="${i}">×</button></span>`).join("")
+    chips.innerHTML = list.length ? list.map((s, i) => s.type === "youtube"
+      ? `<span class="chip yt ${ytEdit === i ? "editing" : ""}" title="${esc(s.id)} (click to change)" data-yt="${i}"><b>▶ YouTube</b>${esc(s.name)}${ytMeta(s)}<button type="button" data-i="${i}">×</button></span>`
+      : `<span class="chip"><b>${esc(s.type)}</b>${esc(s.name)}<button type="button" data-i="${i}">×</button></span>`).join("")
       : '<span class="sub">None</span>';
-    $$("button", chips).forEach((b) => (b.onclick = () => { list.splice(+b.dataset.i, 1); draw(); onChange(); }));
+    $$("[data-yt]", chips).forEach((c) => (c.onclick = (e) => {
+      if (e.target.closest("button")) return;
+      const s = list[+c.dataset.yt];
+      ytEdit = +c.dataset.yt; type.value = "youtube"; ytMode();
+      yt.value = s.id; ytn.value = s.limit ?? 500; ytmin.value = s.min_minutes || ""; ytmax.value = s.max_minutes || "";
+      $(`#${id}-add`).textContent = "Update"; ytnote.textContent = "Change the settings, then click Update."; draw();
+    }));
+    $$("button", chips).forEach((b) => (b.onclick = () => { list.splice(+b.dataset.i, 1); if (ytEdit >= 0) { ytEdit = -1; $(`#${id}-add`).textContent = "Add"; } draw(); onChange(); }));
   };
   let cache = {};
   const ytMode = () => {
     const on = type.value === "youtube";
     q.style.display = sel.style.display = on ? "none" : ""; yt.style.display = on ? "" : "none";
-    ytnote.style.display = on ? "" : "none";
-    if (on && !ytnote.textContent) ytnote.textContent = "A video, a playlist or a whole channel (its newest 500 videos). They play straight from YouTube; nothing is downloaded.";
+    ytnote.style.display = ytopts.style.display = on ? "" : "none";
+    if (on && !ytnote.textContent) ytnote.textContent = "A video, a playlist or a whole channel. From a channel, the newest videos are taken; from a playlist, the first ones (0 = all of them, which can take a few minutes for a big channel). They play straight from YouTube; nothing is downloaded.";
+    if (!on && ytEdit >= 0) { ytEdit = -1; $(`#${id}-add`).textContent = "Add"; draw(); }
     return on;
   };
   const load = async () => {
@@ -323,13 +347,22 @@ function wireSourcePicker(id, list, onChange = () => { }) {
     const url = yt.value.trim();
     if (!url) return;
     const btn = $(`#${id}-add`);
-    btn.disabled = true; ytnote.innerHTML = '<span class="spin"></span> Reading that from YouTube… (a big channel can take a minute)';
+    const limit = Math.max(0, Math.round(+ytn.value || 0)), mn = Math.max(0, +ytmin.value || 0), mx = Math.max(0, +ytmax.value || 0);
+    if (mn && mx && mn >= mx) { ytnote.textContent = "⚠ “Skip shorter than” must be less than “Skip longer than”."; return; }
+    btn.disabled = true;
+    ytnote.innerHTML = `<span class="spin"></span> Reading that from YouTube… ${limit === 0 || limit > 1000 ? "(every video of a big channel can take a few minutes)" : "(a big channel can take a minute)"}`;
     try {
-      const r = await api("GET", `youtube/inspect?url=${encodeURIComponent(url)}`);
-      if (!r.videos) throw new Error(r.skipped ? "Nothing playable there (live streams, upcoming premieres and private videos are left out)." : "No videos found there.");
+      const r = await api("GET", `youtube/inspect?url=${encodeURIComponent(url)}&limit=${limit}&min=${mn}&max=${mx}`);
+      if (!r.videos) throw new Error(r.by_length ? `All ${r.by_length} videos are outside the length limits.` : r.skipped ? "Nothing playable there (live streams, upcoming premieres and private videos are left out)." : "No videos found there.");
       const what = r.kind === "channel" ? "channel" : r.kind === "playlist" ? "playlist" : "video";
-      if (!list.some((s) => s.type === "youtube" && s.id === r.url)) list.push({ type: "youtube", id: r.url, name: r.kind === "video" ? r.title : `${r.title} (${what}, ${r.videos} videos)` });
-      ytnote.textContent = `✓ Added: ${r.title}: ${r.videos} video${r.videos === 1 ? "" : "s"}, ${r.hours} hours` + (r.skipped ? ` (${r.skipped} skipped: live, upcoming, private or deleted)` : "") + ".";
+      const src = { type: "youtube", id: r.url, name: r.kind === "video" ? r.title : `${r.title} (${what}, ${r.videos} videos)`, limit };
+      if (mn) src.min_minutes = mn;
+      if (mx) src.max_minutes = mx;
+      const at = ytEdit >= 0 ? ytEdit : list.findIndex((s) => s.type === "youtube" && s.id === r.url);
+      if (at >= 0) list[at] = src; else list.push(src);
+      ytnote.textContent = `✓ ${ytEdit >= 0 ? "Updated" : "Added"}: ${r.title}: ${r.videos} video${r.videos === 1 ? "" : "s"}, ${r.hours} hours` +
+        (r.by_length ? `; ${r.by_length} left out for their length` : "") + (r.skipped ? `; ${r.skipped} skipped (live, upcoming, private or deleted)` : "") + ".";
+      ytEdit = -1; btn.textContent = "Add";
       yt.value = ""; draw(); onChange();
     } catch (e) { ytnote.textContent = "⚠ " + e.message; }
     finally { btn.disabled = false; }
@@ -602,7 +635,7 @@ async function showChannel(id) {
     $("#save").classList.add("dirty");
     $("#unsaved").style.display = "";
   }
-  const pickerBits = /-(q|list|type|yt)$/;
+  const pickerBits = /-(q|list|type|yt|ytn|ytmin|ytmax)$/;
   ["input", "change"].forEach((ev) => $(".editor").addEventListener(ev, (e) => {
     if (e.target.matches("input, select, textarea") && !pickerBits.test(e.target.id || "") && !e.target.closest("[data-nodirty]") &&
       !["logofile", "hlfile", "pv_slide"].includes(e.target.id)) {

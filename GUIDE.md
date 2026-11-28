@@ -406,11 +406,21 @@ in the type menu, paste a link and click **Add**:
 
 - **A video**: `https://www.youtube.com/watch?v=…` or `https://youtu.be/…`.
 - **A playlist**: any link with `list=…` in it.
-- **A whole channel**: `https://www.youtube.com/@name` (or a `/channel/…` link). Its newest 500 videos are used,
-  played oldest first; playlists play in their own order.
+- **A whole channel**: `https://www.youtube.com/@name` (or a `/channel/…` link). Its videos play oldest first;
+  playlists play in their own order.
 
-The app reads the link right away and says how many videos and hours it found. Live streams, upcoming premieres,
-private and deleted videos are left out. YouTube links work in time slots and marathons too, and as filler.
+Before clicking **Add** you can set, for that link:
+
+- **Videos to take**: 500 by default: the newest 500 of a channel, or the first 500 of a playlist. Set any number,
+  for example 100, or **0 for every video**. Listing every video of a big channel can take a few minutes, when you add
+  it and each time the library is re-read.
+- **Skip shorter than** and **Skip longer than** (minutes): leave out Shorts and clips, or hours-long streams and
+  compilations. Empty means no limit. These apply after "videos to take": the newest 100, minus any outside the limits.
+
+The app reads the link right away and says how many videos and hours it found, and how many were left out for their
+length. Live streams, upcoming premieres, private and deleted videos are always left out. Each YouTube link shows as a
+chip with its settings; **click the chip to change them**, then click **Update**. YouTube links work in time slots
+and marathons too, and as filler.
 
 **How YouTube videos behave on a channel**
 
@@ -457,8 +467,11 @@ it. Treat it like a password: anyone with it can use your YouTube account.
   change things at any time and break it until yt-dlp catches up. yt-dlp's developers warn that accounts used with it
   can, rarely, be flagged; if that worries you, sign in with a secondary account.
 - Picture quality follows **Settings → Video → Resolution** (720p by default).
-- If a video can't be played (removed, region-blocked, needs a sign-in), the channel shows "Please Stand By" until
-  the next program, and the channel's **Log** says why.
+- **If a video can't be played** (a 403 from YouTube, removed, region-blocked, needs a sign-in), the channel moves
+  straight on to the next program instead of waiting: everything after it moves up, and the guide updates. Time slots
+  and marathons keep their times; if the gap before one is too short for another program, filler or an "Up Next"
+  card fills it. After 5 failures in a row the channel shows "Please Stand By" until the next program. The channel's
+  **Log** says what went wrong.
 
 ---
 
@@ -976,8 +989,9 @@ viewer tunes in ──► session: one ffmpeg per program (seeks to the right sp
 
 - Schedules are planned ahead and saved, so the guide is always accurate and tuning in drops you into the middle of
   whatever is "on". When the library changes, only the future schedule is affected.
-- If a file can't be played, the channel shows a "Please Stand By" colour-bars card until the next program. Details go
-  to that channel's **Log**. **⏭ Skip what's on** gets past it without waiting.
+- If a program can't be played (a broken or missing file, a YouTube error), the channel moves straight on to the next
+  program, and everything after it moves up (time slots and marathons keep their times). After 5 failures in a row
+  it shows a "Please Stand By" colour-bars card until the next program instead. Details go to that channel's **Log**.
 - Everything the app stores is in the `data` folder: settings, channels, schedules (`data/state`), cached library
   lists, logos, fonts and branding. Delete `data/state` to throw away all schedules.
 

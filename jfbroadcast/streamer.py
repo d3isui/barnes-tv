@@ -543,6 +543,19 @@ class ChannelSession(BaseSession):
         p = self.app.store.data_dir / "logos" / f"{ch['id']}.png"
         return str(p) if (ch.get("logo") or {}).get("file") and p.exists() else None
 
+    def _skip_failed(self, entry, why):
+        """A program that can't be played: tell the schedule to move on (what's next starts now). Returns the entry
+        to play instead, or None when too many in a row have failed (then a "Please Stand By" card is shown)."""
+        self.fail_streak = getattr(self, "fail_streak", 0) + 1
+        if self.fail_streak > 5:
+            self.logf(f"{self.fail_streak - 1} programs in a row couldn't be played; showing a standby card")
+            return None
+        title = (entry.get("i") or {}).get("title")
+        self.logf(f"couldn't play {title} ({why}); moving on to what's next")
+        at = max(time.time(), entry["s"])
+        self.app.sched.skip_failed(self._channel(), at)
+        return self._entry_after(self._channel(), at - 0.5)
+
     def _start(self, entry, ts, offset=None, force_kind=None, burst=0.0):
         """Launch ffmpeg for a timeline entry (or a slate for its remainder)."""
         ch = self._channel()
@@ -589,7 +602,12 @@ class ChannelSession(BaseSession):
             try:
                 src, headers, audio_src, audio_headers = self._source(item, info)
             except (youtube.YouTubeError, subprocess.TimeoutExpired, OSError) as e:
-                self.logf(f"YouTube: couldn't play {item.get('title')}: {e}")
+                if kind == "program":
+                    nxt = self._skip_failed(entry, f"YouTube: {e}")
+                    if nxt is not None:
+                        return self._start(nxt, ts, offset=0.0, burst=burst)
+                else:
+                    self.logf(f"YouTube: couldn't play {item.get('title')}: {e}")
                 return self._start(entry, ts, offset=offset, force_kind="error")    # "Please Stand By" until next
             up = None
             un = ch.get("up_next") or {}
@@ -786,11 +804,20 @@ class ChannelSession(BaseSession):
                         cur = self._start(cur.entry, cur.ts + max(elapsed, 0.0) + GUARD, offset=cur.offset + max(elapsed, 0.0))
                         cur.next_at = end
                         continue
+                    if failed and cur.kind == "program" and cur.entry and cur.entry.get("i"):
+                        # don't sit on a standby card until the next show: move what's next up and play it now
+                        why = (list(cur.proc.errors)[-1:] or ["it stopped early"])[0][:160]
+                        e = self._skip_failed(cur.entry, why)
+                        if e is not None:
+                            cur = self._start_synced(e, cur.ts + max(elapsed, 0.0) + GUARD)
+                            continue
                     slate = dict(cur.entry or {}, s=end - short, d=short)
                     cur = self._start(slate, cur.ts + max(elapsed, 0.0) + GUARD, offset=0.0,
                                       force_kind="error" if failed and cur.kind in playable else "slate")
                     cur.next_at = end
                     continue
+                if cur.kind == "program":
+                    self.fail_streak = 0                 # a program played through: reset the "failed in a row" count
                 if nxt is None:
                     e = self._entry_after(self._channel(), cur.next_at)
                     cur = self._start_synced(e, cur.ts + cur.duration + GUARD)
