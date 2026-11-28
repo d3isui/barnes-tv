@@ -270,8 +270,17 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         session = self.app.sessions.get(ch)
-        q = session.broadcast.subscribe()
+        from .viewers import describe
+        hosts = {d.get("host"): d.get("name") for d in self.app.sessions._cast_devices()}   # Google TVs by name
+        who = describe(self.client_address[0], self.headers.get("User-Agent"), qs,
+                       self.app.store.settings.get("jellyfin_url", ""), hosts)
+        q = session.broadcast.subscribe(who=who)
         self.close_connection = True
+        # a viewer that stops reading (TV switched off, Wi-Fi gone) is let go after 45 s instead of hanging on
+        try:
+            self.connection.settimeout(45)
+        except OSError:
+            pass
         try:
             self.send_response(200)
             self.send_header("Content-Type", "video/mp2t")
@@ -279,7 +288,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
-            log.info("viewer %s tuned to %s %s", self.client_address[0], ch["number"], ch["name"])
+            log.info("viewer %s (%s) tuned to %s %s", self.client_address[0], who["label"], ch["number"], ch["name"])
             while True:
                 try:
                     chunk = q.get(timeout=20)
@@ -290,6 +299,8 @@ class Handler(BaseHTTPRequestHandler):
                 if chunk is None:
                     break
                 self.wfile.write(chunk)
+                q.who["bytes"] += len(chunk)
+                q.who["last"] = time.time()
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
             pass
         finally:
@@ -854,6 +865,16 @@ class Handler(BaseHTTPRequestHandler):
             sched.rebuild_async(cid, on_done=lambda: app.sessions.reload(cid),
                                 mode="now" if action == "rebuild_now" else "refresh")
             return self.json(self.channel_summary(store.channel(cid)))
+        if action == "viewers" and method == "GET":
+            sess = app.sessions.status().get(cid) or {}
+            return self.json(sess.get("watchers") or [])
+        m = re.fullmatch(r"viewers/([^/]+)/kick", action or "")
+        if m and method == "POST":                        # disconnect one viewer (a ghost connection)
+            s = app.sessions.active.get(cid)
+            if not s or not s.broadcast.kick(m.group(1)):
+                return self.error(404, "that viewer isn't connected any more")
+            log.info("viewer %s disconnected from %s by the admin", m.group(1), ch["name"])
+            return self.json({"ok": True})
         if action == "status" and method == "GET":        # is a background re-plan still running?
             job = sched.jobs.get(cid) or {}
             return self.json({"rebuilding": sched.busy(cid), "since": job.get("started")})

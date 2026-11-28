@@ -655,6 +655,26 @@ language. The channel's Log also notes the subtitle decision for every show.
 
 A channel only runs ffmpeg while someone watches it, and several viewers of the same channel share one stream.
 
+### Who's watching
+
+When a channel has viewers, its card on the **Channels** page shows a red **● N watching** badge. Click it to see each
+connection:
+
+| Shown as | What it is |
+| --- | --- |
+| **TV page in Chrome on Windows** (or similar) | Someone has `/tv` open in a browser. |
+| **TV app (device model)** | The Barnes TV app on a Google TV or Android TV device. |
+| **Jellyfin (someone is watching in a Jellyfin app)** | The connection comes from your Jellyfin server. Jellyfin pulls the stream for whoever is watching it under Live TV, so the actual device appears in Jellyfin's own **Dashboard → Activity**. |
+| **Plex / Channels DVR / Emby** | Those apps' tuners. |
+| **An ffmpeg-based player** | Something that uses ffmpeg to read the stream, such as Plex, Emby or a recorder. |
+| **Chromecast: Living Room** | A cast session. Chromecasts share one feed. |
+| **VLC, Kodi, TiviMate**… | IPTV players, by name where they say it. |
+
+Each row also shows the device's IP address and network name (when your router supplies one), how long it has
+been connected, and how much it has received. A red **not receiving for N s** means the device has stopped reading.
+The server drops such a connection by itself after 45 seconds. **Disconnect** drops a connection at once; a real
+player will usually just reconnect.
+
 ### In a browser
 
 Open `http://<broadcast-server>:8420/tv` (or **▶ Watch TV** in the admin page) and click to turn the TV on. Then use
@@ -1028,6 +1048,13 @@ viewer tunes in ──► session: one ffmpeg per program (seeks to the right sp
 - **YouTube videos stop playing**, or "Please Stand By" on YouTube programs: **Settings → YouTube → Update YouTube
   support**, then **Test playback**. If it asks you to confirm you're not a bot, or the video is private,
   age-restricted or members-only, [sign in](#youtube). The channel's Log has the exact message.
+- **A channel says someone is watching, but nobody is**: click the **● watching** badge to see who. The usual
+  suspects:
+  - **Jellyfin**: a Jellyfin app (often a TV left on Live TV, or a recording) is still playing it. Stop it there.
+  - **TV app**: the TV was put to standby while on the channel. Versions of the app before 1.3 kept playing in
+    standby, so rebuild and reinstall the app.
+  - **A forgotten browser tab** with `/tv` open.
+  Anything that stops reading is let go after 45 seconds by itself.
 - **Clock shows the wrong time**: the clock uses the Broadcast machine's time zone.
 - **The admin page looks out of date after an update**: reload it once (Ctrl+F5). From 1.19.2 on, it reloads itself.
 

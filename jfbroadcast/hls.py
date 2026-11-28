@@ -36,7 +36,7 @@ class HLSStream:
         self.last_access = self.started = time.time()
         self.stopped = False
         self.session = app.sessions.get(ch)
-        self.q = self.session.broadcast.subscribe(backlog=True)   # start with up to ~20 s already buffered
+        self.q = self.session.broadcast.subscribe(backlog=True, who={"kind": "hls", "label": "Chromecast / HLS"})
         ext = "m4s" if self.fmt == "fmp4" else "ts"
         cmd = [app.ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-fflags", "+genpts",
                "-f", "mpegts", "-i", "pipe:0", "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy",

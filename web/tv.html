@@ -190,6 +190,8 @@
     #blackout .hint.gone { opacity: 0; }
     #power { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(#111827, #000); cursor: pointer; z-index: 50;
       text-align: center; padding: 24px; }
+    svg.ic { width: 1em; height: 1em; display: inline-block; vertical-align: -0.125em; }
+    #power .b svg.ic { width: 60px; height: 60px; }
     #power .b { font-size: 56px; width: 112px; height: 112px; border-radius: 50%; border: 3px solid #ef4444; display: grid; place-items: center;
       margin: 0 auto 20px; color: #ef4444; box-shadow: 0 0 30px #ef444466; }
     #power .wordmark { width: min(520px, 80vw); display: block; margin: 0 auto 28px; filter: drop-shadow(0 0 18px #3b82f655); }
@@ -222,14 +224,14 @@
     <button data-a="down" aria-label="Channel down"><i>▼</i><span>Ch −</span></button>
     <button data-a="up" aria-label="Channel up"><i>▲</i><span>Ch +</span></button>
     <div class="sep"></div>
-    <button data-a="guide" aria-label="Guide"><i>☰</i><span>Guide</span></button>
-    <button data-a="info" aria-label="Info"><i>ⓘ</i><span>Info</span></button>
+    <button data-a="guide" aria-label="Guide"><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></i><span>Guide</span></button>
+    <button data-a="info" aria-label="Info"><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r="0.6" fill="currentColor"/></svg></i><span>Info</span></button>
     <button data-a="mute" aria-label="Mute"><i id="muteicon">🔊</i><span>Sound</span></button>
     <button data-a="screen" id="screenbtn" aria-label="Turn the screen off, keep the sound"><i>🌙</i><span>Screen off</span></button>
     <span class="volbox"><input type="range" id="localvol" min="0" max="100" value="100" aria-label="Volume"></span>
     <div class="sep"></div>
     <button data-a="cast" aria-label="Cast to a TV"><i>📺</i><span>Cast</span></button>
-    <button data-a="full" id="fullbtn" aria-label="Fullscreen"><i>⛶</i><span>Full</span></button>
+    <button data-a="full" id="fullbtn" aria-label="Fullscreen"><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></i><span>Full</span></button>
   </div>
 
   <div id="remote"><div class="wrap">
@@ -248,7 +250,7 @@
     <div class="pad">
       <div class="rocker"><button data-a="up" aria-label="Channel up">▲</button><span>CH</span><button data-a="down" aria-label="Channel down">▼</button></div>
       <div class="center">
-        <button class="rbtn" data-a="guide"><i>☰</i>Guide</button>
+        <button class="rbtn" data-a="guide"><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></i>Guide</button>
         <button class="rbtn" data-a="numpad" id="numbtn"><i>#</i>Number</button>
         <button class="rbtn" data-a="mute" id="castmute"><i>🔇</i>Mute</button>
       </div>
@@ -259,7 +261,7 @@
       <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
       <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
       <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
-      <button data-k="back">⌫</button><button data-k="0">0</button><button data-k="go">✓</button></div></div>
+      <button data-k="back" aria-label="Delete"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h11v14H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg></button><button data-k="0">0</button><button data-k="go">✓</button></div></div>
     <button class="rbtn fixbtn" data-a="reload" title="Picture frozen or stuck loading? Load the channel on the TV again"><i>↻</i>Picture stuck? Restart the stream on the TV</button>
     <button class="stop" data-a="stopcast" id="stopbtn">Stop casting</button>
     <img src="/brand/wordmark.png?v=%%BRANDV%%" alt="%%BRAND%%" class="brandart" style="width:180px;margin:6px auto 0;opacity:.55;display:block">
@@ -275,7 +277,7 @@
       <button data-p="1">1</button><button data-p="2">2</button><button data-p="3">3</button>
       <button data-p="4">4</button><button data-p="5">5</button><button data-p="6">6</button>
       <button data-p="7">7</button><button data-p="8">8</button><button data-p="9">9</button>
-      <button data-p="back">⌫</button><button data-p="0">0</button><button data-p="go">✓</button></div>
+      <button data-p="back" aria-label="Delete"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h11v14H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg></button><button data-p="0">0</button><button data-p="go">✓</button></div>
     <button class="kids" id="lockkids">🧸 Go to a kids channel</button>
   </div></div>
 
@@ -284,7 +286,7 @@
 
   <div id="power"><div>
     <img src="/brand/wordmark.png?v=%%BRANDV%%" alt="%%BRAND%%" class="wordmark">
-    <div class="b">⏻</div><h2 id="powertitle">Turn on the TV</h2>
+    <div class="b"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></div><h2 id="powertitle">Turn on the TV</h2>
     <p id="powertext">Tap anywhere to start.</p>
     <p class="keyhelp"><kbd>↑</kbd><kbd>↓</kbd> channel · <kbd>+</kbd><kbd>−</kbd> volume · type a number · <kbd>G</kbd> guide · <kbd>I</kbd> info · <kbd>F</kbd> fullscreen · <kbd>C</kbd> cast</p>
   </div></div>

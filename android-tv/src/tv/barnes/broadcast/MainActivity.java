@@ -480,25 +480,22 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (web != null) web.onPause();
+        if (web != null) {
+            // stop streaming as soon as the app isn't in front (TV switched off, screensaver, another app). This
+            // has to happen before the WebView is paused: a paused page may never get to run it, and the box would
+            // keep pulling the channel all night.
+            web.evaluateJavascript("window.tvSuspend && tvSuspend()", null);
+            web.onPause();
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (web != null) web.onResume();
-    }
-
-    @Override
-    protected void onStop() {
-        super.onStop();
-        js("window.tvSuspend && tvSuspend()");      // stop streaming while the app is in the background
-    }
-
-    @Override
-    protected void onRestart() {
-        super.onRestart();
-        js("window.tvResume && tvResume()");
+        if (web != null) {
+            web.onResume();
+            js("window.tvResume && tvResume()");
+        }
     }
 
     @Override

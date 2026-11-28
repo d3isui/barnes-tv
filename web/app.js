@@ -215,6 +215,7 @@ async function showChannels() {
     };
     $$("[data-copy]").forEach((b) => (b.onclick = () => copy(b.dataset.copy)));
     $$("[data-cast]").forEach((b) => (b.onclick = () => castDialog(b.dataset.cast, b.dataset.name)));
+    $$("[data-viewers]").forEach((b) => (b.onclick = () => viewersDialog(b.dataset.viewers, b.dataset.name)));
   };
   await render();
   timer = setInterval(() => { if (!document.hidden && !$("input:focus")) render(); }, 15000);
@@ -237,7 +238,7 @@ function card(c) {
       <div style="flex:1;min-width:0"><div class="name">${esc(c.name)}</div>
       <div class="row" style="gap:6px">${c.type === "guide" ? '<span class="badge">Guide</span>' : c.type === "weather" ? '<span class="badge">Weather</span>' : ""}
       ${c.kids ? '<span class="badge" style="color:var(--green);border-color:var(--green)">🧸 Kids</span>' : c.locked ? '<span class="badge">🔒 Locked</span>' : ""}
-      ${c.enabled ? "" : '<span class="badge off">Off</span>'}${live ? `<span class="badge live">● ${c.session.viewers} watching</span>` : ""}${pool}</div></div></div>
+      ${c.enabled ? "" : '<span class="badge off">Off</span>'}${live ? `<button class="badge live" data-viewers="${c.id}" data-name="${esc(c.number + " " + c.name)}" title="Who's watching?">● ${c.session.viewers} watching</button>` : ""}${pool}</div></div></div>
     ${c.session && c.session.speed && c.session.speed < 0.95 ? `<div class="sub" style="color:var(--red)">⚠ Encoding at only ${c.session.speed}× real time — viewers will buffer. Try a faster preset, 720p, or a GPU encoder in Settings.</div>` : ""}
     ${body}
     ${c.pool && c.pool.error ? `<div class="sub" style="color:var(--red)">${esc(c.pool.error)}</div>` : ""}
@@ -246,6 +247,41 @@ function card(c) {
       <button class="btn small" data-cast="${c.id}" data-name="${esc(c.number + " " + c.name)}">Cast…</button>
       <button class="btn small" data-copy="${esc(c.stream_url)}">Copy stream URL</button></div>
   </div>`;
+}
+
+// --------------------------------------------------------------------------- who's watching
+const fmtSince = (sec) => sec < 90 ? `${sec} s` : sec < 5400 ? `${Math.round(sec / 60)} min` : `${(sec / 3600).toFixed(1)} h`;
+async function viewersDialog(channelId, label) {
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:50";
+  wrap.innerHTML = `<div class="card" style="width:min(620px,94vw)"><h2>Who's watching ${esc(label)}</h2>
+    <div id="vw-list" class="stack" style="gap:10px"><p class="sub">Loading…</p></div>
+    <p class="sub" style="margin-top:12px">Each connection to the channel's stream. <b>Jellyfin</b> means someone is watching in a Jellyfin app
+      (Jellyfin pulls the stream for them). Chromecasts share one feed. A device that stops reading is let go by itself after 45 seconds;
+      <b>Disconnect</b> drops one now (a real player just reconnects).</p>
+    <div class="row" style="margin-top:8px"><span class="spacer"></span><button class="btn" id="vw-close">Close</button></div></div>`;
+  document.body.appendChild(wrap);
+  let timer;
+  const close = () => { clearInterval(timer); wrap.remove(); };
+  wrap.onclick = (e) => { if (e.target === wrap) close(); };
+  $("#vw-close", wrap).onclick = close;
+  const draw = async () => {
+    let list;
+    try { list = await api("GET", `channels/${channelId}/viewers`); } catch (e) { $("#vw-list", wrap).innerHTML = `<p class="sub">${esc(e.message)}</p>`; return; }
+    $("#vw-list", wrap).innerHTML = list.length ? list.map((v) => `<div class="row" style="align-items:flex-start;gap:10px">
+      <div style="flex:1;min-width:0"><b>${esc(v.label || "Unknown")}</b>
+        <div class="sub">${v.ip ? esc(v.ip) : ""}${v.host ? ` · ${esc(v.host)}` : ""} · watching for ${fmtSince(v.seconds)}${v.bytes ? ` · ${(v.bytes / 1e6).toFixed(0)} MB sent` : ""}
+          ${v.idle > 15 && v.kind !== "hls" ? ` · <span style="color:var(--red)">not receiving for ${v.idle} s</span>` : ""}</div>
+        ${v.ua && v.kind !== "hls" ? `<div class="sub" style="opacity:.7;word-break:break-all">${esc(v.ua)}</div>` : ""}</div>
+      <button class="btn small" data-kick="${esc(v.id)}">Disconnect</button></div>`).join("")
+      : '<p class="sub">Nobody is connected right now. (The channel keeps running for a few seconds after the last viewer leaves.)</p>';
+    $$("[data-kick]", wrap).forEach((b) => (b.onclick = async () => {
+      try { await api("POST", `channels/${channelId}/viewers/${b.dataset.kick}/kick`); toast("Disconnected"); draw(); }
+      catch (e) { toast(e.message, true); }
+    }));
+  };
+  draw();
+  timer = setInterval(() => { if (document.body.contains(wrap)) draw(); else clearInterval(timer); }, 5000);
 }
 
 // --------------------------------------------------------------------------- casting

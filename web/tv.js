@@ -152,7 +152,7 @@ function tune(i, retry) {
     return;
   }
   const tok = unlockTok();
-  player = mpegts.createPlayer({ type: "mpegts", isLive: true, url: `${location.origin}/stream/${ch.id}.ts${tok ? "?unlock=" + encodeURIComponent(tok) : ""}` },
+  player = mpegts.createPlayer({ type: "mpegts", isLive: true, url: `${location.origin}/stream/${ch.id}.ts?via=${APP ? "app" : "tv"}${tok ? "&unlock=" + encodeURIComponent(tok) : ""}` },
     { enableWorker: true, lazyLoad: false, liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 16, liveBufferLatencyMinRemain: 3, enableStashBuffer: false });
   player.attachMediaElement(video);
   player.on(mpegts.Events.ERROR, (type, detail, info) => {

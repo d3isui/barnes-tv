@@ -117,6 +117,7 @@ class Broadcast:
 
     def __init__(self):
         self.subs = set()
+        self.who = {}            # queue -> description of the viewer (see viewers.describe)
         self.lock = threading.Lock()
         self.gops = deque()      # [pcr_at_start, [chunks], bytes]
         self.backlog_bytes = 0
@@ -124,8 +125,9 @@ class Broadcast:
         self.empty_since = time.time()
         self.total = 0
 
-    def subscribe(self, backlog=False):
+    def subscribe(self, backlog=False, who=None):
         q = queue.Queue(maxsize=2000 if backlog else 800)
+        info = dict(who or {}, since=time.time(), bytes=0, last=time.time(), id=f"v{id(q):x}")
         with self.lock:
             gops = list(self.gops) if backlog else list(self.gops)[-1:]
             if gops:
@@ -134,17 +136,42 @@ class Broadcast:
                     for chunk in g[1]:
                         q.put_nowait(chunk)
             self.subs.add(q)
+            self.who[q] = info
+        q.who = info
         return q
 
     def unsubscribe(self, q):
         with self.lock:
             self.subs.discard(q)
+            self.who.pop(q, None)
             if not self.subs:
                 self.empty_since = time.time()
 
     @property
     def count(self):
         return len(self.subs)
+
+    def viewers(self):
+        with self.lock:
+            return [dict(w) for w in self.who.values()]
+
+    def kick(self, vid):
+        """Disconnect one viewer (its connection ends; a real player reconnects by itself)."""
+        with self.lock:
+            for q, w in list(self.who.items()):
+                if w.get("id") == vid:
+                    self.subs.discard(q)
+                    self.who.pop(q, None)
+                    try:
+                        while True:
+                            q.get_nowait()
+                    except queue.Empty:
+                        pass
+                    q.put_nowait(None)
+                    if not self.subs:
+                        self.empty_since = time.time()
+                    return True
+        return False
 
     def _keep(self, data, keys, pcr):
         """Append to the GOP backlog, starting a new GOP at each keyframe and trimming old ones."""
@@ -180,6 +207,7 @@ class Broadcast:
                     dead.append(q)
             for q in dead:  # a viewer that can't keep up gets disconnected rather than stalling everyone
                 self.subs.discard(q)
+                self.who.pop(q, None)
                 try:
                     q.get_nowait()
                     q.put_nowait(None)
@@ -1130,9 +1158,33 @@ class Sessions:
         for s in list(self.active.values()):
             s.stop()
 
+    def _watchers(self, cid, s):
+        """Who's connected, with Chromecasts (which share one HLS feed) listed by name."""
+        out = []
+        for w in s.broadcast.viewers():
+            w["seconds"] = int(time.time() - w["since"])
+            w["idle"] = int(time.time() - w["last"])
+            if w.get("kind") == "hls":
+                names = [d["name"] for d in self._cast_devices() if d.get("channel") == cid]
+                ips = [ip for ip, h in list(self.app.hls.hits.items()) if h.get("cid") == cid and time.time() - h["t"] < 60]
+                w["label"] = "Chromecast" + (": " + ", ".join(names) if names else
+                                             (" / HLS player at " + ", ".join(ips) if ips else " / HLS (winding down)"))
+            out.append(w)
+        return out
+
+    def _cast_devices(self):
+        cache = getattr(self, "_cd", None)
+        if cache is None or time.time() - cache[0] > 10:
+            try:
+                devs = self.app.cast.devices()
+            except Exception:
+                devs = []
+            cache = self._cd = (time.time(), devs)
+        return cache[1]
+
     def status(self):
         out = {}
         for cid, s in list(self.active.items()):
-            out[cid] = {"viewers": s.broadcast.count, "uptime": int(time.time() - s.started_at),
+            out[cid] = {"viewers": s.broadcast.count, "watchers": self._watchers(cid, s), "uptime": int(time.time() - s.started_at),
                         "bytes": s.broadcast.total, "error": s.last_error, "speed": getattr(s, "speed", None)}
         return out
