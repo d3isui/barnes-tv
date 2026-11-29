@@ -1,7 +1,7 @@
 /* Viewer profiles on the TV page and the TV app: "Who's watching?", PIN / password sign-in, adding and editing a
    profile. Loaded before tv.js and only run from it (it uses tv.js's helpers: $, $$, esc, store, APP, channels...).
    The server decides what each profile may watch; this page only sends its profile sign-in along. */
-let profCfg = null, prof = null, whoScreen = null, whoResolve = null, codeFor = null, codeBuf = "", whoExpiring = false;
+let profCfg = null, prof = null, profState = null, profStale = "", whoScreen = null, whoResolve = null, codeFor = null, codeBuf = "", whoExpiring = false;
 const LOCK_IC = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const PLUS_IC = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
@@ -26,30 +26,40 @@ const kindLabel = (p) => p.kind === "kids" ? "Kids" : p.kind === "guest" ? "No s
 const codeName = (p) => p.lock === "pin" ? "PIN" : "password";
 
 // ---------------------------------------------------------------- start-up
-// Resolves once this device is signed in to a profile (or straight away when profiles are off).
-async function profilesStart() {
+// Works out how this device starts: "off" (no profiles), "auto" (already signed in: a Kids TV, or the admin turned
+// off asking every time) or "ask" (show Who's watching?).
+async function profilesCheck() {
+  profStale = "";
   try { profCfg = await papi("GET", "list", undefined, undefined, ""); } catch { profCfg = null; }
-  if (!profCfg || !profCfg.enabled) { prof = null; drawProfButtons(); return; }
+  if (!profCfg || !profCfg.enabled) { prof = null; drawProfButtons(); return (profState = "off"); }
   const saved = savedProf();
-  let stale = "";
   if (saved && saved.token) {
     try {
       const me = await papi("GET", "me", undefined, undefined, saved.token);
       prof = Object.assign(me, { token: saved.token });
       saveProf();
       // a Kids TV stays in its Kids profile; otherwise ask, unless the admin turned the question off
-      if (me.exit_locked || !profCfg.ask_each_time) { drawProfButtons(); return; }
-      stale = saved.token; prof = null;      // asking again: a locked profile needs its code again
+      if (me.exit_locked || !profCfg.ask_each_time) { drawProfButtons(); return (profState = "auto"); }
+      profStale = saved.token; prof = null;      // asking again: a locked profile needs its code again
     } catch (e) {
       prof = null;
       if (saved.exit && saved.id) {      // a Kids TV lost its sign-in: straight back into the Kids profile
         const p = profCfg.profiles.find((x) => x.id === saved.id && x.kind === "kids");
-        if (p) { try { await signIn(p, ""); return; } catch { } }
+        if (p) { try { await signIn(p, ""); return (profState = "auto"); } catch { } }
       }
     }
   }
-  await openWho("pick");
-  if (stale && stale !== profTok()) papi("POST", "logout", {}, undefined, stale).catch(() => { });
+  return (profState = "ask");
+}
+// Resolves once this device is signed in to a profile (or straight away when profiles are off).
+async function profilesStart() {
+  if (!profState) await profilesCheck();
+  if (profState === "ask") {
+    await openWho("pick");
+    if (profStale && profStale !== profTok()) papi("POST", "logout", {}, undefined, profStale).catch(() => { });
+    profStale = "";
+  }
+  profState = null;         // next time (e.g. signed out from the admin page) look again
 }
 async function signIn(p, code) {
   const old = profTok();

@@ -2,4 +2,4 @@
 
 BRAND = "Barnes Television Broadcasting System"
 BRAND_SHORT = "Barnes TV"
-__version__ = "1.24.0"
+__version__ = "1.24.1"

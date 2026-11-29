@@ -574,7 +574,7 @@ window.tvSuspend = () => { stopLocal(); };
 window.tvResume = () => { if (on && !castDev) tune(idx); };
 
 document.addEventListener("keydown", (e) => {
-  if (!on) return powerOn();
+  if (!on) { if ($("#power").classList.contains("on")) powerOn(); return; }
   if (whoOpen()) return whoKey(e);
   if (dark) {     // volume still works in the dark; anything else just brings the picture back
     const vol = { "+": "volup", "=": "volup", "]": "volup", "-": "voldown", "_": "voldown", "[": "voldown", m: "mute", M: "mute",
@@ -675,6 +675,7 @@ async function powerOn() {
   if (on) return;
   on = true;
   $("#power").remove();
+  stopPowerWait();
   await profilesStart();
   await Promise.all([loadChannels().catch(() => { }), refreshLock()]);
   if (!channels.length) {
@@ -700,10 +701,18 @@ async function powerOn() {
   setInterval(() => { if (!document.hidden && nowInfoStale(channels[idx])) loadChannels().catch(() => { }); }, 30000);
 }
 if (APP) $("#guide .hint").textContent = "▲▼ choose · OK watch · Back close";
+// Browsers only play sound after a tap or a key press. With profiles on, the TV page lands straight on Who's
+// watching?: choosing a profile is that tap. Without a picker to tap (profiles off, or this TV remembers its
+// profile), the "Turn on the TV" screen asks for one instead.
+let powerWait = null;
+function stopPowerWait() { clearTimeout(powerWait); }
 if (REMOTE_ONLY || APP) {
   // no video on the phone / the TV app may autoplay: no need to wait for a tap before starting
   powerOn();
 } else {
   $("#power").onclick = powerOn;
+  powerWait = setTimeout(() => $("#power").classList.add("on"), 1500);     // server slow to answer: show it anyway
+  profilesCheck().then((st) => { if (on) return; if (st === "ask") powerOn(); else $("#power").classList.add("on"); })
+    .catch(() => $("#power").classList.add("on"));
 }
 updateMuteIcons();

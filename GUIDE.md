@@ -684,7 +684,7 @@ player will usually just reconnect.
 
 ### In a browser
 
-Open `http://<broadcast-server>:8420/tv` (or **▶ Watch TV** in the admin page) and click to turn the TV on. Then use
+Open `http://<broadcast-server>:8420/tv` (or **▶ Watch TV** in the admin page). With [profiles](#profiles) on, it opens on **Who's watching?**, and picking a profile starts the TV. Otherwise, click to turn the TV on. Browsers only play sound after a click or tap, which is why one of the two is needed. Then use
 these controls:
 
 - **↑/↓** or **PgUp/PgDn**: change channel
@@ -862,7 +862,7 @@ set a new PIN or password for any profile without knowing the old one, which is 
 
 ### Choosing a profile on the TV
 
-When the TV page or the TV app starts, it shows **Who's watching?**. Pick a profile with the mouse, a tap, or the
+When the TV page or the TV app starts, it shows **Who's watching?** straight away (no "Turn on the TV" button: choosing a profile turns it on). The controls for that device are listed along the bottom. Pick a profile with the mouse, a tap, or the
 remote's arrows and **OK**. A profile with a 🔒 asks for its PIN (number pad on screen, or type it) or its password.
 Five wrong tries in a row lock that profile on that device for a minute.
 

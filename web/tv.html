@@ -186,7 +186,14 @@
       padding: calc(28px + var(--safe-t)) 20px calc(28px + var(--safe-b)); -webkit-overflow-scrolling: touch; }
     #who.on { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; }
     #who .wmark { width: min(300px, 60vw); opacity: .9; }
-    #who:not([data-s=pick]) .wmark { display: none; }
+    #who:not([data-s=pick]) .wmark, #who:not([data-s=pick]) .whohelp { display: none; }
+    #who[data-s=pick] .wmark { margin-top: auto; }
+    .whohelp { margin-top: auto; padding-top: 18px; color: var(--sub); font-size: 14px; text-align: center; opacity: .85; }
+    .whohelp p { margin: 0; }
+    .whohelp .touchhelp, .whohelp .apphelp { display: none; }
+    @media (pointer: coarse) { body:not(.app) .whohelp .touchhelp { display: block; } }
+    body.app .whohelp .apphelp { display: block; }
+    .whohelp b { color: var(--tvtext); }
     #who .wbox { width: min(1100px, 100%); display: flex; flex-direction: column; align-items: center; gap: 20px; text-align: center; }
     #who.shake, #who .wbox.shake { animation: shake .35s; }
     #who h1 { margin: 0; font-size: clamp(26px, 5vh, 46px); } #who h2 { margin: 0; font-size: clamp(20px, 3.4vh, 30px); }
@@ -247,6 +254,10 @@
     #remote .profbtn img { width: 40px; height: 40px; }
     .gi img.pav { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
     #msg small { font-size: .75em; color: var(--sub); }
+    @media (max-width: 520px) {
+      .ptile { width: 104px; padding: 4px; } #who .av { width: 84px; } .ptile b { font-size: 15px; }
+      #who .tiles { gap: 6px 4px; } #who .wmark { width: 220px; }
+    }
 
     /* ---------- power-on screen */
     /* screen off: pure black over everything while the sound keeps playing (any button brings the picture back) */
@@ -255,8 +266,9 @@
     #blackout .hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; color: #9ca3af;
       font-size: clamp(14px, 2.4vh, 22px); line-height: 1.6; transition: opacity 1.2s; }
     #blackout .hint.gone { opacity: 0; }
-    #power { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(#111827, #000); cursor: pointer; z-index: 50;
+    #power { position: fixed; inset: 0; display: none; place-items: center; background: radial-gradient(#111827, #000); cursor: pointer; z-index: 50;
       text-align: center; padding: 24px; }
+    #power.on { display: grid; }
     svg.ic { width: 1em; height: 1em; display: inline-block; vertical-align: -0.125em; }
     #power .b svg.ic { width: 60px; height: 60px; }
     #power .b { font-size: 56px; width: 112px; height: 112px; border-radius: 50%; border: 3px solid #ef4444; display: grid; place-items: center;
@@ -349,7 +361,12 @@
     <button class="kids" id="lockkids">🧸 Go to a kids channel</button>
   </div></div>
 
-  <div id="who" aria-live="polite"><img src="/brand/wordmark.png?v=%%BRANDV%%" alt="%%BRAND%%" class="brandart wmark"><div class="wbox"></div></div>
+  <div id="who" aria-live="polite"><img src="/brand/wordmark.png?v=%%BRANDV%%" alt="%%BRAND%%" class="brandart wmark"><div class="wbox"></div>
+    <div class="whohelp">
+      <p class="keyhelp"><kbd>↑</kbd><kbd>↓</kbd> channel · <kbd>+</kbd><kbd>−</kbd> volume · type a number · <kbd>G</kbd> guide · <kbd>I</kbd> info · <kbd>F</kbd> fullscreen · <kbd>C</kbd> cast</p>
+      <p class="touchhelp">Swipe up or down to change channel · tap the picture for the guide, volume and casting</p>
+      <p class="apphelp">On the remote: <b>▲▼</b> channel · <b>OK</b> guide · <b>◀</b> last channel · <b>▶</b> what's on · <b>Back</b> closes</p>
+    </div></div>
 
   <div id="castpick"><div class="box"><h2>Cast to a TV</h2><div class="hint" id="casthint">Looking for Chromecasts…</div>
     <div id="castlist"></div><button class="x" id="castclose">Close</button></div></div>
