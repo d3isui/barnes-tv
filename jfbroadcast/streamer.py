@@ -11,6 +11,7 @@ import logging
 import os
 import queue
 import random
+import re
 import subprocess
 import threading
 import time
@@ -468,6 +469,8 @@ class ChannelSession(BaseSession):
             return None, "Not a show or movie (commercials and filler don't get subtitles)."
         if item["id"] in self.no_subs:
             return None, "Turned off for this item after its subtitles made playback fail (see the channel Log)."
+        if youtube.is_youtube(item):
+            return self._youtube_subtitle(item, info, cfg, mode)
         subs = info.get("subs") or []
         if not subs:
             return None, "This video has no subtitle tracks in Jellyfin."
@@ -509,6 +512,64 @@ class ChannelSession(BaseSession):
             else:
                 why.append(f"{x['title'] or x['codec']} is a separate picture-subtitle file, which isn't supported")
         return None, "Couldn't use the subtitles: " + "; ".join(why) + "."
+
+    YT_KIND = {"manual": "made by the uploader", "auto": "auto-generated", "translated": "auto-translated"}
+
+    def _youtube_subtitle(self, item, info, cfg, mode):
+        """YouTube videos: the uploader's subtitles, else YouTube's automatic captions, else (if allowed) a machine
+        translation, under the channel's subtitle settings. Fetched as text and burned in like any SRT."""
+        use = cfg.get("youtube") or "auto"          # manual | auto | translate
+        if mode == "forced":
+            return None, "YouTube videos don't have forced subtitles."
+        try:
+            r = youtube.resolve(item, self.app.builder().H)
+        except youtube.YouTubeError as e:
+            return None, f"Couldn't look the video up on YouTube: {e}"
+        tracks = r.get("subs") or []
+        info["subs"] = [{"lang": t["lang"], "codec": self.YT_KIND[t["kind"]], "forced": False, "text": True, "external": False,
+                         "title": t["name"]} for t in tracks]
+        info["youtube"] = True
+        want = (cfg.get("language") or "eng").lower()
+        vlang = r.get("language") or next((t["lang"] for t in tracks if t["kind"] == "auto"), "")
+        info["audio_lang"] = vlang
+        if mode == "foreign" and vlang and _lang_match(vlang, want):
+            return None, f"The video is already in your language ({vlang})."
+        if not self.app.ffmpeg_has_filter("subtitles"):
+            return None, "Text subtitles need an ffmpeg with libass (Jellyfin's own ffmpeg has it)."
+        tl = _LANG_ALIASES.get(want, want[:2])
+        tl = {"zh": "zh-Hans", "he": "iw"}.get(tl, tl)     # YouTube's own codes for these
+        options = [(t, None, "manual") for t in tracks if t["kind"] == "manual" and _lang_match(t["lang"], want)]
+        if use in ("auto", "translate"):
+            options += [(t, None, "auto") for t in tracks if t["kind"] == "auto" and _lang_match(t["lang"], want)]
+        if use == "translate":
+            base = sorted(tracks, key=lambda t: t["kind"] != "manual")      # translate the uploader's own if there are any
+            options += [(t, tl, "translated") for t in base[:1]]
+        if not options:
+            if not tracks:
+                return None, "This video has no subtitles or captions on YouTube."
+            have = ", ".join(f"{t['lang']} ({self.YT_KIND[t['kind']]})" for t in tracks)
+            hint = {"manual": " Allow auto-generated or auto-translated captions in the Subtitles settings to use them.",
+                    "auto": " Allow auto-translated captions in the Subtitles settings to have them translated."}.get(use, "")
+            return None, f"No {want} subtitles. This video has: {have}.{hint}"
+        errors = []
+        for t, tlang, how in options:
+            folder = self.app.store.data_dir / "cache" / "subs"
+            path = folder / f"{item['id']}-{how}-{t['lang']}{'-' + tlang if tlang else ''}.srt"
+            name = re.sub(r"\s*\((Original|auto-generated)\)$", "", t["name"], flags=re.I)
+            label = f"{name} → {tlang} (auto-translated)" if tlang else f"{name} ({self.YT_KIND[how]})"
+            try:
+                if not (path.exists() and path.stat().st_size > 0):
+                    srt = youtube.caption_srt(t, tlang, r.get("sub_headers"))
+                    folder.mkdir(parents=True, exist_ok=True)
+                    path.write_text(srt, "utf-8")
+            except Exception as e:
+                self.logf(f"couldn't get YouTube captions for {item.get('title')}: {e}")
+                errors.append(f"{label}: {e}")
+                continue
+            sub = {"kind": "text", "file": str(path), "title": label,
+                   **self.app.subtitle_style(cfg, tlang or t["lang"], "srt")}
+            return sub, f"Using {label}."
+        return None, "Couldn't download the captions: " + "; ".join(errors) + "."
 
     def _fetch_subtitle(self, item, info, s):
         ass = s["codec"] in ("ass", "ssa")

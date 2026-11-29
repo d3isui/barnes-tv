@@ -479,6 +479,8 @@ it. Treat it like a password: anyone with it can use your YouTube account.
   and marathons keep their times; if the gap before one is too short for another program, filler or an "Up Next"
   card fills it. After 5 failures in a row the channel shows "Please Stand By" until the next program. The channel's
   **Log** says what went wrong.
+- **Subtitles and captions** work on YouTube videos too, under the channel's [Subtitles](#subtitles) settings: the
+  uploader's own subtitles, YouTube's auto-generated captions, or a machine translation.
 
 ---
 
@@ -642,8 +644,21 @@ subtitles (SRT, ASS, VTT, including separate files next to the video) are fetche
 picture subtitles are read straight from the video. Text subtitles need an ffmpeg with libass; Jellyfin's own ffmpeg
 has it. If a show's subtitles ever stop a show from playing, it carries on without them and the channel's Log says so.
 
+**YouTube videos** use the same settings. YouTube has three kinds of text, and **YouTube videos** on the Subtitles card
+chooses which ones may be used:
+
+| Choice | Uses |
+| --- | --- |
+| **Only subtitles made by the uploader** | Subtitles the video's creator added in your subtitle language. |
+| **Also YouTube's auto-generated captions** (the default) | When the uploader added none in your language, YouTube's automatic speech-to-text captions, if the video is spoken in your language. They're shown two lines at a time, rolling up like TV captions. |
+| **Also auto-translated captions** | When neither exists in your language, YouTube's machine translation of the video's subtitles or captions. Handy for foreign-language channels; the quality is what you'd expect from a machine. |
+
+**Only when the audio isn't in my language** goes by the video's language on YouTube, and **Only "forced" subtitles**
+never applies to YouTube, which has no forced subtitles. Captions are fetched as each video starts and kept in the
+data folder's cache. If YouTube refuses to send them, the video plays without them and the channel's Log says why.
+
 **Not seeing subtitles?** Click **Check subtitles on what's on now**. It lists the subtitle tracks Jellyfin reports
-for the current show and says exactly which one is used, or why none is (wrong language, no forced track, audio
+(or YouTube has) for the current show and says exactly which one is used, or why none is (wrong language, no forced track, audio
 already in your language, no libass in ffmpeg…). Tracks without a language label are used when no track matches your
 language. The channel's Log also notes the subtitle decision for every show.
 

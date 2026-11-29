@@ -1194,6 +1194,7 @@ class Handler(BaseHTTPRequestHandler):
         info = sess._item_info(e["i"])
         sub, why = sess.subtitle_choice(e["i"], info, e["k"])
         return {"ok": bool(sub), "title": e["i"].get("title"), "reason": why, "audio": info.get("audio_lang") or "",
+                "youtube": bool(info.get("youtube")),
                 "libass": app.ffmpeg_has_filter("subtitles"),
                 "tracks": [{k: t[k] for k in ("lang", "codec", "forced", "text", "external", "title")}
                            for t in info.get("subs") or []]}

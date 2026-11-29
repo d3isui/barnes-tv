@@ -278,7 +278,9 @@ def resolve(item_or_id, height=720):
             raise YouTubeError("YouTube didn't give a playable stream for this video")
         out = {"video": v["url"], "audio": a["url"] if a else None, "headers": _headers(v.get("http_headers") or d.get("http_headers")),
                "audio_headers": _headers((a or {}).get("http_headers")), "title": d.get("title"),
-               "format": "+".join(str(f.get("format_id")) for f in fmts), "height": v.get("height")}
+               "format": "+".join(str(f.get("format_id")) for f in fmts), "height": v.get("height"),
+               "language": (d.get("language") or "").lower(), "subs": _sub_tracks(d),
+               "sub_headers": dict(d.get("http_headers") or {})}
         exp = min(_expiry(out["video"]), time.time() + 5 * 3600)
         with _lock:
             _resolved[key] = (exp, out)
@@ -290,6 +292,87 @@ def resolve(item_or_id, height=720):
         with _lock:
             _inflight.pop(key, None)
         ev.set()
+
+
+# ---------------------------------------------------------------- subtitles and captions
+def _set_query(url, **params):
+    p = urllib.parse.urlsplit(url)
+    q = [(k, v) for k, v in urllib.parse.parse_qsl(p.query, keep_blank_values=True) if k not in params]
+    q += [(k, v) for k, v in params.items() if v is not None]
+    return urllib.parse.urlunsplit(p._replace(query=urllib.parse.urlencode(q)))
+
+
+def _track_url(fmts):
+    fmts = [f for f in fmts or [] if f.get("url")]
+    f = next((f for f in fmts if f.get("ext") == "json3"), fmts[0] if fmts else None)
+    return f and f["url"]
+
+
+def _sub_tracks(d):
+    """The video's caption tracks: the uploader's own ("manual") and YouTube's automatic speech-to-text in the video's
+    language ("auto"). YouTube also offers machine translations of any track (the `tlang` parameter), made on request."""
+    out = []
+    for lang, fmts in (d.get("subtitles") or {}).items():
+        url = _track_url(fmts)
+        if url and lang != "live_chat":
+            out.append({"lang": lang.lower(), "kind": "manual", "name": (fmts[0].get("name") or lang), "url": url})
+    for lang, fmts in (d.get("automatic_captions") or {}).items():
+        url = _track_url(fmts)
+        # the original speech-to-text track is the one that isn't a translation (no tlang in its address)
+        if url and "tlang=" not in url.split("?", 1)[-1]:
+            out.append({"lang": re.sub(r"-orig$", "", lang.lower()), "kind": "auto",
+                        "name": (fmts[0].get("name") or lang), "url": url})
+    seen, uniq = set(), []
+    for t in out:                       # "en" and "en-orig" can both be the same original track
+        if (t["kind"], t["lang"]) not in seen:
+            seen.add((t["kind"], t["lang"]))
+            uniq.append(t)
+    return uniq
+
+
+def _srt_time(ms):
+    ms = max(0, int(ms))
+    return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+
+
+def json3_to_srt(data, rolling=False):
+    """YouTube's caption format (json3) as SRT. Automatic captions arrive a line at a time; `rolling` shows them the
+    way TV captions roll up: the line before stays above the new one until it would have gone anyway."""
+    d = json.loads(data)
+    cues = []
+    for ev in d.get("events") or []:
+        segs = ev.get("segs")
+        if not segs or "tStartMs" not in ev:
+            continue
+        text = re.sub(r"[ \t]+", " ", "".join(s.get("utf8", "") for s in segs)).strip()
+        start = int(ev["tStartMs"])
+        end = start + int(ev.get("dDurationMs") or 0)
+        if text and end > start:
+            cues.append((start, end, text))
+    if not cues:
+        raise YouTubeError("the captions are empty")
+    out = []
+    for i, (s, e, t) in enumerate(cues):
+        nxt = cues[i + 1][0] if i + 1 < len(cues) else None
+        end = min(e, nxt) if nxt and nxt > s else e
+        if rolling and i and cues[i - 1][1] > s and "\n" not in t:
+            t = cues[i - 1][2].split("\n")[-1] + "\n" + t
+        out.append(f"{len(out) + 1}\n{_srt_time(s)} --> {_srt_time(max(end, s + 200))}\n{t}\n")
+    return "\n".join(out)
+
+
+def caption_srt(track, tlang=None, headers=None):
+    """Download one caption track (optionally machine-translated into `tlang`) and return it as SRT text."""
+    import urllib.request
+    from . import net
+    url = _set_query(track["url"], fmt="json3", tlang=tlang)
+    req = urllib.request.Request(url, headers={k: v for k, v in (headers or {}).items()
+                                               if k.lower() in ("user-agent", "accept-language")})
+    with net.urlopen(req, timeout=20) as r:
+        data = r.read()
+    if not data.strip():
+        raise YouTubeError("YouTube sent empty captions (it sometimes refuses them; try again later)")
+    return json3_to_srt(data, rolling=track.get("kind") == "auto")
 
 
 def prefetch(item, height=720):

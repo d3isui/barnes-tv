@@ -542,6 +542,10 @@ async function showChannel(id) {
         <label class="f">Size<select id="sub_size">${["small", "medium", "large", "huge"].map((x) => `<option ${(sub.size || "medium") === x ? "selected" : ""}>${x}</option>`).join("")}</select></label>
         <label class="f">Font (plain-text subtitles)<select id="sub_font"><option value="">Standard</option>${fontOptions(sub.font || "", undefined, { noSystem: true })}</select></label>
         <label class="f">Look<select id="sub_style"><option value="outline">White with black outline</option><option value="box" ${sub.style === "box" ? "selected" : ""}>On a dark box</option></select></label>
+        <label class="f wide">YouTube videos<select id="sub_yt">${[["manual", "Only subtitles made by the uploader"],
+          ["auto", "Also YouTube's auto-generated captions (when there are no others)"],
+          ["translate", "Also auto-translated captions (when the video has none in my language)"]].map(([v, l]) =>
+          `<option value="${v}" ${(sub.youtube || "auto") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label class="check wide"><input type="checkbox" id="sub_prog" ${sub.programs_only !== false ? "checked" : ""}> Shows and movies only (no subtitles on commercials and filler)</label>
       </div>
       <div class="row" style="margin-top:10px"><button class="btn small" id="sub_check">🔍 Check subtitles on what's on now</button>
@@ -737,7 +741,7 @@ async function showChannel(id) {
       padding_minutes: +$("#padding_minutes").value,
       audio_language: $("#audio_language").value, normalize_audio: $("#normalize_audio").checked,
       subtitles: { mode: $("#sub_mode").value, language: $("#sub_lang").value, size: $("#sub_size").value, font: $("#sub_font").value,
-        style: $("#sub_style").value, programs_only: $("#sub_prog").checked },
+        style: $("#sub_style").value, programs_only: $("#sub_prog").checked, youtube: $("#sub_yt").value },
       music_path: $("#music_path").value.trim(),
       logo: { ...logo, position: corner("logo"), size_percent: +$("#logo_size").value, opacity: +$("#logo_opacity").value / 100 },
       theme: $("#theme").value,
@@ -795,7 +799,7 @@ async function showChannel(id) {
       const tracks = (r.tracks || []).map((t) => `${esc(t.title || t.lang || "?")} <span class="badge">${esc(t.lang || "no language")}</span> <span class="badge">${esc(t.codec)}${t.text ? "" : " · picture"}${t.forced ? " · forced" : ""}${t.external ? " · separate file" : ""}</span>`);
       $("#sub_result").innerHTML = `<b>${r.ok ? "✅" : "⚠️"} ${esc(r.title || "")}</b>: ${esc(r.reason)}` +
         (r.audio ? `<br>Audio language: ${esc(r.audio)}` : "") +
-        (tracks.length ? `<br>Subtitle tracks Jellyfin reports:<br>• ${tracks.join("<br>• ")}` : "") +
+        (tracks.length ? `<br>Subtitle tracks ${r.youtube ? "YouTube has" : "Jellyfin reports"}:<br>• ${tracks.join("<br>• ")}` : "") +
         (r.libass === false ? "<br>⚠️ This ffmpeg can't draw text subtitles (no libass). Point Settings → ffmpeg path at Jellyfin's ffmpeg." : "");
     } catch (e) { $("#sub_result").textContent = e.message; }
   };
