@@ -2046,6 +2046,14 @@ async function showSettings() {
     </div>
     <p class="sub">Mark kids channels with the 🧸 switch in each channel's settings. With the lock on, the TV page and the phone remote ask for the code
       before playing or casting any other channel, and changing settings here needs the code too (unless you've set an admin password).</p></div>
+  <div class="card"><h2>⏭ Skip button (TV page, TV app and phone remote)</h2><div class="form">
+    <label class="f">Viewers can skip what's on<select id="skip_mode">${[["unlimited", "As often as they like"], ["limited", "A limited number of times"], ["off", "No (hide the Skip button)"]]
+      .map(([v, l]) => `<option value="${v}" ${(s.skip_mode || "unlimited") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label class="f skiplim">Skips allowed<input type="number" id="skip_limit" min="1" max="99" value="${s.skip_limit || 3}"></label>
+    <label class="f skiplim">…in any stretch of (hours)<input type="number" id="skip_hours" min="0.25" max="168" step="0.25" value="${s.skip_hours || 1}"></label>
+    <label class="check wide skiplim"><input type="checkbox" id="skip_per_profile" ${s.skip_per_profile !== false ? "checked" : ""}> With profiles on, each profile gets its own skips (otherwise everyone shares them)</label>
+  </div><p class="sub">Skip ends the show that's on (or cuts an ad or bumper short) and starts the next one, like <b>⏭ Skip what's on</b> in a channel's
+    settings. A skip that's been used frees up again that many hours later. Skipping from this admin page never counts.</p></div>
   <div class="card"><h2>Chromecast</h2><div class="form">
     <label class="f">Chromecast IP addresses (optional)<input type="text" id="cast_hosts" value="${esc(s.cast_hosts || "")}" placeholder="192.168.1.50, 192.168.1.51"></label>
     <label class="f">Stream format for Chromecast<select id="cast_hls_format"><option value="fmp4">HLS fMP4 (recommended)</option>
@@ -2085,8 +2093,11 @@ async function showSettings() {
   const ids = ["jellyfin_url", "jellyfin_api_key", "jellyfin_user_id", "public_url", "admin_password", "schedule_days", "epg_hours",
     "library_refresh_hours", "idle_timeout_seconds", "resolution", "framerate", "video_encoder", "encoder_preset", "video_bitrate_kbps",
     "audio_bitrate_kbps", "vaapi_device", "deinterlace", "tonemap_hdr", "media_access", "ffmpeg_path", "font_path", "font_bold_path", "cjk_font_path",
-    "cast_hosts", "cast_hls_format", "cast_watchdog", "map_api_key", "lock_enabled", "lock_unlock_minutes", "lock_hide_in_jellyfin"];
-  const nums = new Set(["lock_unlock_minutes", "schedule_days", "epg_hours", "library_refresh_hours", "idle_timeout_seconds", "framerate", "video_bitrate_kbps", "audio_bitrate_kbps"]);
+    "cast_hosts", "cast_hls_format", "cast_watchdog", "map_api_key", "lock_enabled", "lock_unlock_minutes", "lock_hide_in_jellyfin",
+    "skip_mode", "skip_limit", "skip_hours", "skip_per_profile"];
+  const nums = new Set(["skip_limit", "skip_hours", "lock_unlock_minutes", "schedule_days", "epg_hours", "library_refresh_hours", "idle_timeout_seconds", "framerate", "video_bitrate_kbps", "audio_bitrate_kbps"]);
+  const skipFields = () => $$(".skiplim").forEach((el) => (el.style.display = $("#skip_mode").value === "limited" ? "" : "none"));
+  $("#skip_mode").onchange = skipFields; skipFields();
   const collect = () => {
     const d = {};
     ids.forEach((k) => { const e = $("#" + k); d[k] = e.type === "checkbox" ? e.checked : nums.has(k) ? +e.value : e.value.trim(); });

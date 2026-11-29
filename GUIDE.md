@@ -31,6 +31,7 @@ then [Building a channel](#building-a-channel). For a quick overview of what the
 - [Watching](#watching)
   - [In Jellyfin and other apps](#in-jellyfin-and-other-apps)
   - [In a browser](#in-a-browser)
+  - [Picking subtitles and skipping](#picking-subtitles-and-skipping)
   - [Screen off and sleep channels](#screen-off-and-sleep-channels)
   - [Phone remote](#phone-remote)
   - [Casting to a Chromecast](#casting-to-a-chromecast)
@@ -644,6 +645,9 @@ subtitles (SRT, ASS, VTT, including separate files next to the video) are fetche
 picture subtitles are read straight from the video. Text subtitles need an ffmpeg with libass; Jellyfin's own ffmpeg
 has it. If a show's subtitles ever stop a show from playing, it carries on without them and the channel's Log says so.
 
+Viewers can also pick a different track (or turn subtitles off) for what they're watching with the **Subtitles**
+button on the TV: see [Picking subtitles and skipping](#picking-subtitles-and-skipping).
+
 **YouTube videos** use the same settings. YouTube has three kinds of text, and **YouTube videos** on the Subtitles card
 chooses which ones may be used:
 
@@ -707,15 +711,42 @@ these controls:
 - **digits**: jump to a channel number
 - **G**: guide
 - **I**: info banner
+- **S**: [subtitles](#picking-subtitles-and-skipping)
 - **M**: mute
 - **F**: fullscreen
 - **C**: cast
 
-On a phone, tap the picture to show the controls (Ch −/+, Guide, Info, Sound, Cast) and swipe up or down to change
-channel. Playing video in the browser needs Chrome, Edge, Firefox or desktop Safari. iPhones can't play these streams
+Moving the mouse shows the control bar: Ch −/+, Guide, Info, Sound, Screen off, Subtitles, Skip, your profile, the
+volume slider, Cast and Full screen. On a phone, tap the picture to show it (Guide, Info, Screen off, Subtitles, Skip,
+Cast) and swipe up or down to change channel. Playing video in the browser needs Chrome, Edge, Firefox or desktop Safari. iPhones can't play these streams
 in a browser, but they can still cast and act as the remote.
 
 If the server restarts, the TV page reconnects by itself and carries on with the same channel.
+
+### Picking subtitles and skipping
+
+The control bar (and the menu bar in the TV app, and the phone remote while casting) has two buttons for what's on:
+
+**Subtitles** lists every subtitle track the show has: Jellyfin's tracks, or for a YouTube video the uploader's
+subtitles, YouTube's auto-generated captions and an auto-translation into your subtitle language. Pick one, **Off**,
+or **Automatic** to go back to the channel's [Subtitles](#subtitles) setting (the list says what Automatic would pick).
+The picture restarts with the new subtitles in a second or two, at the same point in the show. The choice sticks for
+that show, so the next episode keeps it (using the closest track: same language, forced or not), until you change it
+or nobody's watching the channel any more. Subtitles are drawn into the channel's picture, so everyone watching that
+channel at the same time sees the change; the list says so when another TV is tuned in.
+
+**Skip** ends the show that's on and starts the next one, like **⏭ Skip what's on** in the admin page. If an ad or a
+bumper is playing, it's cut short instead. Press it twice (the first press says what will be skipped), so a stray
+click can't waste a skip. How many skips viewers get is set in **Settings → ⏭ Skip button**:
+
+| Setting | What it does |
+| --- | --- |
+| **As often as they like** (the default) | No limit. |
+| **A limited number of times** | **Skips allowed** in any stretch of **hours**. Each skip frees up again that many hours after it was used, so with 3 skips per 2 hours, a skip used at 7:10 PM is back at 9:10 PM. The button shows how many are left; with none left it says when the next one frees up. |
+| **No** | The Skip button is hidden. |
+| **With profiles on, each profile gets its own skips** | Each [profile](#profiles) has its own count. Untick it to make everyone share one. |
+
+Skipping from the admin page never counts against anyone.
 
 ### Screen off and sleep channels
 
@@ -733,7 +764,7 @@ Open `http://<broadcast-server>:8420/remote` on your phone. The **Connect to Jel
 code for it, so you can just scan it with the camera. Then pick a TV.
 
 - **Controls:** big channel and volume rockers, a volume slider, mute, a number pad, the guide (tap a show to tune),
-  and what's on now and next.
+  [Subtitles and Skip](#picking-subtitles-and-skipping), and what's on now and next.
 - **Controlling a TV that's already playing:** if someone else started casting, choose that TV and the remote takes
   over without restarting the channel.
 - **Coming back later:** reopening the page reconnects to the TV you used last.
@@ -795,13 +826,15 @@ with Google TV, Nvidia Shield or any Android TV. It's the full TV page, driven b
 | Button | Does |
 |---|---|
 | ▲ / ▼ (or CH + / CH −) | Change channel |
-| OK (or Guide / Menu) | Open the guide; in the guide, ▲▼ pick and OK watches |
+| OK (or Menu) | Open the menu bar: Guide, Info, Sound, Screen off, Subtitles, Skip and your profile. ◀ ▶ move along it, OK presses a button, Back closes it |
+| Guide | Open the guide; in the guide, ▲▼ pick and OK watches |
+| CC (captions) | [Pick subtitles](#picking-subtitles-and-skipping) |
 | ◀ | Back to the last channel |
 | ▶ (or Info) | What's on now and next |
-| Back | Close the guide / lock screen; press again to leave the app |
+| Back | Close the menu bar, guide or lock screen; press again to leave the app |
 | Numbers (TV remotes) | Type a channel number |
 
-Locked channels show a code pad you can work with the D-pad. The app finds the server on your network by itself the
+The OK button's menu bar comes from the server, so it works in any version of the app; the Menu and CC buttons need app version 1.4 or later (rebuild and reinstall the app to get it). Locked channels show a code pad you can work with the D-pad. The app finds the server on your network by itself the
 first time; to switch servers, open the guide and scroll to **Switch server**. If the server restarts, the app
 reconnects by itself.
 
@@ -1060,6 +1093,9 @@ Barnes default** removes your logos and name. Uploaded files live in `data/brand
 - **Font**, **Bold font** and **Japanese/CJK font** for text drawn into the video.
 
 **🔒 Channel lock (kids mode)**: see [Kids channels and the channel lock](#kids-channels-and-the-channel-lock).
+
+**⏭ Skip button**: whether viewers can skip, and how often. See [Picking subtitles and
+skipping](#picking-subtitles-and-skipping).
 
 **Chromecast**
 

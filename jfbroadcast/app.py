@@ -17,6 +17,7 @@ from .graphics import Fonts, font_set
 from .hls import HLSManager
 from .lock import ChannelLock
 from .profiles import Profiles
+from .tvremote import SkipAllowance
 from .scheduler import ScheduleManager
 from .streamer import Sessions
 
@@ -51,6 +52,7 @@ class App:
         self.cast = CastManager(self)
         self.lock = ChannelLock(self.store)
         self.profiles = Profiles(self.store.data_dir)
+        self.skips = SkipAllowance(self.store)
         self.weather = WeatherService(self)
         self.adsplit = AdSplitter(self)
         self.sched.splitter = self.adsplit

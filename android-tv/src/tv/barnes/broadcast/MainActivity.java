@@ -450,13 +450,17 @@ public class MainActivity extends Activity {
                 key = "chdown";
                 break;
             case KeyEvent.KEYCODE_GUIDE:
-            case KeyEvent.KEYCODE_MENU:
             case KeyEvent.KEYCODE_TV_INPUT:
                 key = "guide";
                 break;
+            case KeyEvent.KEYCODE_MENU:
+                key = "menu";           // the menu bar (guide, info, subtitles, skip, screen off...)
+                break;
             case KeyEvent.KEYCODE_INFO:
-            case KeyEvent.KEYCODE_CAPTIONS:
                 key = "info";
+                break;
+            case KeyEvent.KEYCODE_CAPTIONS:
+                key = "subs";           // the CC button: pick subtitles
                 break;
             case KeyEvent.KEYCODE_LAST_CHANNEL:
                 key = "last";

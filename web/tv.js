@@ -525,6 +525,9 @@ function action(a) {
   else if (a === "volup" || a === "voldown") setLocalVolume(localVol + (a === "volup" ? 0.05 : -0.05));
   else if (a === "mute") { video.muted = !video.muted; store.set("jfb-muted", video.muted ? "1" : ""); showVol(); }
   else if (a === "screen") screenOff(true, "screen-off button");
+  else if (a === "subs") openSubs();
+  else if (a === "skip") doSkip();
+  else if (a === "profile") profileMenu();
   else if (a === "full") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); }
 }
 // ---- TV remote (the Android TV app): D-pad ▲▼ = channel, OK = guide, ◀ = last channel, ▶ = info, Back = close
@@ -545,8 +548,19 @@ function appKey(e) {
     else return false;
     pinFocusDraw(); return true;
   }
+  if ($("#subpick").classList.contains("on")) {
+    if (k === "ArrowUp" || k === "ArrowDown") { navList("#subpick", k === "ArrowUp" ? -1 : 1); return true; }
+    if (k === "Enter") { const f = document.activeElement; if (f && $("#subpick").contains(f)) f.click(); return true; }
+    return k === "ArrowLeft" || k === "ArrowRight";
+  }
   if ($("#guide").classList.contains("on") || $("#castpick").classList.contains("on")) return k === "ArrowLeft" || k === "ArrowRight";
-  if (k === "Enter") { action("guide"); return true; }
+  // OK opens the menu bar (guide, info, subtitles, skip, screen off...); ◀ ▶ move along it, OK presses a button
+  if (barOpen() && $("#controls").contains(document.activeElement)) {
+    if (k === "ArrowLeft" || k === "ArrowRight") { navBar(k === "ArrowLeft" ? -1 : 1); return true; }
+    if (k === "Enter") { document.activeElement.click(); return true; }
+    if (k === "ArrowUp" || k === "ArrowDown") hideUI();      // and change channel as usual
+  }
+  if (k === "Enter") { openBar(); return true; }
   if (k === "ArrowLeft") { if (prevIdx !== null) tune(prevIdx); return true; }
   if (k === "ArrowRight") { showBanner(true); return true; }
   return false;
@@ -560,9 +574,13 @@ window.tvKey = (k) => {        // keys the app forwards from the remote (CH+/CH-
   else if (k === "guide") action("guide");
   else if (k === "info") showBanner(true);
   else if (k === "last" && prevIdx !== null) tune(prevIdx);
+  else if (k === "menu") barOpen() ? hideUI() : openBar();
+  else if (k === "subs") action("subs");
 };
 window.tvBack = () => {        // true = handled; false = let the app close
   if (whoOpen()) return whoBack();
+  if ($("#subpick").classList.contains("on")) { closeSubs(); return true; }
+  if (barOpen() && APP) { hideUI(); return true; }
   if (dark) { screenOff(false); return true; }
   if ($("#castpick").classList.contains("on")) { $("#castpick").classList.remove("on"); return true; }
   if ($("#guide").classList.contains("on")) { toggleGuide(false); return true; }
@@ -599,29 +617,143 @@ document.addEventListener("keydown", (e) => {
     if (gsel >= channels.length) return guideExtra(guideExtras()[gsel - channels.length]);
     toggleGuide(false); tune(gsel); return;
   }
+  if ($("#subpick").classList.contains("on")) {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); return navList("#subpick", e.key === "ArrowUp" ? -1 : 1); }
+    if (e.key === "Escape") return closeSubs();
+    if (e.key === "Enter") return;            // presses the focused choice
+  }
   if (e.key === "Escape") { $("#castpick").classList.remove("on"); return toggleGuide(false); }
   const map = { ArrowUp: "up", PageUp: "up", ArrowDown: "down", PageDown: "down", g: "guide", G: "guide",
     "+": "volup", "=": "volup", "]": "volup", "-": "voldown", "_": "voldown", "[": "voldown",
     AudioVolumeUp: "volup", AudioVolumeDown: "voldown", AudioVolumeMute: "mute",
-    i: "info", I: "info", m: "mute", M: "mute", f: "full", F: "full", c: "cast", C: "cast", Enter: "info" };
+    i: "info", I: "info", m: "mute", M: "mute", f: "full", F: "full", c: "cast", C: "cast", s: "subs", S: "subs", Enter: "info" };
   if (/^[0-9]$/.test(e.key)) return numberKey(e.key);
   if (map[e.key]) { e.preventDefault(); action(map[e.key]); }
 });
 $$("#controls button, #remote button[data-a]").forEach((b) => (b.onclick = (e) => {
-  e.stopPropagation(); haptic(); action(b.dataset.a); if (b.closest("#controls")) showUI();
+  e.stopPropagation(); haptic();
+  const a = b.dataset.a;
+  // on the TV app, buttons that open something else put the menu bar away
+  if (APP && ["guide", "info", "subs", "profile", "screen"].includes(a)) hideUI();
+  else if (b.closest("#controls")) showUI();
+  action(a);
 }));
 if (!document.fullscreenEnabled) $("#fullbtn").style.display = "none";    // e.g. iPhone Safari
 
 function showUI() {
   document.body.classList.add("ui");
   clearTimeout(uiTimer);
-  uiTimer = setTimeout(() => document.body.classList.remove("ui"), 4000);
+  uiTimer = setTimeout(hideUI, APP ? 8000 : 4000);
+}
+function hideUI() {
+  clearTimeout(uiTimer);
+  document.body.classList.remove("ui");
+  if ($("#controls").contains(document.activeElement)) document.activeElement.blur();
+}
+const barOpen = () => document.body.classList.contains("ui");
+const barButtons = () => $$("#controls button").filter((b) => b.offsetParent !== null);
+function openBar() {
+  showUI();
+  loadSkip();
+  const f = $("#controls [data-a=guide]");
+  if (f) f.focus();
+}
+function navBar(dir) {
+  const list = barButtons(), i = list.indexOf(document.activeElement);
+  const next = list[i < 0 ? 0 : Math.max(0, Math.min(list.length - 1, i + dir))];
+  if (next) next.focus();
+  showUI();
+}
+function navList(root, dir) {
+  const list = $$(`${root} button`).filter((b) => b.offsetParent !== null);
+  const i = list.indexOf(document.activeElement);
+  const next = list[i < 0 ? 0 : Math.max(0, Math.min(list.length - 1, i + dir))];
+  if (next) { next.focus(); next.scrollIntoView({ block: "nearest" }); }
+}
+
+// ---------------------------------------------------------------- viewer actions: subtitles and skip
+function note(text, ms = 3500) {
+  const n = $("#note"); n.textContent = text; n.classList.add("on");
+  clearTimeout(note.t); note.t = setTimeout(() => n.classList.remove("on"), ms);
+}
+async function tvapi(method, path, body) {
+  const r = await fetch("/api/tv/" + path, { method, headers: authHeaders(body ? { "Content-Type": "application/json" } : {}),
+    body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || r.statusText); e.data = d; if (r.status === 401 && d.profile_expired) profileExpired(); throw e; }
+  return d;
+}
+const tvChannel = () => channels[idx];
+async function openSubs() {
+  const ch = tvChannel(); if (!ch) return;
+  if (ch.type === "guide" || ch.type === "weather") return note("This channel has no subtitles");
+  $("#subpick").classList.add("on");
+  $("#sublist").innerHTML = ""; $("#subhint").textContent = "Looking for subtitles…";
+  $("#subclose").focus();
+  try { drawSubs(await tvapi("GET", "subtitles/" + ch.id), ch); }
+  catch (e) { $("#subhint").textContent = e.message; }
+}
+function closeSubs() { $("#subpick").classList.remove("on"); if (document.activeElement) document.activeElement.blur(); }
+function drawSubs(d, ch) {
+  $("#subhint").innerHTML = `${esc(d.title || "")}${d.shared ? "<br>Other TVs watching this channel see the change too." : ""}`;
+  const opts = [{ id: "auto", label: "Automatic (channel setting)", sub: d.auto }, { id: "off", label: "Off" }, ...d.options];
+  $("#sublist").innerHTML = opts.map((o) => `<button class="dev ${d.current === o.id ? "on" : ""}" data-sid="${esc(o.id)}">${d.current === o.id ? "✓ " : ""}${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</button>`).join("") +
+    (d.options.length ? "" : `<p class="hint">This show has no subtitle tracks to choose from.</p>`);
+  $$("#sublist [data-sid]").forEach((b) => (b.onclick = async () => {
+    haptic();
+    const o = opts.find((x) => x.id === b.dataset.sid);
+    $("#subhint").textContent = "Switching…";
+    try {
+      await tvapi("POST", "subtitles/" + ch.id, { id: o.id });
+      closeSubs();
+      note(o.id === "auto" ? "Subtitles: automatic" : o.id === "off" ? "Subtitles off" : `Subtitles: ${o.label}`);
+    } catch (e) { $("#subhint").textContent = e.message; }
+  }));
+  const cur = $("#sublist .dev.on") || $("#sublist .dev");
+  if (cur) cur.focus();
+}
+let skipInfo = null, skipArmed = 0;
+async function loadSkip() {
+  try { skipInfo = (await tvapi("GET", "remote")).skip; } catch { }
+  drawSkip();
+}
+function drawSkip() {
+  const off = !skipInfo || skipInfo.mode === "off";
+  $("#skipbtn").style.display = off ? "none" : "";
+  $("#rskip").style.display = off ? "none" : "";
+  const lbl = skipInfo && skipInfo.mode === "limited" ? `Skip · ${skipInfo.left}` : "Skip";
+  $("#skiplbl").textContent = lbl; $("#rskip span").textContent = lbl;
+}
+const fmtClock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+async function doSkip() {
+  const ch = tvChannel(); if (!ch) return;
+  if (ch.type === "guide" || ch.type === "weather") return note("There's nothing to skip on this channel");
+  if (skipInfo && skipInfo.mode === "limited" && skipInfo.left <= 0)
+    return note(`No skips left${skipInfo.next_at ? ` · the next one frees up at ${fmtClock(skipInfo.next_at)}` : ""}`);
+  if (Date.now() - skipArmed > 4000) {      // two presses, so one stray click can't use up a skip
+    skipArmed = Date.now();
+    const what = ch.now && ch.now.kind === "program" ? ch.now.title : "what's on";
+    return note(`Press Skip again to skip ${what}` + (skipInfo && skipInfo.mode === "limited" ? ` (${skipInfo.left} left)` : ""));
+  }
+  skipArmed = 0;
+  try {
+    const d = await tvapi("POST", "skip/" + ch.id);
+    skipInfo = d.skip; drawSkip();
+    showOSD("⏭");
+    const s = d.skip;
+    note(`Skipped ${d.skipped}` + (s.mode === "limited" ? ` · ${s.left} skip${s.left === 1 ? "" : "s"} left` +
+      (s.left === 0 && s.next_at ? ` until ${fmtClock(s.next_at)}` : "") : ""));
+    setTimeout(() => showBanner(true), 2500);
+  } catch (e) {
+    if (e.data && e.data.skip) { skipInfo = e.data.skip; drawSkip(); }
+    note(e.message, 5000);
+  }
 }
 document.addEventListener("mousemove", (e) => { if (e.movementX || e.movementY) showUI(); });
 // touch: tap shows the controls, swipe up/down changes channel (only while watching here)
 let touchStart = null;
-const overlayOpen = () => castDev || REMOTE_ONLY || whoOpen() || $("#guide").classList.contains("on") || $("#castpick").classList.contains("on");
-document.addEventListener("touchstart", (e) => { touchStart = e.target.closest("#controls, #guide, #castpick, #remote, #power, #lock, #who, #msg") ? null : e.touches[0].clientY; }, { passive: true });
+const overlayOpen = () => castDev || REMOTE_ONLY || whoOpen() || $("#guide").classList.contains("on") || $("#castpick").classList.contains("on") || $("#subpick").classList.contains("on");
+document.addEventListener("touchstart", (e) => { touchStart = e.target.closest("#controls, #guide, #castpick, #subpick, #remote, #power, #lock, #who, #msg") ? null : e.touches[0].clientY; }, { passive: true });
 document.addEventListener("touchend", (e) => {
   if (touchStart === null || overlayOpen()) return;
   const dy = e.changedTouches[0].clientY - touchStart; touchStart = null;
@@ -694,6 +826,8 @@ async function powerOn() {
       if (dev && dev.channel) return attach(dev, dev.channel);
     }
   } catch { }
+  loadSkip();
+  setInterval(() => { if (!document.hidden) loadSkip(); }, 60000);
   if (REMOTE_ONLY) return openCastPicker();
   tune(idx);
   showUI();

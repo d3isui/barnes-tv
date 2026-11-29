@@ -27,6 +27,7 @@ from .graphics import (readable, GuideRenderer, ImageCache, bumper_vars, bumper_
                        bumper_weather_ok, default_logo, program_label, render_bumper,
                        render_slate)
 from .jellyfin import JellyfinError, map_path
+from .scheduler import show_key
 
 log = logging.getLogger("streamer")
 
@@ -300,6 +301,8 @@ class Play:
 
 
 TEXT_SUBS = {"subrip", "srt", "ass", "ssa", "webvtt", "vtt", "mov_text", "text", "ttml", "microdvd", "smi", "sami"}
+_LANG_NAMES = {"en": "English", "ja": "Japanese", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian",
+               "pt": "Portuguese", "zh-Hans": "Chinese", "ko": "Korean", "ru": "Russian", "nl": "Dutch", "sv": "Swedish"}
 _LANG_ALIASES = {"eng": "en", "jpn": "ja", "spa": "es", "fre": "fr", "fra": "fr", "ger": "de", "deu": "de", "ita": "it",
                  "por": "pt", "chi": "zh", "zho": "zh", "kor": "ko", "rus": "ru", "dut": "nl", "nld": "nl", "swe": "sv"}
 
@@ -459,9 +462,18 @@ class ChannelSession(BaseSession):
     def _subtitle(self, item, info, kind):
         return self.subtitle_choice(item, info, kind)[0]
 
-    def subtitle_choice(self, item, info, kind):
-        """(subtitle to burn in or None, plain-language reason) under the channel's subtitle settings."""
+    def subtitle_choice(self, item, info, kind, use_override=True):
+        """(subtitle to burn in or None, plain-language reason): the choice made on a TV for this show if there is one,
+        otherwise the channel's subtitle settings."""
         cfg = self._channel().get("subtitles") or {}
+        ov = getattr(self, "sub_override", None)
+        if use_override and ov and kind == "program" and ov["show"] == show_key(item) and item["id"] not in self.no_subs:
+            if ov["id"] == "off":
+                return None, "Turned off on the TV for this show."
+            sub, why = self.subtitle_by_id(item, info, cfg, ov)
+            if sub:
+                return sub, why + " Chosen on the TV."
+            # this episode doesn't have that track: fall back to the channel's settings
         mode = cfg.get("mode", "off")
         if mode == "off":
             return None, "Subtitles are off for this channel."
@@ -493,25 +505,104 @@ class ChannelSession(BaseSession):
                 return None, "No forced subtitle track (only full tracks)."
         else:
             picked = sorted(picked, key=lambda x: (x["forced"], not x["text"], not x["default"]))   # full, text first
-        text_ok = self.app.ffmpeg_has_filter("subtitles")
         why = []
         for x in picked:
-            if x["text"]:
-                if not text_ok:
-                    why.append("text subtitles need an ffmpeg with libass (Jellyfin's own ffmpeg has it)")
-                    continue
-                path = self._fetch_subtitle(item, info, x)
-                if path:
-                    sub = {"kind": "text", "file": path, "title": (x["title"] or x["lang"]) + note,
-                           **self.app.subtitle_style(cfg, x["lang"], x["codec"])}
-                    return sub, f"Using {x['title'] or x['lang'] or 'subtitle'} ({x['codec']}, text){note}."
-                why.append(f"couldn't download {x['title'] or x['codec']} from Jellyfin (see the channel Log)")
-            elif x["rel"] is not None and not x["external"]:
-                return ({"kind": "image", "rel": x["rel"], "title": (x["title"] or x["lang"]) + note},
-                        f"Using {x['title'] or x['lang'] or 'subtitle'} ({x['codec']}, picture){note}.")
-            else:
-                why.append(f"{x['title'] or x['codec']} is a separate picture-subtitle file, which isn't supported")
+            sub, msg = self._jf_track_sub(item, info, cfg, x, note)
+            if sub:
+                return sub, msg
+            why.append(msg)
         return None, "Couldn't use the subtitles: " + "; ".join(why) + "."
+
+    def _jf_track_sub(self, item, info, cfg, x, note=""):
+        """One Jellyfin subtitle track ready to burn in: (subtitle, message) or (None, why not)."""
+        if x["text"]:
+            if not self.app.ffmpeg_has_filter("subtitles"):
+                return None, "text subtitles need an ffmpeg with libass (Jellyfin's own ffmpeg has it)"
+            path = self._fetch_subtitle(item, info, x)
+            if path:
+                sub = {"kind": "text", "file": path, "title": (x["title"] or x["lang"]) + note,
+                       **self.app.subtitle_style(cfg, x["lang"], x["codec"])}
+                return sub, f"Using {x['title'] or x['lang'] or 'subtitle'} ({x['codec']}, text){note}."
+            return None, f"couldn't download {x['title'] or x['codec']} from Jellyfin (see the channel Log)"
+        if x["rel"] is not None and not x["external"]:
+            return ({"kind": "image", "rel": x["rel"], "title": (x["title"] or x["lang"]) + note},
+                    f"Using {x['title'] or x['lang'] or 'subtitle'} ({x['codec']}, picture){note}.")
+        return None, f"{x['title'] or x['codec']} is a separate picture-subtitle file, which isn't supported"
+
+    # ---------- choosing subtitles on the TV (the Subtitles button)
+    def subtitle_options(self, item, info):
+        """Every subtitle track a viewer can pick for this program: [{"id", "label", "lang", ...}]."""
+        cfg = self._channel().get("subtitles") or {}
+        out = []
+        if youtube.is_youtube(item):
+            try:
+                r = youtube.resolve(item, self.app.builder().H)
+            except youtube.YouTubeError:
+                return out
+            tracks = r.get("subs") or []
+            for t in tracks:
+                out.append({"id": f"yt:{t['kind']}:{t['lang']}", "lang": t["lang"], "kind": t["kind"],
+                            "label": f"{self._yt_name(t)} ({self.YT_KIND[t['kind']]})"})
+            want = (cfg.get("language") or "eng").lower()
+            tl = self._yt_tlang(want)
+            if tracks and not any(_lang_match(t["lang"], want) for t in tracks):
+                t = sorted(tracks, key=lambda t: t["kind"] != "manual")[0]
+                out.append({"id": f"yt:tr:{t['kind']}:{t['lang']}:{tl}", "lang": tl, "kind": "translated",
+                            "label": f"{self._yt_name(t)} → {_LANG_NAMES.get(tl, tl)} (auto-translated)"})
+            return out
+        for x in info.get("subs") or []:
+            if not x["text"] and (x["rel"] is None or x["external"]):
+                continue                                   # separate picture-subtitle files can't be drawn
+            extra = ", ".join((["forced"] if x["forced"] else [])
+                              + ([] if x["text"] else ["picture"]))
+            out.append({"id": f"jf:{x['index']}", "lang": x["lang"], "forced": x["forced"], "text": x["text"],
+                        "label": (x["title"] or x["lang"] or "Subtitles") + (f" ({extra})" if extra else "")})
+        return out
+
+    def subtitle_by_id(self, item, info, cfg, ov):
+        """The track a viewer picked (ov: {"id", "lang", ...}). For the next episode of the same show the exact track
+        won't exist, so the closest one (same language, forced or not) is used."""
+        oid = ov["id"]
+        if oid.startswith("yt:") and youtube.is_youtube(item):
+            try:
+                r = youtube.resolve(item, self.app.builder().H)
+            except youtube.YouTubeError as e:
+                return None, str(e)
+            tracks = r.get("subs") or []
+            parts = oid.split(":")
+            if parts[1] == "tr" and len(parts) == 5:
+                base = next((t for t in tracks if t["kind"] == parts[2] and t["lang"] == parts[3]), None) or \
+                    (sorted(tracks, key=lambda t: t["kind"] != "manual") or [None])[0]
+                return self._yt_track_sub(item, r, cfg, base, parts[4], "translated") if base else (None, "no captions")
+            t = next((t for t in tracks if t["kind"] == parts[1] and t["lang"] == parts[2]), None) or \
+                next((t for t in tracks if _lang_match(t["lang"], parts[2])), None)
+            return self._yt_track_sub(item, r, cfg, t, None, t["kind"]) if t else (None, "no such captions")
+        if oid.startswith("jf:") and not youtube.is_youtube(item):
+            subs = info.get("subs") or []
+            lang, forced = ov.get("lang") or "", bool(ov.get("forced"))
+            x = next((x for x in subs if str(x["index"]) == oid[3:] and x["lang"] == lang), None) or \
+                next((x for x in subs if _lang_match(x["lang"], lang) and x["forced"] == forced
+                      and x["text"] == bool(ov.get("text", True))), None) or \
+                next((x for x in subs if _lang_match(x["lang"], lang) and x["forced"] == forced), None)
+            if x:
+                return self._jf_track_sub(item, info, cfg, x)
+        return None, "That subtitle track isn't available."
+
+    def set_subtitle_override(self, item, choice):
+        """A viewer picked subtitles for what's on: 'auto' (the channel's settings), 'off' or a track id. It sticks
+        for this show (the following episodes too) until it's changed or the channel stops."""
+        if choice in (None, "", "auto"):
+            self.sub_override = None
+        else:
+            opt = {"id": choice}
+            if choice != "off":
+                o = next((o for o in self.subtitle_options(item, self._item_info(item)) if o["id"] == choice), None)
+                if not o:
+                    raise ValueError("That subtitle track isn't available")
+                opt.update({k: o.get(k) for k in ("lang", "forced", "text")})
+            self.sub_override = dict(opt, show=show_key(item))
+            self.no_subs.discard(item["id"])
+        self.reload()
 
     YT_KIND = {"manual": "made by the uploader", "auto": "auto-generated", "translated": "auto-translated"}
 
@@ -536,8 +627,7 @@ class ChannelSession(BaseSession):
             return None, f"The video is already in your language ({vlang})."
         if not self.app.ffmpeg_has_filter("subtitles"):
             return None, "Text subtitles need an ffmpeg with libass (Jellyfin's own ffmpeg has it)."
-        tl = _LANG_ALIASES.get(want, want[:2])
-        tl = {"zh": "zh-Hans", "he": "iw"}.get(tl, tl)     # YouTube's own codes for these
+        tl = self._yt_tlang(want)
         options = [(t, None, "manual") for t in tracks if t["kind"] == "manual" and _lang_match(t["lang"], want)]
         if use in ("auto", "translate"):
             options += [(t, None, "auto") for t in tracks if t["kind"] == "auto" and _lang_match(t["lang"], want)]
@@ -553,23 +643,39 @@ class ChannelSession(BaseSession):
             return None, f"No {want} subtitles. This video has: {have}.{hint}"
         errors = []
         for t, tlang, how in options:
-            folder = self.app.store.data_dir / "cache" / "subs"
-            path = folder / f"{item['id']}-{how}-{t['lang']}{'-' + tlang if tlang else ''}.srt"
-            name = re.sub(r"\s*\((Original|auto-generated)\)$", "", t["name"], flags=re.I)
-            label = f"{name} → {tlang} (auto-translated)" if tlang else f"{name} ({self.YT_KIND[how]})"
-            try:
-                if not (path.exists() and path.stat().st_size > 0):
-                    srt = youtube.caption_srt(t, tlang, r.get("sub_headers"))
-                    folder.mkdir(parents=True, exist_ok=True)
-                    path.write_text(srt, "utf-8")
-            except Exception as e:
-                self.logf(f"couldn't get YouTube captions for {item.get('title')}: {e}")
-                errors.append(f"{label}: {e}")
-                continue
-            sub = {"kind": "text", "file": str(path), "title": label,
-                   **self.app.subtitle_style(cfg, tlang or t["lang"], "srt")}
-            return sub, f"Using {label}."
+            sub, msg = self._yt_track_sub(item, r, cfg, t, tlang, how)
+            if sub:
+                return sub, msg
+            errors.append(msg)
         return None, "Couldn't download the captions: " + "; ".join(errors) + "."
+
+    @staticmethod
+    def _yt_name(t):
+        return re.sub(r"\s*\((Original|auto-generated)\)$", "", t["name"], flags=re.I)
+
+    @staticmethod
+    def _yt_tlang(want):
+        tl = _LANG_ALIASES.get(want, want[:2])
+        return {"zh": "zh-Hans", "he": "iw"}.get(tl, tl)     # YouTube's own codes for these
+
+    def _yt_track_sub(self, item, r, cfg, t, tlang, how):
+        """One YouTube caption track (or its translation) ready to burn in: (subtitle, message) or (None, why not)."""
+        if not self.app.ffmpeg_has_filter("subtitles"):
+            return None, "text subtitles need an ffmpeg with libass (Jellyfin's own ffmpeg has it)"
+        folder = self.app.store.data_dir / "cache" / "subs"
+        path = folder / f"{item['id']}-{how}-{t['lang']}{'-' + tlang if tlang else ''}.srt"
+        label = (f"{self._yt_name(t)} → {_LANG_NAMES.get(tlang, tlang)} (auto-translated)" if tlang
+                 else f"{self._yt_name(t)} ({self.YT_KIND[how]})")
+        try:
+            if not (path.exists() and path.stat().st_size > 0):
+                srt = youtube.caption_srt(t, tlang, r.get("sub_headers"))
+                folder.mkdir(parents=True, exist_ok=True)
+                path.write_text(srt, "utf-8")
+        except Exception as e:
+            self.logf(f"couldn't get YouTube captions for {item.get('title')}: {e}")
+            return None, f"{label}: {e}"
+        sub = {"kind": "text", "file": str(path), "title": label, **self.app.subtitle_style(cfg, tlang or t["lang"], "srt")}
+        return sub, f"Using {label}."
 
     def _fetch_subtitle(self, item, info, s):
         ass = s["codec"] in ("ass", "ssa")

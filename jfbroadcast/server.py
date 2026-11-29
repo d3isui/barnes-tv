@@ -157,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({})
             if self.path.startswith("/api/client-log"):
                 return self.client_log()
-            open_paths = ("/api/cast/", "/api/lock/", "/api/tvprofiles/")
+            open_paths = ("/api/cast/", "/api/lock/", "/api/tvprofiles/", "/api/tv/")
             if not self.path.startswith(open_paths):
                 if not self.authorized():
                     return
@@ -455,6 +455,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.lock_api(method, path[5:])
         if path.startswith("tvprofiles/"):
             return self.tvprofile_api(method, path[len("tvprofiles/"):])
+        if path.startswith("tv/"):
+            return self.tv_api(method, path[3:], qs)
         if not public_get and not self.authorized():
             return
         if path == "brand" and method == "GET":
@@ -673,6 +675,76 @@ class Handler(BaseHTTPRequestHandler):
         except ProfileError as e:
             return self.json({"error": str(e)}, e.status)
         return self.error(404, "unknown profile action")
+
+    def tv_api(self, method, rest, qs):
+        """What viewers can do from the TV page / TV app / phone remote: skip (within the allowance set in Settings)
+        and pick subtitles for what's on. Not the admin's skip, which never counts."""
+        from .tvremote import SkipRefused
+        app = self.app
+        prof = self.viewer_profile(qs)
+        if prof is False:
+            return
+        if rest == "remote" and method == "GET":
+            return self.json({"skip": app.skips.status(prof)})
+        m = re.fullmatch(r"(skip|subtitles)/([^/]+)", rest)
+        if not m:
+            return self.error(404, "unknown action")
+        ch = app.store.channel(m.group(2))
+        if not ch or not ch.get("enabled", True):
+            return self.error(404, "no such channel")
+        if not app.lock.allowed(ch, self.unlock_token(qs)):
+            return self.locked_response()
+        if not app.profiles.can_watch(prof, ch):
+            return self.error(403, "This channel isn't on your profile")
+        if ch.get("type") in epg.SPECIAL:
+            return self.error(400, "There's nothing to skip on this channel." if m.group(1) == "skip"
+                              else "This channel has no subtitles.")
+        if m.group(1) == "skip" and method == "POST":
+            def do():
+                label = app.sched.skip(ch)
+                if label is not None:
+                    app.sessions.reload(ch["id"])
+                return label
+            try:
+                skipped, status = app.skips.use(prof, do)
+            except SkipRefused as e:
+                return self.json({"error": str(e), "skip": app.skips.status(prof)}, e.status)
+            log.info("%s skipped %s on %s%s", self.client_address[0], skipped, ch["name"], f" ({prof['name']})" if prof else "")
+            return self.json({"skipped": skipped, "skip": status})
+        if m.group(1) == "subtitles" and method in ("GET", "POST"):
+            return self.tv_subtitles(method, ch)
+        return self.error(404, "unknown action")
+
+    def tv_subtitles(self, method, ch):
+        from .streamer import ChannelSession, show_key
+        app = self.app
+        _, e = app.sched.entry_at(ch, time.time())
+        if e and e["k"] != "program":       # in a break: the show it belongs to (or the next one)
+            e = app.sched.next_program(ch, e["s"] + e["d"]) or e
+        if not e or not e.get("i") or e["k"] != "program":
+            return self.error(400, "Subtitles can be picked while a show is on.")
+        item = e["i"]
+        sess = app.sessions.active.get(ch["id"])
+        if not isinstance(sess, ChannelSession):
+            if method == "POST":
+                return self.error(400, "Tune to the channel first.")
+            sess = ChannelSession(app, ch)
+        if method == "GET":
+            sess.details.pop(item["id"], None)        # look the tracks up fresh
+        info = sess._item_info(item)
+        if method == "POST":
+            try:
+                sess.set_subtitle_override(item, str(self.body_json().get("id") or "auto"))
+            except ValueError as err:
+                return self.error(400, str(err))
+            log.info("%s picked subtitles %s for %s on %s", self.client_address[0],
+                     (sess.sub_override or {}).get("id", "auto"), item.get("title"), ch["name"])
+        ov = getattr(sess, "sub_override", None)
+        ov = ov if ov and ov["show"] == show_key(item) else None
+        auto_sub, auto_why = sess.subtitle_choice(item, info, "program", use_override=False)
+        return self.json({"title": item.get("title"), "options": sess.subtitle_options(item, info),
+                          "current": ov["id"] if ov else "auto", "auto": auto_why, "auto_on": bool(auto_sub),
+                          "shared": len(sess.broadcast.who) > 1})
 
     def profile_admin_api(self, method, rest):
         from .profiles import ProfileError

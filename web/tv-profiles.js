@@ -84,6 +84,7 @@ async function afterProfileChange(how) {
   try { await loadChannels(); } catch { }
   if (!channels.length) { stopLocal(); return noChannels(); }
   $("#msg").style.display = "none";
+  if (typeof loadSkip === "function") loadSkip();       // each profile can have its own skips
   if (how === "edited") {
     const i = channels.findIndex((c) => c.id === cur);
     if (i >= 0) { if (i !== idx || !player) tune(i); else idx = i; return; }
@@ -103,6 +104,8 @@ function noChannels() {
 // ---------------------------------------------------------------- the profile buttons (guide header, remote)
 function drawProfButtons() {
   const html = prof ? `<img src="${esc(prof.avatar_url)}" alt=""><span>${esc(prof.name)}</span>` : "";
+  const bar = $("#profbar");
+  if (bar) { bar.innerHTML = prof ? `<i><img src="${esc(prof.avatar_url)}" alt=""></i><span>${esc(prof.name)}</span>` : ""; bar.style.display = prof ? "" : "none"; }
   for (const id of ["#gprof", "#rprof"]) {
     const b = $(id); if (!b) continue;
     b.innerHTML = html; b.style.display = prof ? "" : "none";

@@ -57,6 +57,10 @@ DEFAULT_SETTINGS = {
     "cast_hls_format": "fmp4",       # fmp4 | ts  (HLS segment type sent to Chromecasts)
     "cast_watchdog": True,           # reload the stream automatically when a TV gets stuck
     "map_api_key": "",               # CARTO basemaps key (weather radar maps): free at carto.com/basemaps/apikey
+    "skip_mode": "unlimited",        # the TV's Skip button: off | unlimited | limited
+    "skip_limit": 3,                 # limited: this many skips ...
+    "skip_hours": 1,                 # ... in any this-many-hours stretch
+    "skip_per_profile": True,        # with profiles on, each profile gets its own skips
 }
 
 LOGO_DEFAULT = {"file": "", "position": "top-right", "size_percent": 12, "opacity": 0.85}
