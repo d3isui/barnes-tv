@@ -35,6 +35,12 @@ then [Building a channel](#building-a-channel). For a quick overview of what the
   - [Phone remote](#phone-remote)
   - [Casting to a Chromecast](#casting-to-a-chromecast)
   - [TV app for Google TV and Android TV](#tv-app-for-google-tv-and-android-tv)
+- [Profiles](#profiles)
+  - [Setting up profiles](#setting-up-profiles)
+  - [Choosing a profile on the TV](#choosing-a-profile-on-the-tv)
+  - [Adding and editing your own profile](#adding-and-editing-your-own-profile)
+  - [Kids profiles](#kids-profiles)
+  - [The Guest profile](#the-guest-profile)
 - [Kids channels and the channel lock](#kids-channels-and-the-channel-lock)
 - [Making it yours](#making-it-yours)
   - [Themes](#themes)
@@ -129,6 +135,7 @@ The admin page is at `http://<broadcast-server>:8420`. The top menu has:
 - **Channels**: every channel, with what's on now. This is where you add and edit channels.
 - **Guide**: a grid of what's on across all channels.
 - **Bumpers**: the [bumper library](#the-bumper-library) and the default bumper music.
+- **Profiles**: [who's watching](#profiles): everyone's profile, Kids profiles and the Guest profile.
 - **Connect to Jellyfin**: the tuner and guide addresses, the TV app, the phone remote (with a QR code) and
   [other ways to watch](#in-jellyfin-and-other-apps).
 - **Appearance**: [themes, fonts and branding](#making-it-yours).
@@ -819,6 +826,86 @@ Android TV devices, so a regular TV app is the way to get the remote working.
 
 ---
 
+## Profiles
+
+Profiles work like the **Who's watching?** screen on YouTube or Netflix. Everyone in the house gets their own
+profile with a picture, an optional PIN or password, and their own list of channels. Profiles apply to the TV page,
+the phone remote and the TV app. Jellyfin, Plex and IPTV apps don't use them, because Jellyfin has its own users.
+
+<p align="center"><img src="docs/screenshots/tv-profiles.jpg" alt="Who's watching?" width="760"></p>
+
+### Setting up profiles
+
+Open **Profiles** in the admin page.
+
+1. Tick **Show Who's watching? on the TV page and in the TV app**. Until you do, nothing changes for anyone.
+2. Click **+ Add profile** for each person, or let them add their own from the TV (see below). For each one, choose:
+   - **Name** and **Picture**: one of the built-in characters, a picture from the shared list, or one you upload for
+     this profile alone.
+   - **Type**: **Everyone**, or **Kids** (see [Kids profiles](#kids-profiles)).
+   - **Lock**: **No lock**, a **PIN** of 4 to 8 digits (easy with a TV remote), or a **Password**.
+   - **Channels this profile can see**: untick a channel to hide it from this profile. **Show all** and **Hide all**
+     help with long lists.
+
+The other settings on the page:
+
+| Setting | What it does |
+| --- | --- |
+| **Ask every time the TV is turned on** | On (the default): every time the TV page or TV app starts, it asks who's watching, and a locked profile asks for its code again. Off: each TV remembers who used it last and goes straight to the channels. |
+| **Let people add their own profiles from the TV** | Shows **Add profile** on the Who's watching? screen. Turn it off to keep the list to the profiles you set up. |
+
+**Pictures to choose from** is the list everyone picks from when they set up a profile: 15 built-in characters plus
+any pictures you upload there. Removing a picture from the list doesn't take it away from profiles already using it.
+
+On each profile, **Sign out on all TVs** sends every TV using that profile back to Who's watching?. You can also
+set a new PIN or password for any profile without knowing the old one, which is how you rescue a forgotten code.
+
+### Choosing a profile on the TV
+
+When the TV page or the TV app starts, it shows **Who's watching?**. Pick a profile with the mouse, a tap, or the
+remote's arrows and **OK**. A profile with a 🔒 asks for its PIN (number pad on screen, or type it) or its password.
+Five wrong tries in a row lock that profile on that device for a minute.
+
+To switch profiles later, open the guide and select your picture at the top (in the TV app, it's the row under the
+channels; on the phone remote, the picture next to the TV name). That opens a menu with **Switch profile**, **Edit
+profile** and **Back to TV**. Each profile remembers its own last channel.
+
+What a profile can't see is gone for it: the guide, channel up/down and typed channel numbers skip those channels,
+and the server refuses to play or cast them to that profile.
+
+### Adding and editing your own profile
+
+If the admin allows it, **Add profile** on Who's watching? sets up a new profile right there: a name, a picture,
+**Everyone** or **Kids**, and an optional PIN or password. In a browser or on a phone you can also upload your own
+picture with the **+** at the end of the pictures (the TV app has no file picker, so it offers the built-in ones).
+
+**Edit profile** in the profile menu changes your name, picture and lock, and lets you hide or show channels. To change
+or remove a PIN or password, you need the current one. Profiles you added from the TV can be deleted there too.
+Profiles the admin set up can only be deleted in the admin page.
+
+### Kids profiles
+
+A Kids profile only ever sees channels marked as **🧸 Kids channel** (in each channel's Appearance tab). On top of that,
+it can hide Kids channels it doesn't want.
+
+A Kids profile's PIN or password works the other way round: anyone can *open* the profile, but **leaving** it needs
+the code. So a TV left on a Kids profile stays there. It's also how the device starts up next time, even with
+**Ask every time** on. And if its sign-in ever goes away, the TV goes straight back into the Kids profile. To leave,
+choose **Switch profile** and enter the code. If the code is forgotten, set a new one (or **No lock**) for that
+profile in the admin page.
+
+Profiles and the [channel lock](#kids-channels-and-the-channel-lock) work side by side: with both on, a channel has
+to be on your profile *and* be unlocked.
+
+### The Guest profile
+
+**Guest** is always last on Who's watching? and never needs a PIN or password, for visitors or anyone who doesn't want
+a profile. Edit it in the admin page to:
+
+- **Hide channels from Guest**: untick them under **Channels this profile can see**.
+- Change its name or picture.
+- Turn it off: untick **Offer a Guest profile**. TVs that were on Guest go back to Who's watching?.
+
 ## Kids channels and the channel lock
 
 1. Edit each channel that's fine for kids and tick **🧸 Kids channel**. The TV Guide channel is always available.
@@ -1056,6 +1143,12 @@ viewer tunes in ──► session: one ffmpeg per program (seeks to the right sp
   - **A forgotten browser tab** with `/tv` open.
   Anything that stops reading is let go after 45 seconds by itself.
 - **Clock shows the wrong time**: the clock uses the Broadcast machine's time zone.
+- **Forgot a profile's PIN or password**: in the admin page, **Profiles → Edit**, type a new one (or choose
+  **No lock**) and save. The admin doesn't need the old code.
+- **A TV is stuck on a Kids profile**: that's on purpose. Choose **Switch profile** and enter the profile's code,
+  or remove the code in the admin page.
+- **Profile pictures can't be uploaded in the TV app**: the TV app has no file picker. Upload on a phone or computer
+  (TV page or admin page), or add the picture to **Pictures to choose from**.
 - **The admin page looks out of date after an update**: reload it once (Ctrl+F5). From 1.19.2 on, it reloads itself.
 
 ## Known limitations
@@ -1064,3 +1157,7 @@ viewer tunes in ──► session: one ffmpeg per program (seeks to the right sp
 - Hardware encoders depend on your drivers and ffmpeg build. If one fails, switch back to CPU.
 - Screen off isn't available while casting to a Chromecast.
 - Future radar and severe weather alerts are US-only.
+- Profiles hide channels on the TV page, the phone remote and the TV app. The guide *channel* is one picture shared by
+  everyone, so it still lists every channel. Jellyfin, Plex and IPTV apps don't use profiles.
+- Profiles keep channels out of sight; they aren't security against someone on your network who knows the stream
+  addresses. Use the [channel lock](#kids-channels-and-the-channel-lock) for that.

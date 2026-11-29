@@ -53,6 +53,7 @@ ffmpeg that already comes with Jellyfin.
 - Jellyfin Live TV with a full program guide (M3U + XMLTV), or HDHomeRun emulation for Plex, Emby and Channels DVR.
 - A browser TV with channel surfing, a guide and static between channels.
 - Chromecast casting with a phone remote, and a TV app for Google TV / Android TV.
+- **Profiles** with a "Who's watching?" screen: pictures, PINs or passwords, hidden channels, Kids profiles and a Guest profile.
 - A channel lock with kids channels that stay watchable.
 
 **🎨 Make it yours**
@@ -87,6 +88,7 @@ ffmpeg that already comes with Jellyfin.
 |---|---|
 | <img src="docs/screenshots/admin-channels.png" alt="Channel list"><br><sub>Every channel at a glance, with what's on now.</sub> | <img src="docs/screenshots/admin-channel.png" alt="Channel editor"><br><sub>Editing a channel: Appearance, Scheduling, Commercials and Bumpers tabs, with a live preview.</sub> |
 | <img src="docs/screenshots/admin-commercials.png" alt="Commercial compilation review"><br><sub>Long commercial compilations are split into separate ads automatically.</sub> | <img src="docs/screenshots/admin-bumpers.png" alt="Bumper library"><br><sub>60+ built-in bumpers, including ones that quote the weather.</sub> |
+| <img src="docs/screenshots/tv-profiles.jpg" alt="Who's watching?"><br><sub><b>Profiles</b>: everyone picks who's watching, with their own channels, PIN and picture.</sub> | <img src="docs/screenshots/admin-profiles.png" alt="Profiles admin page"><br><sub>Set up profiles, Kids profiles and the Guest profile in the admin page.</sub> |
 | <img src="docs/screenshots/admin-branding.png" alt="Branding"><br><sub>Rebrand everything with your own station name and logos.</sub> | <img src="docs/screenshots/admin-balance.png" alt="Channel pool breakdown"><br><sub>What each channel is made of, with optional airtime balancing per show.</sub> |
 | <img src="docs/screenshots/admin-timeslots.png" alt="Time slots"><br><sub>Time slots: a show at set times, picking up with the next episode.</sub> | <img src="docs/screenshots/admin-marathons.png" alt="Marathons"><br><sub>Marathons: one show back to back for up to 24 hours.</sub> |
 
@@ -123,6 +125,7 @@ Want it to start with Windows, survive power cuts, or reach your other devices t
 | Add commercial breaks and bumpers | [Commercials tab](GUIDE.md#commercials-tab) · [The bumper library](GUIDE.md#the-bumper-library) |
 | Set up the guide or weather channel | [Guide channel](GUIDE.md#the-guide-channel) · [Weather channel](GUIDE.md#the-weather-channel) |
 | Watch on a TV, phone or Chromecast | [Watching](GUIDE.md#watching) |
+| Give everyone their own profile | [Profiles](GUIDE.md#profiles) |
 | Lock channels for the kids | [Kids channels and the channel lock](GUIDE.md#kids-channels-and-the-channel-lock) |
 | Change the look, fonts or branding | [Making it yours](GUIDE.md#making-it-yours) |
 | Look up a setting | [Settings reference](GUIDE.md#settings-reference) |

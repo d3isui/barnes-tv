@@ -22,7 +22,7 @@ let lockInfo = { enabled: false };
 function unlockTok() {
   try { const u = JSON.parse(store.get("jfb-unlock") || "null"); return u && u.until * 1000 > Date.now() ? u.token : ""; } catch { return ""; }
 }
-const authHeaders = (h = {}) => { const t = unlockTok(); if (t) h["X-Unlock"] = t; return h; };
+const authHeaders = (h = {}) => { const t = unlockTok(); if (t) h["X-Unlock"] = t; if (profTok()) h["X-Profile"] = profTok(); return h; };
 const isBlocked = (ch) => ch && ch.locked && !unlockTok();
 async function refreshLock() {
   try { lockInfo = await (await fetch("/api/lock/status", { headers: authHeaders() })).json(); } catch { }
@@ -80,6 +80,8 @@ async function relock() {
   if (isBlocked(channels[idx])) tune(idx);
 }
 $("#grelock").onclick = () => { toggleGuide(false); relock(); };
+$("#gprof").onclick = (e) => { e.stopPropagation(); profileMenu(); };
+$("#rprof").onclick = (e) => { e.preventDefault(); profileMenu(); };
 $("#rrelock").onclick = (e) => { e.preventDefault(); relock(); };
 setInterval(() => {   // an unlock ran out while watching a locked channel
   if (on && !$("#lock").classList.contains("on") && isBlocked(channels[idx])) { refreshLock(); tune(idx); }
@@ -89,7 +91,8 @@ const haptic = () => { try { navigator.vibrate && navigator.vibrate(8); } catch 
 
 let channelsAt = 0;
 async function loadChannels() {
-  const r = await fetch("/api/channels");
+  const r = await fetch("/api/channels", { headers: profTok() ? { "X-Profile": profTok() } : {} });
+  if (r.status === 401 && prof) { profileExpired(); throw new Error("signed out of the profile"); }
   const list = (await r.json()).filter((c) => c.enabled);
   list.sort((a, b) => a.number - b.number);
   const keep = channels[idx] && channels[idx].id;      // read after the wait: the viewer may have changed channel
@@ -134,7 +137,7 @@ function tune(i, retry) {
   idx = next;
   const ch = channels[idx];
   if (!REMOTE_ONLY) location.replace("#" + encodeURIComponent(ch.number));
-  store.set("jfb-last", ch.number);
+  store.set(lastKey(), ch.number);
   if (!retry) showOSD(String(ch.number));
   armSleep();
   if (isBlocked(ch)) return showLock(ch);
@@ -152,7 +155,7 @@ function tune(i, retry) {
     return;
   }
   const tok = unlockTok();
-  player = mpegts.createPlayer({ type: "mpegts", isLive: true, url: `${location.origin}/stream/${ch.id}.ts?via=${APP ? "app" : "tv"}${tok ? "&unlock=" + encodeURIComponent(tok) : ""}` },
+  player = mpegts.createPlayer({ type: "mpegts", isLive: true, url: `${location.origin}/stream/${ch.id}.ts?via=${APP ? "app" : "tv"}${tok ? "&unlock=" + encodeURIComponent(tok) : ""}${profTok() ? "&profile=" + encodeURIComponent(profTok()) : ""}` },
     { enableWorker: true, lazyLoad: false, liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 16, liveBufferLatencyMinRemain: 3, enableStashBuffer: false });
   player.attachMediaElement(video);
   player.on(mpegts.Events.ERROR, (type, detail, info) => {
@@ -478,10 +481,11 @@ async function toggleGuide(force) {
   renderGuide();
 }
 // extra rows at the bottom of the guide
-const guideExtras = () => [!castDev && !REMOTE_ONLY ? "screen" : null, APP && window.BarnesApp ? "server" : null].filter(Boolean);
+const guideExtras = () => [APP && prof ? "profile" : null, !castDev && !REMOTE_ONLY ? "screen" : null, APP && window.BarnesApp ? "server" : null].filter(Boolean);
 const guideRows = () => channels.length + guideExtras().length;
 function guideExtra(key) {
   if (key === "server") return window.BarnesApp && BarnesApp.changeServer();
+  if (key === "profile") return profileMenu();
   if (key === "screen") { toggleGuide(false); screenOff(true, "guide row"); }
 }
 function renderGuide() {
@@ -490,7 +494,9 @@ function renderGuide() {
     <div class="n">${esc(c.number)}</div><img src="${c.logo_url}" alt="">
     <div><b>${isBlocked(c) ? "🔒 " : ""}${esc(c.type === "guide" ? "Program Guide" : c.now ? c.now.title : "—")}</b><small>${esc(c.name)}${c.now ? " · until " + fmt(c.now.end) : ""}</small></div>
     <div>${c.next ? `<small>Next: </small><b>${esc(c.next.title)}</b><small> ${fmt(c.next.start)}</small>` : ""}</div></div>`).join("") +
-    guideExtras().map((key, k) => `<div class="gi ${gsel === channels.length + k ? "sel" : ""}" data-x="${key}">` + (key === "screen"
+    guideExtras().map((key, k) => `<div class="gi ${gsel === channels.length + k ? "sel" : ""}" data-x="${key}">` + (key === "profile"
+      ? `<div class="n"><img class="pav" src="${esc(prof.avatar_url)}" alt=""></div><div></div><div><b>${esc(prof.name)}</b><small>Switch profile or edit this one</small></div><div></div></div>`
+      : key === "screen"
       ? `<div class="n">🌙</div><div></div><div><b>Turn the screen off</b><small>The picture goes black, the sound keeps playing. Any button brings it back.</small></div><div></div></div>`
       : `<div class="n">⚙</div><div></div><div><b>Switch server</b><small>Connect this TV to a different ${esc((window.BRAND && window.BRAND.short) || "Barnes TV")} server</small></div><div></div></div>`)).join("");
   $$(".gi").forEach((el) => (el.onclick = () => {
@@ -547,6 +553,7 @@ function appKey(e) {
 }
 window.tvKey = (k) => {        // keys the app forwards from the remote (CH+/CH-, Guide, Info, Last)
   if (!on) return powerOn();
+  if (whoOpen()) return;
   if (dark) return screenOff(false);
   if (k === "chup") action("up");
   else if (k === "chdown") action("down");
@@ -555,6 +562,7 @@ window.tvKey = (k) => {        // keys the app forwards from the remote (CH+/CH-
   else if (k === "last" && prevIdx !== null) tune(prevIdx);
 };
 window.tvBack = () => {        // true = handled; false = let the app close
+  if (whoOpen()) return whoBack();
   if (dark) { screenOff(false); return true; }
   if ($("#castpick").classList.contains("on")) { $("#castpick").classList.remove("on"); return true; }
   if ($("#guide").classList.contains("on")) { toggleGuide(false); return true; }
@@ -567,6 +575,7 @@ window.tvResume = () => { if (on && !castDev) tune(idx); };
 
 document.addEventListener("keydown", (e) => {
   if (!on) return powerOn();
+  if (whoOpen()) return whoKey(e);
   if (dark) {     // volume still works in the dark; anything else just brings the picture back
     const vol = { "+": "volup", "=": "volup", "]": "volup", "-": "voldown", "_": "voldown", "[": "voldown", m: "mute", M: "mute",
       AudioVolumeUp: "volup", AudioVolumeDown: "voldown", AudioVolumeMute: "mute" }[e.key];
@@ -586,6 +595,7 @@ document.addEventListener("keydown", (e) => {
     gsel = (gsel + (e.key === "ArrowUp" ? -1 : 1) + guideRows()) % guideRows(); renderGuide(); e.preventDefault(); return;
   }
   if (g && e.key === "Enter") {
+    e.preventDefault();      // the guide may open a screen that takes the focus: this Enter mustn't press its button
     if (gsel >= channels.length) return guideExtra(guideExtras()[gsel - channels.length]);
     toggleGuide(false); tune(gsel); return;
   }
@@ -610,8 +620,8 @@ function showUI() {
 document.addEventListener("mousemove", (e) => { if (e.movementX || e.movementY) showUI(); });
 // touch: tap shows the controls, swipe up/down changes channel (only while watching here)
 let touchStart = null;
-const overlayOpen = () => castDev || REMOTE_ONLY || $("#guide").classList.contains("on") || $("#castpick").classList.contains("on");
-document.addEventListener("touchstart", (e) => { touchStart = e.target.closest("#controls, #guide, #castpick, #remote, #power, #lock") ? null : e.touches[0].clientY; }, { passive: true });
+const overlayOpen = () => castDev || REMOTE_ONLY || whoOpen() || $("#guide").classList.contains("on") || $("#castpick").classList.contains("on");
+document.addEventListener("touchstart", (e) => { touchStart = e.target.closest("#controls, #guide, #castpick, #remote, #power, #lock, #who, #msg") ? null : e.touches[0].clientY; }, { passive: true });
 document.addEventListener("touchend", (e) => {
   if (touchStart === null || overlayOpen()) return;
   const dy = e.changedTouches[0].clientY - touchStart; touchStart = null;
@@ -639,8 +649,8 @@ function screenOff(off, why) {
     $("#banner").classList.remove("on");
     document.body.classList.remove("ui");
     $("#wakehint").textContent = APP ? "Press any button on the remote to turn the picture back on" : "Press any key or tap the screen to turn the picture back on";
-    $(".hint", b).classList.remove("gone");
-    darkHintTimer = setTimeout(() => $(".hint", b).classList.add("gone"), 4000);   // then truly black
+    b.querySelector(".hint").classList.remove("gone");
+    darkHintTimer = setTimeout(() => b.querySelector(".hint").classList.add("gone"), 4000);   // then truly black
   } else {
     armSleep();          // on a sleep channel the screen goes dark again after its delay
   }
@@ -665,9 +675,14 @@ async function powerOn() {
   if (on) return;
   on = true;
   $("#power").remove();
-  await Promise.all([loadChannels(), refreshLock()]);
-  if (!channels.length) { $("#msg").textContent = "No channels are on the air yet."; $("#msg").style.display = "block"; return; }
-  let want = decodeURIComponent(location.hash.slice(1)) || store.get("jfb-last");
+  await profilesStart();
+  await Promise.all([loadChannels().catch(() => { }), refreshLock()]);
+  if (!channels.length) {
+    noChannels();
+    setInterval(() => { if ($("#guide").classList.contains("on")) toggleGuide(true); }, 30000);
+    return;
+  }
+  let want = decodeURIComponent(location.hash.slice(1)) || store.get(lastKey()) || store.get("jfb-last");
   const i0 = channels.findIndex((c) => String(c.number) === String(want));
   idx = i0 >= 0 ? i0 : 0;
   try {   // were we the remote for a Chromecast last time? pick up where we left off if it's still showing our channel

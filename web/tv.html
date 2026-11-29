@@ -181,6 +181,73 @@
     @keyframes shake { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
     .lockbtn { border-radius: 10px; border: 1px solid var(--line); background: var(--tvp); padding: 6px 12px; }
 
+    /* ---------- profiles: "Who's watching?" */
+    #who { position: fixed; inset: 0; z-index: 48; display: none; overflow-y: auto; background: var(--tvgrad);
+      padding: calc(28px + var(--safe-t)) 20px calc(28px + var(--safe-b)); -webkit-overflow-scrolling: touch; }
+    #who.on { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; }
+    #who .wmark { width: min(300px, 60vw); opacity: .9; }
+    #who:not([data-s=pick]) .wmark { display: none; }
+    #who .wbox { width: min(1100px, 100%); display: flex; flex-direction: column; align-items: center; gap: 20px; text-align: center; }
+    #who.shake, #who .wbox.shake { animation: shake .35s; }
+    #who h1 { margin: 0; font-size: clamp(26px, 5vh, 46px); } #who h2 { margin: 0; font-size: clamp(20px, 3.4vh, 30px); }
+    #who .sub { color: var(--sub); margin: 0; }
+    #who .tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(10px, 2.6vw, 34px); }
+    .ptile { background: none; border: 0; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+      width: clamp(116px, 18vh, 180px); border-radius: 18px; outline: none; }
+    #who .av { width: clamp(92px, 15vh, 150px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; border: 4px solid transparent; display: grid;
+      place-items: center; background: #ffffff14; transition: transform .15s, border-color .15s, box-shadow .15s; flex: none; }
+    #who .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #who .av.big { width: clamp(90px, 16vh, 140px); }
+    .ptile:hover .av, .ptile:focus .av { border-color: var(--yellow); transform: scale(1.07); box-shadow: 0 0 24px #ffd23f55; }
+    .ptile b { font-size: clamp(15px, 2.4vh, 22px); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ptile small { color: var(--sub); font-size: 13px; min-height: 1.3em; display: flex; gap: 4px; align-items: center; }
+    .ptile.add .av { border: 3px dashed var(--line); color: var(--sub); font-size: clamp(40px, 6vh, 60px); }
+    .ptile.add:focus .av, .ptile.add:hover .av { border-style: solid; }
+    #who :focus { outline: none; }
+    #who .wbtn:focus, #who input:focus, #who .chk:focus, #who .avpick:focus, #who .keys button:focus { outline: 3px solid var(--yellow); outline-offset: 2px; }
+    .wbtn { border-radius: 12px; border: 1px solid var(--line); background: var(--tvp); padding: 10px 18px; font-weight: 600; font-size: 16px; }
+    .wbtn:hover { background: var(--tvh); }
+    .wbtn.primary { background: var(--yellow); color: #111; border-color: var(--yellow); }
+    .wbtn.danger { border-color: #7f1d1d; background: #3b0d0d; color: #fecaca; }
+    .wrow { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
+    .wrow.center { justify-content: center; }
+    .wform { width: min(680px, 100%); text-align: left; display: flex; flex-direction: column; gap: 16px; background: var(--tvp-a);
+      border: 1px solid var(--line); border-radius: 18px; padding: 20px; }
+    .wform .t { display: flex; flex-direction: column; gap: 8px; color: var(--sub); font-size: 14px; }
+    .wform .t small { opacity: .8; }
+    #who input[type=text], #who input[type=password] { font: inherit; font-size: 18px; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--line); background: #0006; color: var(--tvtext); user-select: text; -webkit-user-select: text; min-width: 0; }
+    #wpw { width: min(320px, 70vw); }
+    .avgrid { display: flex; flex-wrap: wrap; gap: 10px; }
+    .avpick { width: 62px; height: 62px; border-radius: 50%; padding: 0; border: 3px solid transparent; overflow: hidden; background: #ffffff14 center/cover;
+      display: grid; place-items: center; color: var(--sub); font-size: 26px; cursor: pointer; flex: none; }
+    .avpick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .avpick.on { border-color: var(--yellow); }
+    .avpick.upload { border: 2px dashed var(--line); } .avpick.upload.has { border: 3px solid var(--yellow); } .avpick.upload.has svg { display: none; }
+    .seg { display: flex; gap: 8px; flex-wrap: wrap; }
+    .seg .wbtn { padding: 8px 14px; font-weight: 500; }
+    .seg .wbtn.on { border-color: var(--yellow); color: var(--yellow); box-shadow: inset 0 0 0 1px var(--yellow); }
+    .chlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; max-height: 38vh; overflow-y: auto; padding: 4px; }
+    .chk { display: flex; align-items: center; gap: 10px; text-align: left; border-radius: 10px; border: 1px solid var(--line); background: #0003; padding: 8px 10px; font-size: 14px; }
+    .chk img { width: 44px; height: 28px; object-fit: contain; flex: none; }
+    .chk span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chk b { color: var(--yellow); }
+    .chk .tick { color: #86efac; font-weight: 700; font-size: 13px; }
+    .chk.off { opacity: .5; } .chk.off .tick { color: #fca5a5; }
+    .wmsg { color: #fca5a5; min-height: 20px; }
+    #wpin { font: 700 34px "Courier New", monospace; letter-spacing: .35em; min-height: 44px; }
+    #who .wkeys { width: min(320px, 100%); }
+    #who .wkeys button { min-height: 58px; }
+    .profbtn { display: inline-flex; align-items: center; gap: 8px; border-radius: 99px !important; padding: 3px 12px 3px 3px !important;
+      font-size: 14px; font-weight: 600; color: var(--tvtext); margin-left: 12px !important; }
+    .profbtn img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
+    #guide header .profbtn { background: var(--tvp); border: 1px solid var(--line); }
+    #remote .profbtn { background: var(--tvp-a); border: 1px solid var(--line); margin-left: 0 !important; padding: 4px !important; }
+    #remote .profbtn span { display: none; }
+    #remote .profbtn img { width: 40px; height: 40px; }
+    .gi img.pav { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+    #msg small { font-size: .75em; color: var(--sub); }
+
     /* ---------- power-on screen */
     /* screen off: pure black over everything while the sound keeps playing (any button brings the picture back) */
     #blackout { position: fixed; inset: 0; background: #000; z-index: 49; display: none; cursor: none; }
@@ -216,7 +283,7 @@
   <div id="banner"></div>
 
   <div id="blackout" aria-hidden="true"><div class="hint">🌙 Screen off · the sound keeps playing<br><span id="wakehint">Press any button to turn the picture back on</span></div></div>
-  <div id="guide"><header>GUIDE <span id="gclock"></span><span class="hint">↑↓ choose · Enter tune · G close</span>
+  <div id="guide"><header>GUIDE <span id="gclock"></span><button id="gprof" class="profbtn" style="display:none" title="Switch or edit profile"></button><span class="hint">↑↓ choose · Enter tune · G close</span>
     <button id="grelock" class="lockbtn" style="display:none" title="Lock the locked channels again">🔒 Lock</button>
     <button id="gclose" aria-label="Close guide">Close</button></header><div id="glist"></div></div>
 
@@ -236,6 +303,7 @@
 
   <div id="remote"><div class="wrap">
     <div class="top">
+      <button id="rprof" class="profbtn" style="display:none" title="Switch or edit profile"></button>
       <button class="tvbtn" data-a="cast"><span class="dot" id="castdot"></span><img src="/brand/mark.png?v=%%BRANDV%%" alt="" class="brandart" style="height:26px;flex:none"><span style="min-width:0"><small>Remote for</small><b id="castname">TV</b></span><span style="margin-left:auto">▾</span></button>
     </div>
     <div class="np">
@@ -281,6 +349,8 @@
     <button class="kids" id="lockkids">🧸 Go to a kids channel</button>
   </div></div>
 
+  <div id="who" aria-live="polite"><img src="/brand/wordmark.png?v=%%BRANDV%%" alt="%%BRAND%%" class="brandart wmark"><div class="wbox"></div></div>
+
   <div id="castpick"><div class="box"><h2>Cast to a TV</h2><div class="hint" id="casthint">Looking for Chromecasts…</div>
     <div id="castlist"></div><button class="x" id="castclose">Close</button></div></div>
 
@@ -291,6 +361,7 @@
     <p class="keyhelp"><kbd>↑</kbd><kbd>↓</kbd> channel · <kbd>+</kbd><kbd>−</kbd> volume · type a number · <kbd>G</kbd> guide · <kbd>I</kbd> info · <kbd>F</kbd> fullscreen · <kbd>C</kbd> cast</p>
   </div></div>
   <script src="/static/vendor/mpegts.js"></script>
+  <script src="/static/tv-profiles.js"></script>
   <script src="/static/tv.js"></script>
 </body>
 </html>

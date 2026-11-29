@@ -16,6 +16,7 @@ from . import branding, loudness, youtube
 from .graphics import Fonts, font_set
 from .hls import HLSManager
 from .lock import ChannelLock
+from .profiles import Profiles
 from .scheduler import ScheduleManager
 from .streamer import Sessions
 
@@ -49,6 +50,7 @@ class App:
         self.hls = HLSManager(self)
         self.cast = CastManager(self)
         self.lock = ChannelLock(self.store)
+        self.profiles = Profiles(self.store.data_dir)
         self.weather = WeatherService(self)
         self.adsplit = AdSplitter(self)
         self.sched.splitter = self.adsplit

@@ -175,7 +175,7 @@ async function loadStatus() {
 
 // --------------------------------------------------------------------------- router
 const routes = { channels: showChannels, channel: showChannel, guide: showGuide, settings: showSettings, connect: showConnect, appearance: showAppearance, theme: showThemeBuilder,
-  bumpers: showBumpers, bumper: showBumper };
+  bumpers: showBumpers, bumper: showBumper, profiles: showProfiles };
 let timer = null, leaveGuard = null, prevHash = location.hash, skipRoute = false;
 async function route() {
   if (skipRoute) { skipRoute = false; return; }
@@ -1837,6 +1837,152 @@ async function showThemeBuilder(arg) {
 }
 
 // --------------------------------------------------------------------------- settings
+// --------------------------------------------------------------------------- profiles ("Who's watching?")
+const LOCK_NAMES = { none: "No lock", pin: "PIN", password: "Password" };
+async function showProfiles() {
+  const [d, chans] = await Promise.all([api("GET", "profiles"), api("GET", "channels")]);
+  chans.sort((a, b) => a.number - b.number);
+  const s = d.settings;
+  const badge = (p) => [p.kind === "kids" ? `<span class="badge kids">🧸 Kids</span>` : p.kind === "guest" ? `<span class="badge">Guest</span>` : "",
+    p.kind !== "guest" && p.lock !== "none" ? `<span class="badge">🔒 ${LOCK_NAMES[p.lock]}</span>` : "",
+    p.kind === "guest" && !p.enabled ? `<span class="badge off">Off</span>` : "",
+    p.by === "tv" ? `<span class="badge" title="Someone added this profile from a TV">Added on a TV</span>` : ""].join(" ");
+  const seen = (p) => {
+    const can = chans.filter((c) => !(p.hidden || []).includes(c.id) && (p.kind !== "kids" || c.kids));
+    return can.length === chans.length ? "Sees every channel" : `Sees ${can.length} of ${chans.length} channels`;
+  };
+  view.innerHTML = `<h1>Profiles</h1><div class="stack">
+  <div class="card"><h2>Who's watching?</h2>
+    <div class="stack" style="gap:10px">
+      <label class="check"><input type="checkbox" id="pf-enabled" ${s.enabled ? "checked" : ""}> Show <b>Who's watching?</b> on the TV page and in the TV app</label>
+      <label class="check"><input type="checkbox" id="pf-ask" ${s.ask_each_time ? "checked" : ""}> Ask every time the TV is turned on (otherwise each TV remembers who was watching)</label>
+      <label class="check"><input type="checkbox" id="pf-create" ${s.allow_create ? "checked" : ""}> Let people add their own profiles from the TV</label>
+    </div>
+    <p class="sub">Each profile has its own picture, an optional PIN or password, and its own list of channels. A <b>Kids</b> profile only shows
+      channels marked as Kids channels, and its code (if it has one) is asked to <i>leave</i> it, so a TV left on Kids stays on Kids.
+      Profiles apply to the TV page and the TV app. Jellyfin, Plex and IPTV apps aren't affected.</p></div>
+
+  <div class="card"><div class="row"><h2 style="margin:0">Profiles</h2><span class="spacer"></span><button class="btn primary" id="pf-add">+ Add profile</button></div>
+    <div class="ptiles">${d.profiles.map((p) => `<div class="ptile-a ${p.kind === "guest" && !p.enabled ? "off" : ""}">
+      <img src="${esc(p.avatar_url)}" alt=""><div class="info"><b>${esc(p.name)}</b><div class="row" style="gap:6px">${badge(p)}</div>
+      <span class="sub">${esc(seen(p))}</span></div>
+      <button class="btn small" data-pedit="${esc(p.id)}">Edit</button></div>`).join("")}</div></div>
+
+  <div class="card"><div class="row"><h2 style="margin:0">Pictures to choose from</h2><span class="spacer"></span>
+      <label class="btn">Upload a picture<input type="file" id="pf-gal" accept="image/*" hidden></label></div>
+    <p class="sub">Everyone picks from these when they set up a profile. Pictures you upload are added after the built-in ones.</p>
+    <div class="avlist">${d.gallery.map((g) => `<span class="avitem"><img src="${esc(g.url)}" alt="">${g.uploaded ? `<button title="Remove" data-gdel="${esc(g.ref.slice(2))}">×</button>` : ""}</span>`).join("")}</div></div>
+  </div>`;
+  const setting = (id, key) => ($(id).onchange = async (e) => {
+    try { await api("PUT", "profiles/settings", { [key]: e.target.checked }); toast("Saved"); } catch (err) { toast(err.message, true); }
+  });
+  setting("#pf-enabled", "enabled"); setting("#pf-ask", "ask_each_time"); setting("#pf-create", "allow_create");
+  $("#pf-add").onclick = () => profileDialog(null, d, chans);
+  $$("[data-pedit]").forEach((b) => (b.onclick = () => profileDialog(d.profiles.find((p) => p.id === b.dataset.pedit), d, chans)));
+  $("#pf-gal").onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try { await api("POST", "profiles/gallery", undefined, f); toast("Picture added"); showProfiles(); } catch (err) { toast(err.message, true); }
+  };
+  $$("[data-gdel]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("Remove this picture from the list? Profiles already using it keep it.")) return;
+    try { await api("DELETE", "profiles/gallery/" + b.dataset.gdel); showProfiles(); } catch (err) { toast(err.message, true); }
+  }));
+}
+function profileDialog(p, d, chans) {
+  const isNew = !p, guest = p && p.kind === "guest";
+  const st = { avatar: p ? p.avatar : "a:" + (1 + Math.floor(Math.random() * (d.avatar_count - 1))), file: null, kind: p ? p.kind : "regular",
+    lock: p ? p.lock : "none", hidden: new Set(p ? p.hidden : []) };
+  const gallery = [{ ref: "a:0", url: "/avatars/a0.svg" }, ...d.gallery];
+  if (p && p.avatar.startsWith("u:") && !gallery.some((g) => g.ref === p.avatar)) gallery.unshift({ ref: p.avatar, url: p.avatar_url });
+  const wrap = document.createElement("div");
+  wrap.className = "modal-wrap";
+  wrap.innerHTML = `<div class="card modal" style="width:min(720px,96vw)"><h2>${isNew ? "Add a profile" : `Edit ${esc(p.name)}`}</h2>
+    <div class="form">
+      <label class="f">Name<input type="text" id="pd-name" maxlength="24" value="${esc(p ? p.name : "")}"></label>
+      ${guest ? `<label class="check" style="align-self:end"><input type="checkbox" id="pd-enabled" ${p.enabled ? "checked" : ""}> Offer a Guest profile (no PIN or password)</label>`
+      : `<label class="f">Type<select id="pd-kind"><option value="regular">Everyone</option><option value="kids" ${st.kind === "kids" ? "selected" : ""}>Kids — only Kids channels</option></select></label>`}
+      <div class="f wide">Picture<div class="avlist pick">${gallery.map((g) => `<button type="button" class="avitem ${g.ref === st.avatar ? "on" : ""}" data-av="${esc(g.ref)}"><img src="${esc(g.url)}" alt=""></button>`).join("")}
+        <label class="avitem up" title="Upload a picture for this profile">＋<input type="file" id="pd-file" accept="image/*" hidden></label></div></div>
+      ${guest ? "" : `<label class="f"><span id="pd-locklabel">Lock</span><select id="pd-lock">${Object.entries(LOCK_NAMES).map(([k, v]) => `<option value="${k}" ${st.lock === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label class="f" id="pd-codewrap">New code<input type="password" id="pd-code" autocomplete="new-password"></label>`}
+      <div class="f wide"><span>Channels this profile can see <span class="sub" id="pd-count"></span></span>
+        <div class="row" style="gap:6px;margin:4px 0"><button type="button" class="btn small" id="pd-all">Show all</button><button type="button" class="btn small" id="pd-none">Hide all</button></div>
+        <div class="chgrid" id="pd-chans"></div></div>
+    </div>
+    <p class="sub" id="pd-err" style="color:var(--red);min-height:18px"></p>
+    <div class="row">${!isNew && !guest ? `<button class="btn danger" id="pd-del">Delete</button>` : ""}
+      ${!isNew ? `<button class="btn" id="pd-out" title="Every TV signed in to this profile goes back to Who's watching?">Sign out on all TVs</button>` : ""}
+      <span class="spacer"></span><button class="btn" id="pd-cancel">Cancel</button><button class="btn primary" id="pd-save">${isNew ? "Add profile" : "Save"}</button></div></div>`;
+  document.body.appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.onclick = (e) => { if (e.target === wrap) close(); };
+  $("#pd-cancel", wrap).onclick = close;
+  const drawChans = () => {
+    const kids = st.kind === "kids";
+    $("#pd-chans", wrap).innerHTML = chans.map((c) => {
+      const blocked = kids && !c.kids;
+      return `<label class="check chk ${blocked ? "dis" : ""}" title="${blocked ? "Not a Kids channel" : ""}"><input type="checkbox" data-ch="${esc(c.id)}" ${blocked ? "disabled" : st.hidden.has(c.id) ? "" : "checked"}>
+        <img src="${esc(c.logo_url)}" alt=""><span><b>${esc(c.number)}</b> ${esc(c.name)}${blocked ? ' <span class="sub">· not Kids</span>' : ""}</span></label>`;
+    }).join("");
+    const n = chans.filter((c) => !st.hidden.has(c.id) && (!kids || c.kids)).length;
+    $("#pd-count", wrap).textContent = `· ${n} of ${chans.length}`;
+    $$("[data-ch]", wrap).forEach((cb) => (cb.onchange = () => { cb.checked ? st.hidden.delete(cb.dataset.ch) : st.hidden.add(cb.dataset.ch); drawChans(); }));
+  };
+  const drawLock = () => {
+    if (guest) return;
+    $("#pd-locklabel", wrap).textContent = st.kind === "kids" ? "Code to leave this profile" : "Lock";
+    $("#pd-codewrap", wrap).style.display = st.lock === "none" ? "none" : "";
+    const keeping = p && p.has_code && p.lock === st.lock;
+    $("#pd-codewrap", wrap).firstChild.textContent = st.lock === "pin" ? "PIN (4–8 digits)" : "Password";
+    $("#pd-code", wrap).placeholder = keeping ? "Leave empty to keep the current one" : "";
+    $("#pd-code", wrap).inputMode = st.lock === "pin" ? "numeric" : "text";
+  };
+  drawChans(); drawLock();
+  if (!guest) {
+    $("#pd-kind", wrap).onchange = (e) => { st.kind = e.target.value; drawChans(); drawLock(); };
+    $("#pd-lock", wrap).onchange = (e) => { st.lock = e.target.value; drawLock(); };
+  }
+  $("#pd-all", wrap).onclick = () => { st.hidden.clear(); drawChans(); };
+  $("#pd-none", wrap).onclick = () => { chans.forEach((c) => st.hidden.add(c.id)); drawChans(); };
+  $$("[data-av]", wrap).forEach((b) => (b.onclick = () => {
+    st.avatar = b.dataset.av; st.file = null;
+    $$(".avitem", wrap).forEach((x) => x.classList.toggle("on", x === b));
+  }));
+  $("#pd-file", wrap).onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    st.file = f;
+    const lab = e.target.closest("label");
+    lab.style.backgroundImage = `url(${URL.createObjectURL(f)})`; lab.classList.add("has");
+    $$(".avitem", wrap).forEach((x) => x.classList.toggle("on", x === lab));
+  };
+  $("#pd-save", wrap).onclick = async () => {
+    const body = { name: $("#pd-name", wrap).value.trim(), hidden: [...st.hidden] };
+    if (!st.file) body.avatar = st.avatar;
+    if (guest) body.enabled = $("#pd-enabled", wrap).checked;
+    else {
+      body.kind = st.kind; body.lock = st.lock;
+      const code = $("#pd-code", wrap).value;
+      if (st.lock !== "none" && code) body.code = code;
+    }
+    try {
+      let res = isNew ? await api("POST", "profiles", body) : await api("PUT", "profiles/" + p.id, body);
+      if (st.file) {
+        const id = isNew ? res.profiles[res.profiles.length - 1].id : p.id;
+        try { await api("POST", `profiles/${id}/avatar`, undefined, st.file); } catch (e) { toast("The picture didn't upload: " + e.message, true); }
+      }
+      close(); toast(isNew ? "Profile added" : "Saved"); showProfiles();
+    } catch (e) { $("#pd-err", wrap).textContent = e.message; }
+  };
+  if ($("#pd-del", wrap)) $("#pd-del", wrap).onclick = async () => {
+    if (!confirm(`Delete the profile ${p.name}? Any TV using it goes back to Who's watching?`)) return;
+    try { await api("DELETE", "profiles/" + p.id); close(); toast("Profile deleted"); showProfiles(); } catch (e) { toast(e.message, true); }
+  };
+  if ($("#pd-out", wrap)) $("#pd-out", wrap).onclick = async () => {
+    try { await api("POST", `profiles/${p.id}/signout`); toast(`Signed ${p.name} out on every TV`); } catch (e) { toast(e.message, true); }
+  };
+  $("#pd-name", wrap).focus();
+}
+
 async function showSettings() {
   const [s, st] = await Promise.all([api("GET", "settings"), loadStatus()]);
   const enc = [["libx264", "CPU (libx264) — works everywhere"], ["h264_nvenc", "NVIDIA (NVENC)"], ["h264_qsv", "Intel Quick Sync (QSV)"],

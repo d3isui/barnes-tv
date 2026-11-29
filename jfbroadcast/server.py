@@ -157,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({})
             if self.path.startswith("/api/client-log"):
                 return self.client_log()
-            open_paths = ("/api/cast/", "/api/lock/")
+            open_paths = ("/api/cast/", "/api/lock/", "/api/tvprofiles/")
             if not self.path.startswith(open_paths):
                 if not self.authorized():
                     return
@@ -247,6 +247,14 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/hls/([^/]+)/([A-Za-z0-9_.-]+)", path)
             if m:
                 return self.hls(m.group(1), m.group(2), qs)
+            m = re.fullmatch(r"/avatars/a(\d+)\.svg", path)
+            if m:
+                from .profiles import avatar_svg
+                return self.send(200, avatar_svg(int(m.group(1))), "image/svg+xml", {"Cache-Control": "max-age=86400"})
+            m = re.fullmatch(r"/avatars/u/([a-f0-9]{12})\.png", path)
+            if m:
+                data = app.profiles.picture(m.group(1))
+                return self.send(200, data, "image/png", {"Cache-Control": "max-age=86400"}) if data else self.error(404, "no picture")
             m = re.fullmatch(r"/logos/([^/]+?)\.png", path)
             if m:
                 return self.logo(m.group(1))
@@ -264,6 +272,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(404, "no such channel")
         if not self.app.lock.allowed(ch, self.unlock_token(qs), (qs or {}).get("k")):
             return self.locked_response()
+        prof = self.viewer_profile(qs)
+        if prof is False:
+            return
+        if not self.app.profiles.can_watch(prof, ch):
+            return self.json({"error": "This channel isn't on your profile", "hidden": True}, 403)
         if self.command == "HEAD":
             self.send_response(200)
             self.send_header("Content-Type", "video/mp2t")
@@ -274,6 +287,9 @@ class Handler(BaseHTTPRequestHandler):
         hosts = {d.get("host"): d.get("name") for d in self.app.sessions._cast_devices()}   # Google TVs by name
         who = describe(self.client_address[0], self.headers.get("User-Agent"), qs,
                        self.app.store.settings.get("jellyfin_url", ""), hosts)
+        if prof:
+            who["profile"] = prof["name"]
+            who["label"] += f" · {prof['name']}"
         q = session.broadcast.subscribe(who=who)
         self.close_connection = True
         # a viewer that stops reading (TV switched off, Wi-Fi gone) is let go after 45 s instead of hanging on
@@ -390,6 +406,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(404, "no such channel")
                 if not self.app.lock.allowed(ch, self.unlock_token()):
                     return self.locked_response()
+                prof = self.viewer_profile()
+                if prof is False:
+                    return
+                if not self.app.profiles.can_watch(prof, ch):
+                    return self.error(403, "This channel isn't on your profile")
                 return self.json(cm.play(dev, ch))
             if action == "stop" and method == "POST":
                 return self.json(cm.stop(dev))
@@ -432,6 +453,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.cast_api(method, path[5:])
         if path.startswith("lock/"):
             return self.lock_api(method, path[5:])
+        if path.startswith("tvprofiles/"):
+            return self.tvprofile_api(method, path[len("tvprofiles/"):])
         if not public_get and not self.authorized():
             return
         if path == "brand" and method == "GET":
@@ -453,6 +476,8 @@ class Handler(BaseHTTPRequestHandler):
             store.update_settings({"station_name": "", "station_short": "", "brand_color": "", "brand_recolor": None})
             app.brand_changed()
             return self.json(branding.public())
+        if path == "profiles" or path.startswith("profiles/"):
+            return self.profile_admin_api(method, path[len("profiles"):].strip("/"))
         if path == "status" and method == "GET":
             st = store.settings
             return self.json({"version": __version__, "brand": branding.public(), "started": app.started, "ffmpeg": app.ffmpeg_info(), "fonts": app.font_paths(),
@@ -577,7 +602,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.bumper_api(method, path[len("bumpers"):].strip("/"), qs)
         if path == "channels":
             if method == "GET":
-                return self.json([self.channel_summary(c) for c in store.channels()])
+                prof = self.viewer_profile(qs)
+                if prof is False:
+                    return
+                return self.json([self.channel_summary(c) for c in store.channels() if app.profiles.can_watch(prof, c)])
             if method == "POST":
                 ch = store.add_channel(self.body_json())
                 return self.json(self.channel_summary(ch, deep=False))
@@ -585,6 +613,105 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             return self.channel_api(method, m.group(1), m.group(2) or "", qs)
         self.error(404, "unknown endpoint")
+
+    # ------------------------------------------------------------------ profiles
+    def profile_token(self, qs=None):
+        return self.headers.get("X-Profile") or (qs or {}).get("profile") or ""
+
+    def viewer_profile(self, qs=None):
+        """The profile the TV page is signed in as: None (no profiles / not sent) or the profile. False means a
+        profile sign-in was sent but has gone (profile deleted or signed out): a 401 has been sent."""
+        token = self.profile_token(qs)
+        pr = self.app.profiles
+        if not token or not pr.enabled:
+            return None
+        p = pr.resolve(token)
+        if not p:
+            self.json({"error": "Signed out of the profile", "profile_expired": True}, 401)
+            return False
+        return p
+
+    def tvprofile_api(self, method, action):
+        """The TV page's side: pick a profile, sign in, add one, change your own."""
+        from .profiles import ProfileError
+        pr, ip = self.app.profiles, self.client_address[0]
+        try:
+            if action == "list" and method == "GET":
+                return self.json(pr.tv_info())
+            if not pr.enabled:
+                return self.error(403, "Profiles are turned off")
+            token = self.profile_token()
+            if action == "login" and method == "POST":
+                d = self.body_json()
+                tok, p = pr.login(str(d.get("id", "")), str(d.get("code") or ""), ip)
+                return self.json({"token": tok, "profile": dict(pr.mine(p), exit_locked=pr.exit_locked(p))})
+            if action == "create" and method == "POST":
+                d = self.body_json()
+                p = pr.create({k: d[k] for k in ("name", "avatar", "kind", "lock", "code") if k in d}, admin=False, ip=ip)
+                tok, p = pr.login(p["id"], str(d.get("code") or ""), ip)
+                return self.json({"token": tok, "profile": dict(pr.mine(p), exit_locked=pr.exit_locked(p))})
+            if action == "logout" and method == "POST":
+                pr.logout(token, str(self.body_json().get("code") or ""), ip)
+                return self.json({"ok": True})
+            p = pr.resolve(token)
+            if not p:
+                return self.json({"error": "Signed out of the profile", "profile_expired": True}, 401)
+            if action == "me" and method == "GET":
+                return self.json(dict(pr.mine(p), exit_locked=pr.exit_locked(p)))
+            if action == "me" and method == "PUT":
+                d = self.body_json()
+                p = pr.update(p["id"], {k: d[k] for k in ("name", "avatar", "hidden", "lock", "code") if k in d},
+                              admin=False, current=str(d.get("current") or ""), ip=ip, token=token)
+                return self.json(dict(pr.mine(p), exit_locked=pr.exit_locked(p)))
+            if action == "me/avatar" and method == "POST":
+                ref = pr.save_picture(self.body())
+                p = pr.update(p["id"], {"avatar": ref}, admin=False, ip=ip, token=token)
+                return self.json(dict(pr.mine(p), exit_locked=pr.exit_locked(p)))
+            if action == "me" and method == "DELETE":
+                pr.delete(p["id"], admin=False, current=str(self.body_json().get("current") or ""), ip=ip)
+                return self.json({"ok": True})
+        except ProfileError as e:
+            return self.json({"error": str(e)}, e.status)
+        return self.error(404, "unknown profile action")
+
+    def profile_admin_api(self, method, rest):
+        from .profiles import ProfileError
+        pr = self.app.profiles
+        try:
+            if rest == "" and method == "GET":
+                return self.json(pr.admin_info())
+            if rest == "settings" and method == "PUT":
+                pr.update_settings(self.body_json())
+                return self.json(pr.admin_info())
+            if rest == "" and method == "POST":
+                pr.create(self.body_json(), admin=True)
+                return self.json(pr.admin_info())
+            if rest == "gallery" and method == "POST":
+                pr.save_picture(self.body(), gallery=True)
+                return self.json(pr.admin_info())
+            m = re.fullmatch(r"gallery/([a-f0-9]{12})", rest)
+            if m and method == "DELETE":
+                pr.remove_from_gallery(m.group(1))
+                return self.json(pr.admin_info())
+            m = re.fullmatch(r"([A-Za-z0-9]+)(?:/(avatar|signout))?", rest)
+            if m:
+                pid, sub = m.group(1), m.group(2)
+                if not sub and method == "PUT":
+                    pr.update(pid, self.body_json(), admin=True)
+                    return self.json(pr.admin_info())
+                if not sub and method == "DELETE":
+                    pr.delete(pid, admin=True)
+                    return self.json(pr.admin_info())
+                if sub == "avatar" and method == "POST":
+                    ref = pr.save_picture(self.body())
+                    pr.update(pid, {"avatar": ref}, admin=True)
+                    return self.json(pr.admin_info())
+                if sub == "signout" and method == "POST":
+                    pr.sign_out_everywhere(pid)
+                    return self.json(pr.admin_info())
+        except ProfileError as e:
+            return self.json({"error": str(e)}, e.status)
+        return self.error(404, "unknown profile action")
 
     def lock_api(self, method, action):
         lk = self.app.lock
@@ -797,6 +924,7 @@ class Handler(BaseHTTPRequestHandler):
                 app.sessions.stop(cid)
                 sched.delete(cid)
                 store.delete_channel(cid)
+                app.profiles.channel_removed(cid)
                 for p in (store.data_dir / "logos" / f"{cid}.png", store.data_dir / "logos" / f"{cid}-header.png"):
                     if p.exists():
                         p.unlink()
