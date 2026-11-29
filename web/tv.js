@@ -647,7 +647,9 @@ function showUI() {
 }
 function hideUI() {
   clearTimeout(uiTimer);
+  const was = document.body.classList.contains("ui");
   document.body.classList.remove("ui");
+  if (APP && was && player && !dark) setTimeout(repaint, 60);     // make sure the picture is drawn again (see tv.html)
   if ($("#controls").contains(document.activeElement)) document.activeElement.blur();
 }
 const barOpen = () => document.body.classList.contains("ui");
@@ -749,7 +751,7 @@ async function doSkip() {
     note(e.message, 5000);
   }
 }
-document.addEventListener("mousemove", (e) => { if (e.movementX || e.movementY) showUI(); });
+document.addEventListener("mousemove", (e) => { if (!APP && (e.movementX || e.movementY)) showUI(); });
 // touch: tap shows the controls, swipe up/down changes channel (only while watching here)
 let touchStart = null;
 const overlayOpen = () => castDev || REMOTE_ONLY || whoOpen() || $("#guide").classList.contains("on") || $("#castpick").classList.contains("on") || $("#subpick").classList.contains("on");
@@ -830,7 +832,7 @@ async function powerOn() {
   setInterval(() => { if (!document.hidden) loadSkip(); }, 60000);
   if (REMOTE_ONLY) return openCastPicker();
   tune(idx);
-  showUI();
+  if (!APP) showUI();          // the TV app opens its menu bar with OK
   setInterval(() => { if ($("#guide").classList.contains("on")) toggleGuide(true); }, 30000);
   setInterval(() => { if (!document.hidden && nowInfoStale(channels[idx])) loadChannels().catch(() => { }); }, 30000);
 }

@@ -285,6 +285,12 @@
     body.app #power, body.app .keyhelp, body.app #grelock + #gclose { display: none !important; }
     body.app #lock .keys button.focus, body.app #lockkids.focus { outline: 4px solid var(--yellow); outline-offset: 2px; transform: scale(1.06); }
     body.app { cursor: none; }
+    /* Android TV's web view can stop drawing the video (black picture, sound still playing) under a layer it has
+       to blend with the video, especially a blurred one. In the app the menu bar only exists while it's open, and
+       without the blur. */
+    body.app:not(.ui) #controls { display: none; }
+    body.app #controls { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--tvp); transition: none; }
+    #note:not(.on) { display: none; }
     body.app #controls [data-a=cast], body.app #controls [data-a=full], body.app #controls .volbox, body.app #controls .sep:last-of-type { display: none; }
     #controls button:focus { outline: none; }
     #controls button:focus-visible, body.app #controls button:focus { background: var(--tvhi); box-shadow: inset 0 0 0 3px var(--yellow); }
