@@ -175,7 +175,7 @@ class Jellyfin:
 
     def item_details(self, item_id):
         try:
-            return self.get(f"/Items/{item_id}", userId=self.user_id, Fields="MediaStreams,MediaSources,Path")
+            return self.get(f"/Items/{item_id}", userId=self.user_id, Fields="MediaStreams,MediaSources,Path,Studios")
         except JellyfinError:
             return self.get(f"/Users/{self.user_id}/Items/{item_id}")
 

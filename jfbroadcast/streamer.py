@@ -22,7 +22,7 @@ from PIL import Image
 
 from .config import NO_WINDOW
 from .epg import channel_entries
-from . import branding, themes, youtube
+from . import branding, musicinfo, themes, youtube
 from .graphics import (readable, GuideRenderer, ImageCache, bumper_vars, bumper_needs_weather, bumper_time_ok,
                        bumper_weather_ok, default_logo, program_label, render_bumper,
                        render_slate)
@@ -450,6 +450,9 @@ class ChannelSession(BaseSession):
             video = next((s for s in streams if s.get("Type") == "Video"), {})
             vr = f"{video.get('VideoRange', '')} {video.get('VideoRangeType', '')}".upper()
             info["hdr"] = "HDR" in vr or "DOVI" in vr or "HLG" in vr
+            info["meta"] = {"artists": d.get("Artists") or ([d["AlbumArtist"]] if d.get("AlbumArtist") else []),
+                            "album": d.get("Album") or "", "year": d.get("ProductionYear"),
+                            "studio": ((d.get("Studios") or [{}])[0] or {}).get("Name") or ""}
             if d.get("Path"):
                 info["path"] = d["Path"]
         except (JellyfinError, OSError, ValueError) as e:
@@ -677,6 +680,57 @@ class ChannelSession(BaseSession):
         sub = {"kind": "text", "file": str(path), "title": label, **self.app.subtitle_style(cfg, tlang or t["lang"], "srt")}
         return sub, f"Using {label}."
 
+    # ---------- music channels: song credits and the Now Playing ticker
+    def song_credits(self, item, info=None):
+        info = info if info is not None else self._item_info(item)
+        yt = youtube.cached(item, self.app.builder().H) if youtube.is_youtube(item) else None
+        return musicinfo.credits(item, info.get("meta"), yt)
+
+    def music_overlay(self, ch, entry, item, info, media0, duration, always=False):
+        """What a music channel draws over this video: {"corner": ..., "ticker": ...} or None.
+        media0 = the video's own time at the start of this segment (we may join halfway through)."""
+        mc = dict(musicinfo.MUSIC_DEFAULT, **(ch.get("music") or {}))
+        if not mc.get("enabled"):
+            return None
+        T = self.app.theme(ch)
+        Ft, _ = self.app.theme_fonts(T)
+        now = self.song_credits(item, info)
+        out = {}
+        style = mc.get("style") or "both"
+        if style in ("corner", "both"):
+            lines = [(Ft.text(t, b), b) for t, b in musicinfo.corner_lines(now, mc.get("corner_details", True))]
+            D = float(item.get("duration") or 0) or (media0 + duration)
+            if always:                       # the editor's preview: fully faded in
+                windows = [(-1.0, duration + 1.0)]
+            elif mc.get("corner_when") == "always":
+                windows = [(0.0, duration)]
+            else:
+                windows = []
+                if D > 30:
+                    a, b = (3.0, 13.0) if D > 60 else (2.0, 9.0)
+                    windows.append((a - media0, b - media0))              # as the video starts
+                    if D > 60 and entry.get("last", True):
+                        windows.append((D - 20 - media0, D - 8 - media0))  # and again near its end
+                windows = [(max(0.0, a), min(duration, b)) for a, b in windows if b > 0 and a < duration]
+            joined = " ".join(t for t, _ in lines)
+            if lines and windows:
+                out["corner"] = {"lines": lines, "windows": windows, "pos": mc.get("corner_position") or "bottom-left",
+                                 "font": Ft.path_for(joined, False), "bold": Ft.path_for(joined, True)}
+        if style in ("ticker", "both"):
+            text = musicinfo.one_line(now)
+            nxt = None
+            if mc.get("show_next", True):
+                n = self.app.sched.next_program(ch, entry["s"] + entry["d"])
+                if n and n.get("i"):
+                    nxt = musicinfo.one_line(self.song_credits(n["i"]))
+                    text += f"          UP NEXT:  {nxt}"
+            text = Ft.text(text)
+            out["ticker"] = {"text": text, "next": bool(nxt), "pos": mc.get("ticker_position") or "bottom",
+                             "label": "NOW PLAYING", "font": Ft.path_for(text, False), "bold": Ft.path_for("NOW PLAYING", True),
+                             "band": T.hex["head1"], "accent": T.hex["accent"], "on_accent": T.hex["on_accent"],
+                             "fg": T.hex["text"]}
+        return out or None
+
     def _fetch_subtitle(self, item, info, s):
         ass = s["codec"] in ("ass", "ssa")
         folder = self.app.store.data_dir / "cache" / "subs"
@@ -823,12 +877,17 @@ class ChannelSession(BaseSession):
                 if up:
                     up = (up[0] + burst, up[1] + burst) + tuple(up[2:])
             sub, why = self.subtitle_choice(item, info, kind)
+            credits = self.music_overlay(ch, entry, item, info, offset + entry.get("o", 0.0), duration) if kind == "program" else None
+            if credits and credits.get("ticker") and credits["ticker"].get("next"):
+                up = None                        # the ticker already says what's next
+            if credits and credits.get("ticker") and credits["ticker"].get("pos") != "top" and sub and sub.get("style"):
+                sub = dict(sub, style=sub["style"].replace("MarginV=22", "MarginV=44"))   # lift subtitles above it
             if (self._channel().get("subtitles") or {}).get("mode", "off") != "off" and kind == "program":
                 self.logf(f"subtitles for {item.get('title')}: {why}")
             cmd = b.segment(ch, source=src, headers=headers, audio_source=audio_src, audio_headers=audio_headers,
                             offset=offset + entry.get("o", 0.0),
                             audio_index=info["audio_index"], has_audio=info["has_audio"], hdr=info["hdr"],
-                            up_next=up, initial_burst=burst, subtitle=sub, **common)
+                            up_next=up, initial_burst=burst, subtitle=sub, credits=credits, **common)
             label = f"{kind}: {item.get('title')}" + (f" [subtitles: {sub.get('title') or sub['kind']}]" if sub else "")
             self.now_playing = {"entry": entry, "started": now}
         else:

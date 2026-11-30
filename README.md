@@ -48,6 +48,7 @@ ffmpeg that already comes with Jellyfin.
 - A **weather channel** with current conditions, forecasts, radar loops you can zoom in or out, future radar and
   severe weather alerts.
 - Sleep channels that turn the screen black while the sound plays on.
+- **Music channels** with music-video-style corner credits (artist, "title", album, label) and a Now Playing / Up Next ticker.
 
 **📡 Watch anywhere**
 - Jellyfin Live TV with a full program guide (M3U + XMLTV), or HDHomeRun emulation for Plex, Emby and Channels DVR.

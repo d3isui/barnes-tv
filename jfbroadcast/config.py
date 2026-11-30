@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 
 from . import themes
+from .musicinfo import MUSIC_DEFAULT
 
 IS_WINDOWS = os.name == "nt"
 
@@ -134,6 +135,7 @@ CHANNEL_DEFAULT = {
     "logo": LOGO_DEFAULT,
     "clock": CLOCK_DEFAULT,
     "up_next": UP_NEXT_DEFAULT,
+    "music": MUSIC_DEFAULT,          # music channel: song credits in a corner and/or a Now Playing ticker
     "breaks": BREAKS_DEFAULT,
     "bumpers": BUMPERS_DEFAULT,
     "guide_scroll_speed": 40,        # guide channel only (pixels / second at 720p)

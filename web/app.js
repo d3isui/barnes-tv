@@ -238,6 +238,7 @@ function card(c) {
       <div style="flex:1;min-width:0"><div class="name">${esc(c.name)}</div>
       <div class="row" style="gap:6px">${c.type === "guide" ? '<span class="badge">Guide</span>' : c.type === "weather" ? '<span class="badge">Weather</span>' : ""}
       ${c.kids ? '<span class="badge" style="color:var(--green);border-color:var(--green)">🧸 Kids</span>' : c.locked ? '<span class="badge">🔒 Locked</span>' : ""}
+      ${(c.music || {}).enabled ? '<span class="badge">🎵 Music</span>' : ""}
       ${c.enabled ? "" : '<span class="badge off">Off</span>'}${live ? `<button class="badge live" data-viewers="${c.id}" data-name="${esc(c.number + " " + c.name)}" title="Who's watching?">● ${c.session.viewers} watching</button>` : ""}${pool}</div></div></div>
     ${c.session && c.session.speed && c.session.speed < 0.95 ? `<div class="sub" style="color:var(--red)">⚠ Encoding at only ${c.session.speed}× real time — viewers will buffer. Try a faster preset, 720p, or a GPU encoder in Settings.</div>` : ""}
     ${body}
@@ -425,7 +426,7 @@ async function showChannel(id) {
     ["radar_regional", "Regional radar"], ["radar_future", "Future radar (forecast, US only)"], ["almanac", "Sun & moon"], ["alerts", "Weather alerts (only when there are any)"]];
   const sources = [...(ch.sources || [])], exclude = [...(ch.exclude || [])], fillers = [...(ch.filler_sources || [])];
   const slots = (ch.slots || []).map((s) => ({ ...s, sources: [...(s.sources || [])], days: [...(s.days || [])] }));
-  const logo = ch.logo || {}, clock = ch.clock || {}, un = ch.up_next || {}, hl = ch.header_logo || {};
+  const logo = ch.logo || {}, clock = ch.clock || {}, un = ch.up_next || {}, hl = ch.header_logo || {}, mu = ch.music || {};
   const HL_MODES = [["station", `Station logo (${esc(BRAND.short)})`], ["channel", "This channel's logo"], ["custom", "A different image…"],
     ["name", "Station name as text"], ["none", "Nothing"]];
   const br = ch.breaks || {}, bu = ch.bumpers || {}, sub = ch.subtitles || {};
@@ -532,6 +533,22 @@ async function showChannel(id) {
       <div id="maralist"></div>
       <div id="maraed" class="slotedit" style="display:none"></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="mara_add">+ Schedule a marathon</button></div></div>
+    ${guide ? "" : `<div class="card" data-tab="appearance"><h2>🎵 Music channel</h2>
+      <label class="check"><input type="checkbox" id="mu_on" ${mu.enabled ? "checked" : ""}> This is a music channel: show what's playing (song, artist, length)</label>
+      <div class="form" id="mu_opts" style="margin-top:12px">
+        <label class="f">Show<select id="mu_style">${[["both", "Corner credits and a ticker"], ["corner", "Corner credits (like music video channels)"], ["ticker", "A Now Playing ticker"]]
+          .map(([v, l]) => `<option value="${v}" ${(mu.style || "both") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="f mu_c">Corner<select id="mu_cpos">${[["bottom-left", "Bottom left"], ["bottom-right", "Bottom right"], ["top-left", "Top left"], ["top-right", "Top right"]]
+          .map(([v, l]) => `<option value="${v}" ${(mu.corner_position || "bottom-left") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="f mu_c">Corner credits show<select id="mu_when"><option value="start_end">At the start and near the end of each video</option>
+          <option value="always" ${mu.corner_when === "always" ? "selected" : ""}>The whole time</option></select></label>
+        <label class="check mu_c"><input type="checkbox" id="mu_details" ${mu.corner_details !== false ? "checked" : ""}> Include album, year and record label</label>
+        <label class="f mu_t">Ticker<select id="mu_tpos"><option value="bottom">Along the bottom</option><option value="top" ${mu.ticker_position === "top" ? "selected" : ""}>Along the top</option></select></label>
+        <label class="check mu_t"><input type="checkbox" id="mu_next" ${mu.show_next !== false ? "checked" : ""}> Ticker also says what's up next</label>
+      </div>
+      <p class="sub">Song details come from Jellyfin (artist, album, year and studio/label on music videos) or, for YouTube videos, from YouTube's
+        music info or the video title (“Artist - Song”). Only shows and videos get them, not commercials or bumpers. With the ticker on, the
+        logo and clock move clear of it. Click <b>Preview</b> above to see it.</p></div>`}
     <div class="card" data-tab="appearance"><h2>Subtitles</h2>
       <div class="form">
         <label class="f wide">Show subtitles<select id="sub_mode">${[["off", "Off"], ["always", "Always, when the show has them"],
@@ -664,6 +681,14 @@ async function showChannel(id) {
    </div>
   </div>`;
 
+  const muDraw = () => {
+    if (!$("#mu_on")) return;
+    const on = $("#mu_on").checked, st = $("#mu_style").value;
+    $("#mu_opts").style.display = on ? "" : "none";
+    $$(".mu_c").forEach((el) => (el.style.display = st !== "ticker" ? "" : "none"));
+    $$(".mu_t").forEach((el) => (el.style.display = st !== "corner" ? "" : "none"));
+  };
+  if ($("#mu_on")) { $("#mu_on").addEventListener("change", muDraw); $("#mu_style").addEventListener("change", muDraw); muDraw(); }
   let dirty = false;
   let editSeq = 0;
   function markDirty() {
@@ -748,6 +773,9 @@ async function showChannel(id) {
       clock: { enabled: $("#clock_on").checked, position: corner("clock"), format: $("#clock_fmt").value, size_percent: +$("#clock_size").value,
         bg_opacity: +$("#clock_bg").value, font: $("#clock_font").value, color: $("#clock_color").value, opacity: +$("#clock_op").value,
         outline: $("#clock_outline").value, shadow: $("#clock_shadow").checked },
+      ...($("#mu_on") ? { music: { enabled: $("#mu_on").checked, style: $("#mu_style").value, corner_position: $("#mu_cpos").value,
+        corner_when: $("#mu_when").value, corner_details: $("#mu_details").checked, ticker_position: $("#mu_tpos").value,
+        show_next: $("#mu_next").checked } } : {}),
       up_next: { enabled: $("#un_on").checked, seconds_before_end: +$("#un_before").value || 90, duration: +$("#un_dur").value || 12 },
       breaks: { enabled: $("#br_on").checked, sources: brSources, interval_minutes: +$("#br_interval").value || 8,
         length_seconds: +$("#br_len").value || 120, min_tail_minutes: +$("#br_tail").value, max_per_program: +$("#br_max").value || 0,

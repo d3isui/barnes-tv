@@ -22,6 +22,7 @@ then [Building a channel](#building-a-channel). For a quick overview of what the
   - [The live schedule](#the-live-schedule)
   - [Commercials tab](#commercials-tab)
   - [Bumpers tab](#bumpers-tab)
+  - [Music channels](#music-channels)
   - [Channel recipes](#channel-recipes)
 - [YouTube](#youtube)
 - [The bumper library](#the-bumper-library)
@@ -222,6 +223,8 @@ first to preview changes.
 - **"Up next" banner**: slides in near the end of each program with the next show's title. Set how many seconds before
   the end it appears and how long it stays.
 
+**🎵 Music channel**: see [Music channels](#music-channels).
+
 **Subtitles**: see [Subtitles](#subtitles).
 
 ### Scheduling tab
@@ -393,6 +396,38 @@ Bumpers are the short text cards between shows and around breaks. Write and edit
 If you edit a bumper's text, the change shows up the next time it airs. New bumpers are added to the schedule straight
 away.
 
+### Music channels
+
+Tick **This is a music channel** on a channel's **Appearance** tab and it shows what's playing, the way music video
+channels used to. The channel list marks it **🎵 Music**. Choose what to show:
+
+- **Corner credits**: the artist in large type, then "the song title", then the album with its year and the record
+  label, in white with a drop shadow. They fade in a few seconds into each video and come back near its end, like the
+  credits on old music video channels. Pick the corner, and choose **The whole time** instead if you'd rather they stay
+  up. Untick **Include album, year and record label** for just artist and title.
+- **A Now Playing ticker**: a band along the bottom (or top) with a **NOW PLAYING** tag and the song, artist and
+  length scrolling past, followed by **UP NEXT** and the next song. With the ticker on, the logo, the clock and the
+  subtitles move clear of it, and the "Up next" banner steps aside because the ticker already says what's next.
+- **Both** (the default).
+
+<p align="center"><img src="docs/screenshots/music-channel.jpg" alt="Corner credits and the Now Playing ticker" width="760"></p>
+
+The ticker and credits are drawn into the picture in the channel's theme colours and font, so they show everywhere:
+Jellyfin, browsers, Chromecasts and the TV app. Only shows and videos get them, not commercials, bumpers or filler.
+**Preview** on the Appearance tab shows both on what's playing now.
+
+**Where the song details come from:**
+
+- **Jellyfin music videos**: the artists, album, year and studio (used as the record label) from each video's details
+  in Jellyfin. Fill these in (or let Jellyfin's metadata fetchers do it) for the fullest credits. A video with no
+  artist but a file name like `Artist - Song` is split at the dash.
+- **YouTube videos**: YouTube's own music details (artist, song, album, year) when it has them; otherwise the title
+  is read as "Artist - Song", with "(Official Video)", "[HD]", "(Lyrics)" and the like left off. A video without a
+  dash in its title uses the channel's name as the artist ("Artist - Topic" and "ArtistVEVO" are tidied up).
+- **Anything else** (an episode or a movie on a music channel): its title and length.
+
+Video lengths are shown as minutes:seconds.
+
 ### Channel recipes
 
 | Channel | Sources | Order | Start times | Extras |
@@ -403,6 +438,7 @@ away.
 | **Network channel** | Studio *Cartoon Network* or *Fuji TV* | Rotate shows | Half hour | Logo bottom-right at 60% opacity |
 | **Prime time** | A mix of shows | Shuffle | Half hour | A [time slot](#time-slots) for one show Mon–Fri 8–9 PM, in order |
 | **Sleep channel** | Ambient videos or a calm show | Shuffle | Back-to-back | 🌙 Sleep channel: screen off after 15 minutes |
+| **Music video channel** | Library *Music Videos*, or YouTube playlists | Shuffle | Back-to-back | 🎵 Music channel: corner credits and the ticker |
 
 ---
 

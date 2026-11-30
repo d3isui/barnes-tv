@@ -1306,14 +1306,18 @@ class Handler(BaseHTTPRequestHandler):
                 if e and e["k"] in ("program", "filler"):
                     sess = ChannelSession(app, ch)
                     info = sess._item_info(e["i"])
-                    src, headers = sess._source(e["i"], info)
+                    src, headers, asrc, aheaders = sess._source(e["i"], info)
                     try:
                         sub = sess._subtitle(e["i"], info, e["k"])
                     except Exception:
                         sub = None
-                    cmd = b.segment(ch, source=src, headers=headers, offset=max(1.0, now - e["s"] + e.get("o", 0.0)),
+                    off = max(1.0, now - e["s"] + e.get("o", 0.0))
+                    credits = sess.music_overlay(ch, e, e["i"], info, off, 1, always=True) if e["k"] == "program" else None
+                    if credits and credits.get("ticker", {}).get("next"):
+                        up = None
+                    cmd = b.segment(ch, source=src, headers=headers, audio_source=asrc, audio_headers=aheaders, offset=off,
                                     duration=1, audio_index=info["audio_index"], has_audio=info["has_audio"],
-                                    hdr=info["hdr"], logo_path=logo, up_next=up, preview=True, subtitle=sub)
+                                    hdr=info["hdr"], logo_path=logo, up_next=up, preview=True, subtitle=sub, credits=credits)
             except Exception as ex:
                 log.info("preview fell back to slate: %s", ex)
         if cmd is None:

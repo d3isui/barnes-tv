@@ -280,6 +280,8 @@ def resolve(item_or_id, height=720):
                "audio_headers": _headers((a or {}).get("http_headers")), "title": d.get("title"),
                "format": "+".join(str(f.get("format_id")) for f in fmts), "height": v.get("height"),
                "language": (d.get("language") or "").lower(), "subs": _sub_tracks(d),
+               "artist": d.get("artist") or ", ".join(d.get("artists") or []) or None, "track": d.get("track"),
+               "album": d.get("album"), "release_year": d.get("release_year"),
                "sub_headers": dict(d.get("http_headers") or {})}
         exp = min(_expiry(out["video"]), time.time() + 5 * 3600)
         with _lock:
@@ -373,6 +375,14 @@ def caption_srt(track, tlang=None, headers=None):
     if not data.strip():
         raise YouTubeError("YouTube sent empty captions (it sometimes refuses them; try again later)")
     return json3_to_srt(data, rolling=track.get("kind") == "auto")
+
+
+def cached(item_or_id, height=720):
+    """A lookup already done (and not expired), or None. Never asks YouTube."""
+    vid = video_id(item_or_id) if is_youtube(item_or_id) else str(item_or_id)
+    with _lock:
+        hit = _resolved.get((vid, int(height)))
+    return hit[1] if hit and hit[0] > time.time() else None
 
 
 def prefetch(item, height=720):

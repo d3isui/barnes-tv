@@ -177,11 +177,16 @@ class Builder:
         return f",volume={g:.1f}dB" + (",alimiter=limit=0.95:level=0" if g > 0 else "")
 
     # ------------------------------------------------------------ overlays
-    def _overlay_graph(self, ch, base_label, logo_path, up_next=None):
+    def _overlay_graph(self, ch, base_label, logo_path, up_next=None, credits=None):
         """Returns (graph fragment, output label, uses_logo_input)."""
         W, H = self.W, self.H
         m = round(H * 0.045)
         parts, cur = [], base_label
+        credits = credits or {}
+        ticker = credits.get("ticker")
+        band_h = round(H * 0.066) // 2 * 2 if ticker else 0
+        top_off = band_h if ticker and ticker.get("pos") == "top" else 0      # keep the logo and clock clear of it
+        bot_off = band_h if ticker and ticker.get("pos") != "top" else 0
         logo_cfg = ch.get("logo") or {}
         lw = lh = 0
         logo_pos = logo_cfg.get("position", "top-right")
@@ -194,22 +199,27 @@ class Builder:
                 lw = max(2, int(lh * iw / max(1, ih))) // 2 * 2
             op = max(0.05, min(1.0, float(logo_cfg.get("opacity") or 0.85)))
             x = str(m) if "left" in logo_pos else str(W - lw - m)
-            y = str(m) if "top" in logo_pos else str(H - lh - m)
+            y = str(m + top_off) if "top" in logo_pos else str(H - lh - m - bot_off)
             parts.append(f"[1:v]format=rgba,scale={lw}:{lh},colorchannelmixer=aa={op:.2f}[lg]")
             parts.append(f"[{cur}][lg]overlay={x}:{y}:format=auto[ov]")
             cur = "ov"
         texts = []
+        if ticker:
+            texts += self._ticker(ticker, band_h)
         clock = ch.get("clock") or {}
         if clock.get("enabled"):
             pos = clock.get("position", "top-left")
             font, scale = self.clock_font(ch) if self.clock_font else (self.fonts.path_for("", True), 1.0)
             fs = max(10, int(H * float(clock.get("size_percent") or 4.5) / 100 * scale))
-            x, y = _corner(pos, m, "tw", "th")
+            x, _ = _corner(pos, m, "tw", "th")
+            y = str(m + top_off) if "top" in pos else f"H-th-{m + bot_off}"
             if lw and pos == logo_pos:  # same corner as the logo: stack the clock beside it
                 gap = int(m * 0.4)
-                y = f"{m + lh + gap}" if "top" in pos else f"H-th-{m + lh + gap}"
+                y = f"{m + lh + gap + top_off}" if "top" in pos else f"H-th-{m + lh + gap + bot_off}"
             if font:
                 texts.append(clock_filter(clock, font, fs, x, y))
+        if credits.get("corner"):
+            texts += self._corner_credits(credits["corner"], m, lw, lh, logo_pos, clock, top_off, bot_off)
         if up_next:
             t0, t1, label = up_next[:3]
             style = up_next[3] if len(up_next) > 3 else {}
@@ -223,17 +233,82 @@ class Builder:
                          f"if(lt(t,{t1 - 0.6:.2f}),1,if(lt(t,{t1:.2f}),({t1:.2f}-t)/0.6,0))))")
                 texts.append(
                     f"drawtext=fontfile={esc(font)}:expansion=none:text={esc(label)}:fontsize={fs}"
-                    f":fontcolor={fg}:x={x}:y=H-th-{int(m * 1.6)}:box=1:boxcolor={box}@0.9"
+                    f":fontcolor={fg}:x={x}:y=H-th-{int(m * 1.6) + bot_off}:box=1:boxcolor={box}@0.9"
                     f":boxborderw={fs // 2}:enable={esc(f'between(t,{t0:.2f},{t1:.2f})')}:alpha={esc(alpha)}")
         if texts:
             parts.append(f"[{cur}]" + ",".join(texts) + "[tx]")
             cur = "tx"
         return parts, cur, bool(lw)
 
+    def _ticker(self, tk, bh):
+        """Music channels: a band along the top or bottom with a NOW PLAYING tag and the song (and what's next)
+        scrolling past, like a news crawl."""
+        W, H = self.W, self.H
+        y0 = 0 if tk.get("pos") == "top" else H - bh
+        fs = max(10, int(bh * 0.5))
+        font, bold = tk.get("font"), tk.get("bold") or tk.get("font")
+        if not font:
+            return []
+        label = tk.get("label") or "NOW PLAYING"
+        try:
+            from PIL import ImageFont
+            lab_w = int(ImageFont.truetype(bold, fs).getlength(label)) + fs * 2
+        except Exception:
+            lab_w = int(len(label) * fs * 0.66) + fs * 2
+        spd = max(30, int(float(tk.get("speed") or 95) * H / 720))
+        ty = y0 + (bh - fs) // 2
+        band, acc = _ffcolor(tk.get("band"), "0x0b1a4a"), _ffcolor(tk.get("accent"), "0xffd23f")
+        fg, on_acc = _ffcolor(tk.get("fg"), "white"), _ffcolor(tk.get("on_accent"), "black")
+        line = _ffcolor(tk.get("accent"), "0xffd23f")
+        edge = y0 if tk.get("pos") != "top" else y0 + bh - 2
+        return [
+            f"drawbox=x=0:y={y0}:w={W}:h={bh}:color={band}@0.9:t=fill",
+            f"drawbox=x=0:y={edge}:w={W}:h=2:color={line}:t=fill",
+            f"drawtext=fontfile={esc(font)}:expansion=none:text={esc(tk['text'])}:fontsize={fs}:fontcolor={fg}"
+            # starts right beside the tag (no empty band while it scrolls in), then loops in from the right edge
+            f":y={ty}:x={esc(f'{W}-mod(t*{spd}+{W - lab_w - fs},{W}-{lab_w}+tw+{fs * 3})')}",
+            f"drawbox=x=0:y={y0 + (2 if tk.get('pos') != 'top' else 0)}:w={lab_w}:h={bh - 2}:color={acc}:t=fill",
+            f"drawtext=fontfile={esc(bold)}:expansion=none:text={esc(label)}:fontsize={fs}:fontcolor={on_acc}"
+            f":y={ty}:x={fs}",
+        ]
+
+    def _corner_credits(self, c, m, lw, lh, logo_pos, clock, top_off, bot_off):
+        """Music channels: artist / "title" / album / label in a corner, white with a shadow, fading in at the start
+        of a video and again near its end (the way music video channels did it)."""
+        H = self.H
+        lines = c.get("lines") or []
+        font, bold = c.get("font"), c.get("bold") or c.get("font")
+        windows = [(a, b) for a, b in c.get("windows") or [] if b - a > 0.5]
+        if not lines or not font or not windows:
+            return []
+        pos = c.get("pos") or "bottom-left"
+        top = "top" in pos
+        big, small = max(12, int(H * 0.05)), max(10, int(H * 0.036))
+        heights = [int((big if b else small) * 1.28) for _, b in lines]
+        total = sum(heights)
+        shift = 0
+        if lw and logo_pos == pos:                                  # don't sit on the logo
+            shift = lh + int(m * 0.5)
+        elif clock.get("enabled") and clock.get("position", "top-left") == pos:
+            shift = int(H * float(clock.get("size_percent") or 4.5) / 100) + int(m * 0.6)
+        mx = int(m * 1.4)
+        y = (m + top_off + shift) if top else (H - int(m * 1.5) - bot_off - shift - total)
+        enable = "+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in windows)
+        alpha = "+".join(f"if(between(t,{a:.2f},{b:.2f}),min(1,min((t-{a:.2f})/0.7,({b:.2f}-t)/0.7)),0)" for a, b in windows)
+        out = []
+        for (text, is_big), h in zip(lines, heights):
+            fs = big if is_big else small
+            x = str(mx) if "left" in pos else f"W-tw-{mx}"
+            out.append(f"drawtext=fontfile={esc(bold if is_big else font)}:expansion=none:text={esc(text)}:fontsize={fs}"
+                       f":fontcolor=white:shadowcolor=black@0.75:shadowx={max(1, fs // 14)}:shadowy={max(1, fs // 14)}"
+                       f":x={x}:y={y}:enable={esc(enable)}:alpha={esc(alpha)}")
+            y += h
+        return out
+
     # ------------------------------------------------------------ commands
     def segment(self, ch, *, source=None, image=None, concat=None, duration, offset=0.0, ts_offset=0.0, audio_index=None,
                 has_audio=True, hdr=False, logo_path=None, music=None, up_next=None, headers=None, preview=False,
-                initial_burst=0.0, subtitle=None, audio_source=None, audio_headers=None):
+                initial_burst=0.0, subtitle=None, audio_source=None, audio_headers=None, credits=None):
         """source = media URL/path, or image = slate PNG. Produces MPEG-TS on stdout (or one JPEG if preview).
         audio_source: the sound comes from a separate address (YouTube sends picture and sound separately)."""
         st, W, H, fps = self.st, self.W, self.H, self.fps
@@ -322,7 +397,7 @@ class Builder:
                          "[vid][subs]overlay=(W-w)/2:(H-h)/2:eof_action=pass:format=auto,format=yuv420p[base]"]
             else:
                 graph = ["[0:V:0]" + ",".join(chain) + "[base]"]
-        ov, cur, _ = self._overlay_graph(ch, "base", logo_path, up_next)
+        ov, cur, _ = self._overlay_graph(ch, "base", logo_path, up_next, credits)
         graph += ov
         # identical colour tags on every segment, so the H.264 headers never change mid-stream
         graph.append(f"[{cur}]format=yuv420p,{TAGS}{'' if preview else vtail}[v]")
