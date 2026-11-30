@@ -23,6 +23,7 @@ then [Building a channel](#building-a-channel). For a quick overview of what the
   - [Commercials tab](#commercials-tab)
   - [Bumpers tab](#bumpers-tab)
   - [Music channels](#music-channels)
+  - [Sharing a channel](#sharing-a-channel)
   - [Channel recipes](#channel-recipes)
 - [YouTube](#youtube)
 - [The bumper library](#the-bumper-library)
@@ -428,6 +429,34 @@ Jellyfin, browsers, Chromecasts and the TV app. Only shows and videos get them, 
 - **Anything else** (an episode or a movie on a music channel): its title and length.
 
 Video lengths are shown as minutes:seconds.
+
+### Sharing a channel
+
+Send a channel you've built to someone else, or bring one in that they made.
+
+**Exporting:** in the channel editor, click **⬇ Export channel** (next to **Log**), then **⬇ Download**. You get a
+small `.barnes-channel.json` file to send however you like. It holds everything on the **Appearance** and
+**Scheduling** tabs: the name, number, logo, theme (a theme from the theme builder comes along too), clock, banners,
+music-channel and subtitle settings, sources, order, start times, balancing, time slots and marathons. It leaves out
+commercial breaks, bumpers and music folders on your computer. Save your changes first: the file is what's saved.
+
+**Importing:** on the **Channels** page, click **⬆ Import channel** and pick the file. Before anything is added you
+see what's in it, and you can choose the channel number (if its number is taken, the next free one is suggested).
+The channel opens in the editor once it's added, and its schedule is built in the background.
+
+**YouTube vs. Jellyfin:** sharing is made for YouTube channels. YouTube sources (videos, playlists, whole channels)
+work on anyone's server. Jellyfin sources (libraries, shows, genres, collections...) point at items on the Jellyfin
+server the channel was exported from, so **they only work if you both use the same Jellyfin server**. The file
+remembers which Jellyfin server it came from, and the import tells you:
+
+- **Same Jellyfin server** (for example, two of your own Broadcast servers, or a household that shares one): everything
+  works as it is.
+- **A different Jellyfin server:** the import warns you and offers **Import only the YouTube parts** (time slots and
+  marathons with no YouTube sources left are dropped), or **Import everything**, to fix the Jellyfin sources in the
+  channel editor afterwards.
+
+Fonts you uploaded yourself don't travel; the channel uses the theme's fonts instead if the other server doesn't have
+them.
 
 ### Channel recipes
 

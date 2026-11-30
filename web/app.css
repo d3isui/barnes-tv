@@ -234,3 +234,4 @@ span.avitem { cursor: default; }
 .chgrid .chk span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 div.f { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
 .bkrow { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); gap: 8px; }
+.warnbox { border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 10px; padding: 10px 12px; line-height: 1.5; }

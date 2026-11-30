@@ -613,6 +613,24 @@ class Handler(BaseHTTPRequestHandler):
             if method == "POST":
                 ch = store.add_channel(self.body_json())
                 return self.json(self.channel_summary(ch, deep=False))
+        if path in ("channel-import", "channel-import/inspect") and method == "POST":
+            from . import channelshare
+            try:
+                doc = channelshare.parse(self.body())
+                if path.endswith("/inspect"):
+                    return self.json(channelshare.inspect(app, doc))
+                num = qs.get("number")
+                try:
+                    num = float(num) if num else None
+                    num = int(num) if num is not None and num == int(num) else num
+                except ValueError:
+                    num = None
+                ch = channelshare.import_channel(app, doc, youtube_only=qs.get("youtube_only") == "1", number=num)
+            except channelshare.ShareError as e:
+                return self.error(400, str(e))
+            log.info("imported channel %s %s from a file", ch["number"], ch["name"])
+            sched.rebuild_async(ch["id"])
+            return self.json(self.channel_summary(ch, deep=False))
         m = re.fullmatch(r"channels/([^/]+)(?:/(.+))?", path)
         if m:
             return self.channel_api(method, m.group(1), m.group(2) or "", qs)
@@ -1102,6 +1120,14 @@ class Handler(BaseHTTPRequestHandler):
             if ch.get("type") in ("guide", "weather"):
                 return self.json({"groups": []})
             return self.json(sched.breakdown(ch))
+        if action == "export" and method == "GET":
+            from . import channelshare
+            try:
+                doc = channelshare.export(app, ch, __version__)
+            except channelshare.ShareError as e:
+                return self.error(400, str(e))
+            return self.send(200, json.dumps(doc, indent=1), "application/json", {
+                "Content-Disposition": f'attachment; filename="{channelshare.file_name(doc)}"', "Cache-Control": "no-store"})
         if action == "skip" and method == "POST":
             if ch.get("type") in ("guide", "weather"):
                 return self.error(400, "nothing to skip on this channel")

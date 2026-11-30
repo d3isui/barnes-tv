@@ -207,8 +207,12 @@ async function showChannels() {
   const render = async () => {
     const chans = await api("GET", "channels");
     view.innerHTML = `<div class="row" style="margin-bottom:16px"><h1 style="margin:0">Channels</h1><span class="spacer"></span>
+      <input type="file" id="imp_file" accept=".json,application/json" style="display:none">
+      <button class="btn" id="imp" title="Add a channel someone shared with you">⬆ Import channel</button>
       <button class="btn primary" id="new">+ New channel</button></div>
       <div class="grid">${chans.map(card).join("")}</div>`;
+    $("#imp").onclick = () => $("#imp_file").click();
+    $("#imp_file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importDialog(f); };
     $("#new").onclick = async () => {
       const ch = await api("POST", "channels", { name: "New Channel" });
       location.hash = "#/channel/" + ch.id;
@@ -459,7 +463,8 @@ async function showChannel(id) {
         ${TH.themes.map((t) => `<option value="${t.id}" ${ch.theme === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
     </div>
     <div class="row" style="margin-top:14px;gap:8px"><button class="btn small" id="restart">Restart stream</button>
-      <a class="btn small" href="/api/channels/${ch.id}/log" target="_blank">Log</a><span class="spacer"></span>
+      <a class="btn small" href="/api/channels/${ch.id}/log" target="_blank">Log</a>
+      ${guide ? "" : `<button class="btn small" id="export_ch" title="Save this channel to a file you can share">⬇ Export channel</button>`}<span class="spacer"></span>
       <button class="btn small danger" id="delete">Delete channel</button></div></div>
     ${weather ? `<div class="card" data-tab="content"><h2>🌤 Weather channel</h2><div class="form">
       <label class="f">Location<select id="wx_mode">${[["auto", "Automatic (from your internet connection)"], ["zip", "ZIP / postal code"], ["city", "City name"], ["coords", "Exact coordinates"]]
@@ -913,6 +918,10 @@ async function showChannel(id) {
     };
   }
   $("#restart").onclick = async () => { await api("POST", `channels/${ch.id}/restart`); toast("Stream restarting (viewers stay connected)"); };
+  if ($("#export_ch")) $("#export_ch").onclick = () => {
+    if (dirty) return toast("Save your changes first: the export is what's saved.", true);
+    exportDialog(ch);
+  };
   $("#delete").onclick = async () => {
     if (!confirm(`Delete channel ${ch.number} “${ch.name}”?`)) return;
     await api("DELETE", "channels/" + ch.id); location.hash = "#/channels";
@@ -2238,6 +2247,68 @@ async function waitForRestart(before, message) {
     await new Promise((r) => setTimeout(r, 1000));
   }
   $("#rs_msg").textContent = "The server hasn’t come back yet — check its window or broadcast.log.";
+}
+
+// --------------------------------------------------------------------------- sharing channels (export / import)
+function exportDialog(ch) {
+  const jf = (ch.sources || []).concat(ch.exclude || [], ch.filler_sources || [], ...(ch.slots || []).map((s) => s.sources || []))
+    .filter((x) => x.type !== "youtube").length;
+  const wrap = document.createElement("div");
+  wrap.className = "modal-wrap";
+  wrap.innerHTML = `<div class="card modal" style="width:min(560px,94vw)"><h2>Export ${esc(ch.number)} ${esc(ch.name)}</h2>
+    <p>Saves this channel to a small file you can send to someone. They add it with <b>⬆ Import channel</b> on their Channels page.</p>
+    <ul class="sub" style="padding-left:18px;line-height:1.6">
+      <li><b>Included:</b> everything on the Appearance and Scheduling tabs: name, number, logo, theme, clock, banners, music-channel and
+        subtitle settings, sources, order, start times, balancing, time slots and marathons.</li>
+      <li><b>Not included:</b> commercial breaks, bumpers, and music folders on this computer.</li>
+      ${jf ? `<li style="color:var(--accent)"><b>${jf} source${jf === 1 ? " comes" : "s come"} from Jellyfin.</b> Those point at items on <i>your</i> Jellyfin server,
+        so they only work for someone using the same Jellyfin server. YouTube sources work for anyone.</li>` : `<li>Every source is from YouTube, so it works on anyone's server.</li>`}
+    </ul>
+    <div class="row"><span class="spacer"></span><button class="btn" id="ex_cancel">Cancel</button><button class="btn primary" id="ex_go">⬇ Download</button></div></div>`;
+  document.body.appendChild(wrap);
+  $("#ex_cancel", wrap).onclick = () => wrap.remove();
+  $("#ex_go", wrap).onclick = async () => {
+    try { await downloadBlob(`/api/channels/${ch.id}/export`, "channel.barnes-channel.json"); wrap.remove(); }
+    catch (e) { toast(e.message, true); }
+  };
+}
+async function importDialog(file) {
+  let info;
+  try { info = await api("POST", "channel-import/inspect", undefined, file); }
+  catch (e) { return toast(e.message, true); }
+  const foreign = info.jellyfin && !info.same_jellyfin;
+  const wrap = document.createElement("div");
+  wrap.className = "modal-wrap";
+  const bits = [info.youtube ? `${info.youtube} YouTube source${info.youtube === 1 ? "" : "s"}` : "",
+    info.jellyfin ? `${info.jellyfin} Jellyfin source${info.jellyfin === 1 ? "" : "s"}` : "",
+    info.slots ? `${info.slots} time slot${info.slots === 1 ? "" : "s"}` : "", info.marathons ? `${info.marathons} marathon${info.marathons === 1 ? "" : "s"}` : "",
+    info.theme ? `theme: ${info.theme}` : "", info.logo ? "with its logo" : "", info.music ? "🎵 music channel" : "", info.kids ? "🧸 kids channel" : ""].filter(Boolean);
+  wrap.innerHTML = `<div class="card modal" style="width:min(600px,94vw)"><h2>Import “${esc(info.name)}”</h2>
+    <p class="sub">${esc(bits.join(" · "))}${info.exported ? `<br>Exported ${esc(fmtWhen(info.exported))}${info.app_version ? ` with version ${esc(info.app_version)}` : ""}` : ""}</p>
+    ${!info.jellyfin ? `<p>✅ Every source is from YouTube, so this channel works on this server as it is.</p>` : info.same_jellyfin
+      ? `<p>✅ This channel uses Jellyfin, and it comes from the same Jellyfin server as this one${info.our_jellyfin ? ` (${esc(info.our_jellyfin)})` : ""}, so everything works.</p>`
+      : `<div class="warnbox"><b>⚠ This channel uses Jellyfin</b> (in its ${esc(info.jellyfin_in.join(", "))}).
+        Jellyfin sources point at items on the Jellyfin server it was exported from${info.their_jellyfin ? ` (“${esc(info.their_jellyfin)}”)` : ""},
+        so they won't find anything unless you use that same Jellyfin server. ${info.youtube ? "The YouTube sources work anywhere." : "It has no YouTube sources, so it would be empty here."}</div>
+      <div class="stack" style="gap:6px;margin-top:10px">
+        <label class="check"><input type="radio" name="imp_what" value="yt" ${info.youtube ? "checked" : "disabled"}> Import only the YouTube parts${info.youtube ? " (recommended)" : ""}</label>
+        <label class="check"><input type="radio" name="imp_what" value="all" ${info.youtube ? "" : "checked"}> Import everything (fix the Jellyfin sources afterwards in the channel editor)</label></div>`}
+    <div class="form" style="margin-top:12px"><label class="f">Channel number<input type="number" id="imp_num" min="1" step="1" value="${esc(info.number_free)}"></label></div>
+    ${info.number_taken ? `<p class="sub">Channel ${esc(info.number)} is already taken here, so it gets ${esc(info.number_free)} unless you choose another.</p>` : ""}
+    <p class="sub">Commercials and bumpers aren't part of a shared channel; set them up on the Commercials and Bumpers tabs if you like.</p>
+    <div class="row"><span class="spacer"></span><button class="btn" id="imp_cancel">Cancel</button><button class="btn primary" id="imp_go">Import</button></div></div>`;
+  document.body.appendChild(wrap);
+  $("#imp_cancel", wrap).onclick = () => wrap.remove();
+  $("#imp_go", wrap).onclick = async () => {
+    const what = $("input[name=imp_what]:checked", wrap);
+    const q = new URLSearchParams({ number: $("#imp_num", wrap).value || "" });
+    if (foreign && what && what.value === "yt") q.set("youtube_only", "1");
+    try {
+      const ch = await api("POST", "channel-import?" + q, undefined, file);
+      wrap.remove(); toast(`Added ${ch.number} ${ch.name}`);
+      location.hash = "#/channel/" + ch.id;
+    } catch (e) { toast(e.message, true); }
+  };
 }
 
 // --------------------------------------------------------------------------- backup & restore
