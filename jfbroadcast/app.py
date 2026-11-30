@@ -53,6 +53,9 @@ class App:
         self.lock = ChannelLock(self.store)
         self.profiles = Profiles(self.store.data_dir)
         self.skips = SkipAllowance(self.store)
+        from . import __version__
+        from .backup import AutoBackup
+        self.autobackup = AutoBackup(self, __version__)
         self.weather = WeatherService(self)
         self.adsplit = AdSplitter(self)
         self.sched.splitter = self.adsplit
@@ -292,4 +295,5 @@ class App:
                         self.sched.ensure(ch)
                     except Exception as e:
                         log.warning("schedule maintenance failed for %s: %s", ch["name"], e)
+            self.autobackup.run()              # daily / weekly backups, when they're switched on and due
             self.stop_evt.wait(600)

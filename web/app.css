@@ -233,3 +233,4 @@ span.avitem { cursor: default; }
 .chgrid .chk.dis { opacity: .5; cursor: not-allowed; }
 .chgrid .chk span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 div.f { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.bkrow { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); gap: 8px; }

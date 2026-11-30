@@ -62,6 +62,9 @@ DEFAULT_SETTINGS = {
     "skip_limit": 3,                 # limited: this many skips ...
     "skip_hours": 1,                 # ... in any this-many-hours stretch
     "skip_per_profile": True,        # with profiles on, each profile gets its own skips
+    "backup_auto": "daily",          # automatic backups: off | daily | weekly (kept in data/backups)
+    "backup_keep": 7,                # how many automatic backups to keep
+    "backup_folder": "",             # also copy each automatic backup here (another drive, a NAS share...)
 }
 
 LOGO_DEFAULT = {"file": "", "position": "top-right", "size_percent": 12, "opacity": 0.85}

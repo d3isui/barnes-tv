@@ -142,6 +142,11 @@ def main():
     logging.basicConfig(level=logging.DEBUG if args.debug else logging.INFO,
                         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s", handlers=handlers)
 
+    from jfbroadcast import backup
+    try:
+        backup.apply_pending(args.data)       # a restore chosen in the admin page: swap the files in before loading
+    except Exception:
+        logging.getLogger("backup").exception("restoring the backup failed")
     app = App(args.data, args.port)
     httpd = None
     for attempt in range(40):      # after a restart the old process may still hold the port for a moment

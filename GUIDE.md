@@ -50,6 +50,7 @@ then [Building a channel](#building-a-channel). For a quick overview of what the
   - [Fonts](#fonts)
   - [Branding](#branding)
 - [Settings reference](#settings-reference)
+- [Backup and restore](#backup-and-restore)
 - [Performance](#performance)
 - [How it works](#how-it-works)
 - [Troubleshooting](#troubleshooting)
@@ -1144,10 +1145,48 @@ skipping](#picking-subtitles-and-skipping).
 **▶ YouTube**: what's installed for [YouTube](#youtube), **Upload cookies.txt…** / **Remove sign-in**, **Test
 playback** and **Update YouTube support**.
 
+**🗄 Backup & restore**: see [Backup and restore](#backup-and-restore).
+
 **🧹 Maintenance: ↻ Restart server** stops every channel, stream and Chromecast connection and starts the server
 fresh, like closing and reopening it. It takes about 10 seconds; the page reconnects by itself, browser viewers
 reconnect, and Chromecasts that were casting are put back on the same channel. It works however you start the server
 (start.bat, the Windows startup task, start.sh or systemd), because `broadcast.py` restarts itself.
+
+---
+
+## Backup and restore
+
+**Settings → 🗄 Backup & restore** keeps everything you've set up safe, and moves it to another computer.
+
+**What's in a backup:** settings, channels (sources, time slots, marathons, balancing...), bumpers, themes, profiles
+and their pictures, channel logos, branding artwork, uploaded fonts, the YouTube sign-in, the results of splitting
+commercial compilations, and each channel's current schedule. **What isn't:** your videos and music, which stay in
+Jellyfin and on disk (a backup only points at them), and caches and logs, which rebuild themselves.
+
+**Making one**
+
+- **⬇ Download a backup** saves a zip to your computer.
+- **Save a backup on this server** keeps one in the server's `data/backups` folder.
+- **Include passwords and keys** (on by default) puts the Jellyfin API key, the admin password, the map key and the
+  YouTube sign-in in the backup, so a restore on a new computer works straight away. Keep such a file somewhere safe.
+  Untick it to leave them out; restoring that backup then keeps the passwords and keys the server already has.
+
+**Automatic backups** run **every day** (the default) or **every week**, and the last 7 (or however many you choose)
+are kept. **Also copy them to this folder** puts a copy on another drive or a NAS share as well, for example
+`D:\Backups\Barnes TV` or `\\NAS\backups`, keeping the same number there. If one fails, the backups list says why.
+
+**Restoring**
+
+- Click **Restore** next to a backup in **Backups on this server**, or **⬆ Restore from a file…** to upload one. The
+  file is checked first, and you see when it was made, from which computer, with which version, and what's in it.
+- **Restore and restart** saves a backup of how things are right now (listed as **Before a restore**, so you can go
+  back), then restarts the server with the backup's files. It takes about 10 seconds, and the admin page reloads when
+  it's back.
+- The library lists, posters and title cards are fetched and drawn again after a restore; that's automatic.
+
+**Moving to a new computer:** install the app on the new computer, download a backup on the old one (with passwords
+and keys), then restore it on the new one. If the new computer reads files from different paths (direct media
+access) or has its music in another folder, update those paths in Settings and the channel settings afterwards.
 
 ---
 
@@ -1230,6 +1269,8 @@ viewer tunes in ──► session: one ffmpeg per program (seeks to the right sp
   - **A forgotten browser tab** with `/tv` open.
   Anything that stops reading is let go after 45 seconds by itself.
 - **Clock shows the wrong time**: the clock uses the Broadcast machine's time zone.
+- **Something went wrong after a change**: restore last night's automatic backup (**Settings → 🗄 Backup &
+  restore**), or the **Before a restore** one if a restore was the change.
 - **Forgot a profile's PIN or password**: in the admin page, **Profiles → Edit**, type a new one (or choose
   **No lock**) and save. The admin doesn't need the old code.
 - **A TV is stuck on a Kids profile**: that's on purpose. Choose **Switch profile** and enter the profile's code,

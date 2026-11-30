@@ -478,6 +478,8 @@ class Handler(BaseHTTPRequestHandler):
             store.update_settings({"station_name": "", "station_short": "", "brand_color": "", "brand_recolor": None})
             app.brand_changed()
             return self.json(branding.public())
+        if path == "backup.zip" or path == "backups" or path.startswith("backups/"):
+            return self.backup_api(method, path, qs)
         if path == "profiles" or path.startswith("profiles/"):
             return self.profile_admin_api(method, path[len("profiles"):].strip("/"))
         if path == "status" and method == "GET":
@@ -745,6 +747,63 @@ class Handler(BaseHTTPRequestHandler):
         return self.json({"title": item.get("title"), "options": sess.subtitle_options(item, info),
                           "current": ov["id"] if ov else "auto", "auto": auto_why, "auto_on": bool(auto_sub),
                           "shared": len(sess.broadcast.who) > 1})
+
+    def backup_api(self, method, path, qs):
+        from . import backup
+        app = self.app
+        data_dir = app.store.data_dir
+        lk = app.lock
+        if method == "GET" and (path == "backup.zip" or re.fullmatch(r"backups/[^/]+\.zip", path)):
+            # a backup holds the Jellyfin key and the YouTube sign-in: same rule as changing settings
+            if lk.enabled and not app.store.settings.get("admin_password") and not lk.valid(self.unlock_token(qs)):
+                return self.locked_response("Enter the channel lock code to download a backup")
+        try:
+            if path == "backup.zip" and method == "GET":
+                data, man = backup.create(data_dir, __version__, secrets=qs.get("secrets", "1") != "0")
+                log.info("backup downloaded by %s", self.client_address[0])
+                return self.send(200, data, "application/zip", {
+                    "Content-Disposition": f'attachment; filename="{backup.file_name(man)}"', "Cache-Control": "no-store"})
+            if path == "backups" and method == "GET":
+                st = app.store.settings
+                return self.json({"backups": backup.list_saved(data_dir), "folder": str(backup.backups_dir(data_dir)),
+                                  "auto": st.get("backup_auto") or "off", "keep": st.get("backup_keep") or 7,
+                                  "extra_folder": st.get("backup_folder") or "", "last_error": app.autobackup.last_error})
+            if path == "backups/save" and method == "POST":
+                name = backup.save(data_dir, __version__, kind="manual", secrets=self.body_json().get("secrets", True) is not False)
+                return self.json({"name": name, "backups": backup.list_saved(data_dir)})
+            if path == "backups/auto-now" and method == "POST":
+                name = app.autobackup.run(force=True)
+                if not name:
+                    return self.error(500, app.autobackup.last_error or "The backup failed")
+                return self.json({"name": name, "backups": backup.list_saved(data_dir)})
+            if path == "backups/upload" and method == "POST":
+                data = self.body()
+                if len(data) > backup.MAX_UPLOAD:
+                    return self.error(400, "That file is too big to be a backup.")
+                man = backup.inspect(data)
+                folder = backup.backups_dir(data_dir)
+                folder.mkdir(parents=True, exist_ok=True)
+                name = backup.file_name(dict(man, created=time.time()), "uploaded")
+                (folder / name).write_bytes(data)
+                return self.json({"name": name, "manifest": man})
+            m = re.fullmatch(r"backups/([^/]+\.zip)(?:/(restore))?", path)
+            if m:
+                name, sub = m.group(1), m.group(2)
+                p = backup.saved_path(data_dir, name)
+                if not sub and method == "GET":
+                    return self.send(200, p.read_bytes(), "application/zip",
+                                     {"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+                if not sub and method == "DELETE":
+                    p.unlink()
+                    return self.json({"backups": backup.list_saved(data_dir)})
+                if sub == "restore" and method == "POST":
+                    man, safety = backup.schedule_restore(data_dir, name, __version__)
+                    log.info("restoring %s (asked by %s): restarting", name, self.client_address[0])
+                    app.restart()
+                    return self.json({"ok": True, "safety": safety, "manifest": man, "started": app.started})
+        except backup.BackupError as e:
+            return self.error(400, str(e))
+        return self.error(404, "unknown backup action")
 
     def profile_admin_api(self, method, rest):
         from .profiles import ProfileError

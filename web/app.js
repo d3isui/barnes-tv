@@ -2107,6 +2107,25 @@ async function showSettings() {
       <button class="btn" id="yt_up">Upload cookies.txt…</button><button class="btn" id="yt_rm">Remove sign-in</button>
       <button class="btn" id="yt_test">Test playback</button><button class="btn" id="yt_update">Update YouTube support</button></div>
     <div class="sub" id="yt_msg" style="margin-top:6px"></div></div>
+  <div class="card"><h2>🗄 Backup &amp; restore</h2>
+    <p class="sub" style="margin-top:0">A backup holds everything you've set up: settings, channels, bumpers, themes, profiles and their pictures,
+      logos, branding, fonts, the YouTube sign-in, split commercials and each channel's schedule. Your videos and music stay where they are
+      (in Jellyfin and on disk); a backup only points at them.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <button class="btn primary" id="bk_download">⬇ Download a backup</button>
+      <button class="btn" id="bk_save">Save a backup on this server</button>
+      <input type="file" id="bk_file" accept=".zip,application/zip" style="display:none"><button class="btn" id="bk_upload">⬆ Restore from a file…</button>
+      <label class="check"><input type="checkbox" id="bk_secrets" checked> Include passwords and keys</label></div>
+    <p class="sub" id="bk_secrets_note">The Jellyfin API key, admin password, map key and YouTube sign-in are in the file: keep it somewhere safe.</p>
+    <h3>Automatic backups</h3>
+    <div class="form">
+      <label class="f">Back up automatically<select id="backup_auto">${[["daily", "Every day"], ["weekly", "Every week"], ["off", "Off"]]
+        .map(([v, l]) => `<option value="${v}" ${(s.backup_auto || "daily") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="f">Keep the last<input type="number" id="backup_keep" min="1" max="100" value="${s.backup_keep || 7}"></label>
+      <label class="f wide">Also copy them to this folder (optional: another drive or a NAS share)<input type="text" id="backup_folder" value="${esc(s.backup_folder || "")}" placeholder="e.g. D:\\Backups\\Barnes TV or \\\\NAS\\backups"></label>
+    </div>
+    <h3>Backups on this server</h3>
+    <div id="bk_list" class="sub">Loading…</div></div>
   <div class="card"><h2>🧹 Maintenance</h2>
     <div class="row"><button class="btn danger" id="restart_server">↻ Restart server</button>
       <span class="sub" style="flex:1;min-width:260px">Stops every channel, stream and Chromecast connection and starts the server fresh, like closing and reopening it.
@@ -2122,8 +2141,8 @@ async function showSettings() {
     "library_refresh_hours", "idle_timeout_seconds", "resolution", "framerate", "video_encoder", "encoder_preset", "video_bitrate_kbps",
     "audio_bitrate_kbps", "vaapi_device", "deinterlace", "tonemap_hdr", "media_access", "ffmpeg_path", "font_path", "font_bold_path", "cjk_font_path",
     "cast_hosts", "cast_hls_format", "cast_watchdog", "map_api_key", "lock_enabled", "lock_unlock_minutes", "lock_hide_in_jellyfin",
-    "skip_mode", "skip_limit", "skip_hours", "skip_per_profile"];
-  const nums = new Set(["skip_limit", "skip_hours", "lock_unlock_minutes", "schedule_days", "epg_hours", "library_refresh_hours", "idle_timeout_seconds", "framerate", "video_bitrate_kbps", "audio_bitrate_kbps"]);
+    "skip_mode", "skip_limit", "skip_hours", "skip_per_profile", "backup_auto", "backup_keep", "backup_folder"];
+  const nums = new Set(["backup_keep", "skip_limit", "skip_hours", "lock_unlock_minutes", "schedule_days", "epg_hours", "library_refresh_hours", "idle_timeout_seconds", "framerate", "video_bitrate_kbps", "audio_bitrate_kbps"]);
   const skipFields = () => $$(".skiplim").forEach((el) => (el.style.display = $("#skip_mode").value === "limited" ? "" : "none"));
   $("#skip_mode").onchange = skipFields; skipFields();
   const collect = () => {
@@ -2144,6 +2163,7 @@ async function showSettings() {
   };
   $("#test").onclick = test;
   $("#restart_server").onclick = () => restartServer();
+  wireBackups();
   // ---- YouTube
   const ytStatus = async () => {
     try {
@@ -2196,9 +2216,12 @@ async function restartServer() {
   let before = null;
   try { before = (await api("GET", "status")).started; } catch { }
   try { await api("POST", "server/restart"); } catch (e) { return toast(e.message, true); }
+  waitForRestart(before, "Restarting the server…");
+}
+async function waitForRestart(before, message) {
   const ov = document.createElement("div");
   ov.style.cssText = "position:fixed;inset:0;background:#000c;display:grid;place-items:center;z-index:80;color:#fff;font-size:20px;text-align:center";
-  ov.innerHTML = '<div><div style="font-size:48px">↻</div><div id="rs_msg">Restarting the server…</div><div class="sub" id="rs_sub" style="margin-top:8px"></div></div>';
+  ov.innerHTML = `<div><div style="font-size:48px">↻</div><div id="rs_msg">${esc(message)}</div><div class="sub" id="rs_sub" style="margin-top:8px"></div></div>`;
   document.body.appendChild(ov);
   const t0 = Date.now();
   await new Promise((r) => setTimeout(r, 1500));
@@ -2215,6 +2238,104 @@ async function restartServer() {
     await new Promise((r) => setTimeout(r, 1000));
   }
   $("#rs_msg").textContent = "The server hasn’t come back yet — check its window or broadcast.log.";
+}
+
+// --------------------------------------------------------------------------- backup & restore
+const fmtSize = (n) => n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
+const fmtWhen = (t) => new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+const BK_KIND = { auto: "Automatic", manual: "Saved by you", uploaded: "Uploaded", "before-restore": "Before a restore" };
+function bkSummary(m) {
+  const c = m.counts || {};
+  return [c.channels != null ? `${c.channels} channel${c.channels === 1 ? "" : "s"}` : "", c.bumpers ? `${c.bumpers} bumpers` : "",
+    c.profiles ? `${c.profiles} profiles` : "", m.version ? `version ${m.version}` : "", m.host ? `from ${m.host}` : ""].filter(Boolean).join(" · ");
+}
+async function downloadBlob(url, fallbackName) {
+  let r = await fetch(url, { headers: { "X-Unlock": unlockTok() } });
+  if (r.status === 403) {
+    const d = await r.clone().json().catch(() => ({}));
+    if (d.locked && await askLockCode(d.error)) r = await fetch(url, { headers: { "X-Unlock": unlockTok() } });
+  }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+  const name = (/filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "") || [])[1] || fallbackName;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await r.blob()); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+function wireBackups() {
+  const drawList = (d) => {
+    const list = d.backups || [];
+    $("#bk_list").innerHTML = (list.length ? `<div class="stack" style="gap:6px">${list.map((b) => `<div class="row bkrow">
+        <div style="flex:1;min-width:220px"><b>${esc(fmtWhen(b.created))}</b> <span class="badge">${esc(BK_KIND[b.kind] || b.kind || "?")}</span>
+          ${b.secrets === false ? '<span class="badge">no passwords</span>' : ""}${b.damaged ? '<span class="badge" style="color:var(--red)">damaged</span>' : ""}
+          <div class="sub">${esc(bkSummary(b))} · ${fmtSize(b.size)}${b.note ? ` · ${esc(b.note)}` : ""}</div></div>
+        <button class="btn small" data-bkget="${esc(b.name)}">Download</button>
+        ${b.damaged ? "" : `<button class="btn small" data-bkrestore="${esc(b.name)}">Restore</button>`}
+        <button class="btn small danger" data-bkdel="${esc(b.name)}" title="Delete">✕</button></div>`).join("")}</div>`
+      : "No backups yet.") +
+      `<p class="sub" style="margin-top:8px">Kept in <code>${esc(d.folder)}</code>.${d.last_error ? ` <span style="color:var(--red)">The last automatic backup failed: ${esc(d.last_error)}</span>` : ""}</p>`;
+    $$("[data-bkget]").forEach((b) => (b.onclick = () => downloadBlob("/api/backups/" + encodeURIComponent(b.dataset.bkget), b.dataset.bkget).catch((e) => toast(e.message, true))));
+    $$("[data-bkdel]").forEach((b) => (b.onclick = async () => {
+      if (!confirm("Delete this backup?")) return;
+      try { drawList(await api("DELETE", "backups/" + encodeURIComponent(b.dataset.bkdel))); } catch (e) { toast(e.message, true); }
+    }));
+    $$("[data-bkrestore]").forEach((b) => (b.onclick = () => restoreDialog(list.find((x) => x.name === b.dataset.bkrestore))));
+  };
+  const load = () => api("GET", "backups").then(drawList).catch((e) => ($("#bk_list").textContent = e.message));
+  load();
+  $("#bk_secrets").onchange = () => ($("#bk_secrets_note").textContent = $("#bk_secrets").checked
+    ? "The Jellyfin API key, admin password, map key and YouTube sign-in are in the file: keep it somewhere safe."
+    : "Passwords and keys are left out. Restoring it keeps the ones the server already has.");
+  $("#bk_download").onclick = async () => {
+    const b = $("#bk_download"); b.disabled = true; b.textContent = "Preparing…";
+    try { await downloadBlob(`/api/backup.zip?secrets=${$("#bk_secrets").checked ? 1 : 0}`, "barnes-tv-backup.zip"); }
+    catch (e) { toast(e.message, true); }
+    b.disabled = false; b.textContent = "⬇ Download a backup";
+  };
+  $("#bk_save").onclick = async () => {
+    try { const d = await api("POST", "backups/save", { secrets: $("#bk_secrets").checked }); toast("Backup saved"); load(); }
+    catch (e) { toast(e.message, true); }
+  };
+  $("#bk_upload").onclick = () => $("#bk_file").click();
+  $("#bk_file").onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    toast("Checking the backup…");
+    try {
+      const d = await api("POST", "backups/upload", undefined, f);
+      load();
+      restoreDialog(Object.assign({ name: d.name }, d.manifest), true);
+    } catch (err) { toast(err.message, true); }
+  };
+}
+function restoreDialog(b, uploaded) {
+  const wrap = document.createElement("div");
+  wrap.className = "modal-wrap";
+  const newer = b.version && BRAND.version && b.version.localeCompare(BRAND.version, undefined, { numeric: true }) > 0;
+  wrap.innerHTML = `<div class="card modal" style="width:min(560px,94vw)"><h2>Restore this backup?</h2>
+    <p><b>${esc(fmtWhen(b.created))}</b>${b.station ? ` · ${esc(b.station)}` : ""}<br><span class="sub">${esc(bkSummary(b))}</span></p>
+    <ul class="sub" style="padding-left:18px;line-height:1.6">
+      <li>Replaces this server's settings, channels, bumpers, themes, profiles, logos, branding and fonts with the ones in the backup.</li>
+      <li>${b.secrets === false ? "The backup has no passwords or keys, so this server keeps its own Jellyfin key, admin password, map key and YouTube sign-in."
+        : "The Jellyfin API key, admin password, map key and YouTube sign-in come from the backup too."}</li>
+      <li>A backup of how things are right now is saved first, so you can go back.</li>
+      <li>The server restarts (about 10 seconds); everyone watching sees a short interruption.</li>
+      ${newer ? `<li style="color:var(--red)">This backup was made with a newer version (${esc(b.version)}). Update this server first if anything looks wrong.</li>` : ""}
+    </ul>
+    <div class="row"><span class="spacer"></span><button class="btn" id="rd_cancel">${uploaded ? "Not now" : "Cancel"}</button>
+      <button class="btn primary" id="rd_go">Restore and restart</button></div>
+    ${uploaded ? '<p class="sub">Not now keeps the uploaded file in the list below, to restore later.</p>' : ""}</div>`;
+  document.body.appendChild(wrap);
+  $("#rd_cancel", wrap).onclick = () => wrap.remove();
+  $("#rd_go", wrap).onclick = async () => {
+    $("#rd_go", wrap).disabled = true;
+    let before = null;
+    try { before = (await api("GET", "status")).started; } catch { }
+    try { await api("POST", `backups/${encodeURIComponent(b.name)}/restore`); }
+    catch (e) { $("#rd_go", wrap).disabled = false; return toast(e.message, true); }
+    wrap.remove();
+    waitForRestart(before, "Restoring the backup and restarting…");
+  };
 }
 
 // --------------------------------------------------------------------------- connect

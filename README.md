@@ -61,6 +61,7 @@ ffmpeg that already comes with Jellyfin.
 - 13 station themes, from Retro Cable to Synthwave to Teletext, plus a theme builder.
 - 22 bundled fonts, or bring your own.
 - Rebrand the whole station with your own name and logos, all the way into the TV app.
+- One-click backups (daily or weekly, optionally to a NAS) and restore, to undo a change or move to a new computer.
 
 **⚡ Runs light**
 - A channel only encodes while someone watches, and viewers share one stream.
@@ -129,6 +130,7 @@ Want it to start with Windows, survive power cuts, or reach your other devices t
 | Give everyone their own profile | [Profiles](GUIDE.md#profiles) |
 | Lock channels for the kids | [Kids channels and the channel lock](GUIDE.md#kids-channels-and-the-channel-lock) |
 | Change the look, fonts or branding | [Making it yours](GUIDE.md#making-it-yours) |
+| Back up, restore or move to a new computer | [Backup and restore](GUIDE.md#backup-and-restore) |
 | Look up a setting | [Settings reference](GUIDE.md#settings-reference) |
 | Fix a problem | [Troubleshooting](GUIDE.md#troubleshooting) |
 
