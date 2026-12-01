@@ -61,7 +61,7 @@ def credits(item, meta=None, yt=None):
             else:
                 out.update(title=clean_title(t), artist=_uploader(item.get("channel")))
         return out
-    artists = [a for a in (meta.get("artists") or []) if a]
+    artists = [a for a in (meta.get("artists") or item.get("artists") or []) if a]
     out.update(title=(item.get("episode_title") or item.get("title") or "") if item.get("type") == "Episode"
                else clean_title(item.get("title")) if artists else (item.get("title") or ""),
                artist=", ".join(artists[:3]), album=meta.get("album") or "",

@@ -209,6 +209,7 @@ def normalize_item(it):
         "season": it.get("ParentIndexNumber"),
         "episode": it.get("IndexNumber"),
         "year": it.get("ProductionYear"),
+        "artists": (it.get("Artists") or [])[:3] if it.get("Type") in ("MusicVideo", "Audio") else [],
         "overview": (it.get("Overview") or "")[:600],
         "genres": (it.get("Genres") or [])[:4],
         "rating": it.get("OfficialRating") or "",

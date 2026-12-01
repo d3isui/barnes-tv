@@ -458,6 +458,10 @@ async function showChannel(id) {
         <select id="screen_off">${[[0, "Never"], [1, "After 1 minute"], [2, "After 2 minutes"], [5, "After 5 minutes"], [10, "After 10 minutes"], [15, "After 15 minutes"], [30, "After 30 minutes"]]
           .map(([v, l]) => `<option value="${v}" ${(+ch.screen_off_minutes || 0) === v ? "selected" : ""}>${l}</option>`).join("")}</select>
         <span class="sub">Counts from when you tune in or last press a button, on the TV page and the TV app. Any button brings the picture back.</span></label>`}
+      ${guide ? "" : `<label class="f">📋 In the guide<select id="guide_listing">${GUIDE_LISTING.map(([v, l]) => `<option value="${v}" ${(ch.guide_listing || "auto") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="f gl_blk">Block title<input type="text" id="guide_block_title" value="${esc(ch.guide_block_title || "")}" placeholder="${(ch.music || {}).enabled ? "Music Videos" : esc(ch.name)}"></label>
+      <label class="f gl_blk">Block length<select id="guide_block_minutes">${[[30, "Half an hour"], [60, "An hour"], [120, "Two hours"]].map(([v, l]) => `<option value="${v}" ${(+ch.guide_block_minutes || 30) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <p class="sub wide gl_note" style="margin:0"></p>`}
       <label class="f wide">Theme ${weather ? "(the whole weather channel)" : guide ? "(the whole guide channel)" : "(Up Next / standby cards, Up Next banner, default clock font)"}
         <select id="theme"><option value="">Station theme (${esc(themeName(stationTheme))})</option>
         ${TH.themes.map((t) => `<option value="${t.id}" ${ch.theme === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
@@ -507,7 +511,11 @@ async function showChannel(id) {
       <label class="f">Listings font<select id="guide_font">${fontOptions(ch.guide_font, chTheme().fonts.guide)}</select></label>
       <label class="f">Clock &amp; channel numbers font<select id="guide_display_font">${fontOptions(ch.guide_display_font, chTheme().fonts.guide_display)}</select></label>
       <div class="fontsample wide" id="guide_sample">Tokyo Night Drive · となりのアニメ</div>
-    </div><p class="sub">The guide lists every regular channel that's on the air, with a spotlight on what's playing now.</p></div>` : `
+    </div><p class="sub">The guide lists every regular channel that's on the air, with a spotlight on what's playing now.</p>
+      <h3>What the guide lists</h3>
+      <p class="sub" style="margin-top:0">How each channel appears here, on the Guide page and in Jellyfin's guide. <b>One block</b> folds short videos into
+        readable half-hour blocks (“Music Videos: Madonna, Prince & 6 more”). Changes save right away.</p>
+      <div id="gl_table" class="stack" style="gap:6px" data-nodirty><p class="sub">Loading…</p></div></div>` : `
     <div class="card" data-tab="scheduling"><h2>Programming</h2><div class="form">
       ${sourcePicker("src", "What plays on this channel", "Mix and match libraries, genres, collections, single shows, playlists, tags or studios/networks.")}
       ${sourcePicker("exc", "Never play", "Optional: anything matching these is removed (e.g. exclude the Horror genre from a kids channel).")}
@@ -686,6 +694,28 @@ async function showChannel(id) {
    </div>
   </div>`;
 
+  const glDraw = () => {          // block title / length only matter when the channel is listed in blocks
+    if (!$("#guide_listing")) return;
+    const v = $("#guide_listing").value, music = $("#mu_on") ? $("#mu_on").checked : false;
+    const blocks = v === "block" || (v === "auto" && music);
+    $$(".gl_blk").forEach((el) => (el.style.display = blocks ? "" : "none"));
+    $(".gl_note").textContent = v === "hidden" ? "Left out of the guide channel and the Guide page. Jellyfin's guide still lists it, in blocks, so it isn't empty there."
+      : v === "auto" ? (music ? "This is a music channel, so the guide lists it in blocks." : "Listed program by program (it isn't a music channel).") : "";
+  };
+  if ($("#guide_listing")) { $("#guide_listing").addEventListener("change", glDraw); if ($("#mu_on")) $("#mu_on").addEventListener("change", glDraw); glDraw(); }
+  if ($("#gl_table")) {          // on the guide channel: every channel's guide listing in one place
+    api("GET", "channels").then((list) => {
+      const rows = list.filter((c) => c.type !== "guide").sort((a, b) => a.number - b.number);
+      $("#gl_table").innerHTML = rows.map((c) => `<div class="row bkrow"><img src="${esc(c.logo_url)}" alt="" style="width:44px;height:28px;object-fit:contain">
+        <div style="flex:1;min-width:160px"><b>${esc(c.number)}</b> ${esc(c.name)}${(c.music || {}).enabled ? ' <span class="badge">🎵 Music</span>' : ""}</div>
+        <select data-gl="${esc(c.id)}">${GUIDE_LISTING.map(([v, l]) => `<option value="${v}" ${(c.guide_listing || "auto") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>`).join("");
+      $$("[data-gl]").forEach((sel) => (sel.onchange = async (e) => {
+        e.stopPropagation();
+        try { await api("PUT", "channels/" + sel.dataset.gl, { guide_listing: sel.value }); toast("Saved: the guide updates within a minute"); }
+        catch (err) { toast(err.message, true); }
+      }));
+    }).catch((e) => ($("#gl_table").textContent = e.message));
+  }
   const muDraw = () => {
     if (!$("#mu_on")) return;
     const on = $("#mu_on").checked, st = $("#mu_style").value;
@@ -745,7 +775,9 @@ async function showChannel(id) {
 
   const collect = () => {
     const d = { name: $("#name").value.trim() || "Channel", number: parseFloat($("#number").value) || ch.number,
-      group: $("#group").value.trim(), type: $("#type").value, enabled: $("#enabled").checked, kids: $("#kids").checked };
+      group: $("#group").value.trim(), type: $("#type").value, enabled: $("#enabled").checked, kids: $("#kids").checked,
+      ...($("#guide_listing") ? { guide_listing: $("#guide_listing").value, guide_block_title: $("#guide_block_title").value.trim(),
+        guide_block_minutes: +$("#guide_block_minutes").value } : {}) };
     if ($("#screen_off")) d.screen_off_minutes = +$("#screen_off").value || 0;
     if (guide) {
       d.music_path = $("#music_path").value.trim();
@@ -1879,6 +1911,7 @@ async function showThemeBuilder(arg) {
 
 // --------------------------------------------------------------------------- settings
 // --------------------------------------------------------------------------- profiles ("Who's watching?")
+const GUIDE_LISTING = [["auto", "Automatic (music channels in blocks)"], ["programs", "Each program"], ["block", "One block per half hour (or hour)"], ["hidden", "Hidden from the guide"]];
 const LOCK_NAMES = { none: "No lock", pin: "PIN", password: "Password" };
 async function showProfiles() {
   const [d, chans] = await Promise.all([api("GET", "profiles"), api("GET", "channels")]);

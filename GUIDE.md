@@ -428,7 +428,9 @@ Jellyfin, browsers, Chromecasts and the TV app. Only shows and videos get them, 
   dash in its title uses the channel's name as the artist ("Artist - Topic" and "ArtistVEVO" are tidied up).
 - **Anything else** (an episode or a movie on a music channel): its title and length.
 
-Video lengths are shown as minutes:seconds.
+Video lengths are shown as minutes:seconds. In the guide, music channels are listed in readable half-hour blocks
+("Music Videos: Madonna, Prince & 6 more") rather than one sliver per song; see
+[How a channel is listed](#the-guide-channel).
 
 ### Sharing a channel
 
@@ -616,6 +618,22 @@ with poster art, and a smoothly scrolling grid of every channel that's on the ai
 - **Scroll speed** and the **clock format**.
 - **Listings font** and **Clock & channel numbers font**. Leave either on "Theme default" to follow the
   [theme](#themes).
+- **What the guide lists**: every channel with how it's listed (see below). Changes save right away.
+
+**How a channel is listed.** Channels of short videos, music videos especially, would fill the guide with slivers
+too narrow to read. Each channel has a **📋 In the guide** setting (on its **Appearance** tab, or all of them at once
+in **What the guide lists** above):
+
+| Setting | The guide shows |
+| --- | --- |
+| **Automatic** (the default) | [Music channels](#music-channels) in blocks, everything else program by program. |
+| **Each program** | Every show, movie or video, as before. |
+| **One block per half hour (or hour)** | One readable block per half hour, titled **Music Videos** (or a **Block title** you choose) with who's playing underneath: "Madonna, Prince & 6 more". Pick **An hour** or **Two hours** under **Block length** for longer blocks. |
+| **Hidden from the guide** | Nothing: the channel is left out of the guide channel and the admin **Guide** page. |
+
+This applies to the guide channel, the admin **Guide** page and the guide Jellyfin gets (where a hidden channel is
+listed in blocks instead, so it isn't empty there). The channel's own live schedule, the info banner on the TV and the
+music channel's ticker still show each song.
 
 Its **Appearance** tab has the **Theme** (which restyles the whole guide) and the **Corner logo**: what sits in the
 top-left corner of the screen.

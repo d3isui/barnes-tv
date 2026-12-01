@@ -607,7 +607,9 @@ class Handler(BaseHTTPRequestHandler):
             for ch in store.channels():
                 if not ch.get("enabled", True):
                     continue
-                entries = epg.channel_entries(app, ch, t0, t0 + hours * 3600, wait=False)
+                entries = epg.guide_entries(app, ch, t0, t0 + hours * 3600, wait=False)
+                if entries is None:              # hidden from the guide
+                    continue
                 out.append({"id": ch["id"], "number": ch["number"], "name": ch["name"], "type": ch["type"],
                             "locked": app.lock.is_locked(ch),
                             "logo": f"/logos/{ch['id']}.png", "entries": [entry_json(e) for e in entries]})

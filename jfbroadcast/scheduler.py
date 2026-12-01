@@ -762,8 +762,9 @@ class ScheduleManager:
     def _slim(it):
         out = {k: it[k] for k in ("id", "type", "title", "episode_title", "season", "episode", "year", "overview",
                                   "genres", "rating", "duration", "image_id", "path", "series_id", "premiere")}
-        if it.get("channel"):
-            out["channel"] = it["channel"]
+        for k in ("channel", "artists"):              # YouTube uploader / music video artists (guide blocks, credits)
+            if it.get(k):
+                out[k] = it[k]
         return out
 
     @staticmethod

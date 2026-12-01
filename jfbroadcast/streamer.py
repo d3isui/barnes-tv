@@ -21,7 +21,7 @@ from pathlib import Path
 from PIL import Image
 
 from .config import NO_WINDOW
-from .epg import channel_entries
+from .epg import guide_entries
 from . import branding, musicinfo, themes, youtube
 from .graphics import (readable, GuideRenderer, ImageCache, bumper_vars, bumper_needs_weather, bumper_time_ok,
                        bumper_weather_ok, default_logo, program_label, render_bumper,
@@ -1132,9 +1132,11 @@ class GuideSession(BaseSession):
             if ch.get("type") == "guide" or not ch.get("enabled", True):
                 continue
             try:
-                entries = channel_entries(self.app, ch, win0 - 6 * 3600, win0 + GuideRenderer.WINDOW_MIN * 60)
+                entries = guide_entries(self.app, ch, win0 - 6 * 3600, win0 + GuideRenderer.WINDOW_MIN * 60)
             except Exception:
                 entries = []
+            if entries is None:              # hidden from the guide
+                continue
             rows.append((ch, self._logo_img(ch), entries))
             cur = next((e for e in entries if e["s"] <= now < e["s"] + e["d"] and e["k"] == "program"), None)
             if cur:

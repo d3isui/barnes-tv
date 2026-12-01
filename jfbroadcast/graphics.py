@@ -250,7 +250,7 @@ def wrap(draw, text, font, maxw, max_lines=2, ell="…"):
 def program_label(item):
     if not item:
         return "", ""
-    if item.get("type") == "Weather":
+    if item.get("type") in ("Weather", "Block"):
         return item["title"], item.get("summary") or ""
     if item.get("type") == "YouTube":
         return item["title"], item.get("channel") or "YouTube"

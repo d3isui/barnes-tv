@@ -68,6 +68,63 @@ def channel_entries(app, ch, t0, t1, wait=True):
     return merged_programs(app.sched.entries_between(ch, t0, t1, wait=wait))
 
 
+# ---------------- how a channel is listed in guides (the guide channel, the admin Guide page, Jellyfin's guide)
+GUIDE_LISTINGS = ("auto", "programs", "block", "hidden")
+
+
+def guide_listing(ch):
+    """'programs' (every show / video), 'block' (one entry per half hour, for channels of short videos) or 'hidden'.
+    'auto': music channels are listed in blocks, everything else program by program."""
+    mode = ch.get("guide_listing") or "auto"
+    if mode not in GUIDE_LISTINGS or mode == "auto":
+        return "block" if (ch.get("music") or {}).get("enabled") else "programs"
+    return mode
+
+
+def guide_entries(app, ch, t0, t1, wait=True, can_hide=True):
+    """A channel's guide listings under its Guide listing setting. None = leave the channel out of this guide.
+    Jellyfin's guide (can_hide=False) lists a hidden channel in blocks rather than not at all."""
+    mode = guide_listing(ch)
+    if mode == "hidden":
+        if can_hide:
+            return None
+        mode = "block"
+    if mode != "block" or ch.get("type") in SPECIAL:
+        return channel_entries(app, ch, t0, t1, wait)
+    size = int(ch.get("guide_block_minutes") or 30) * 60
+    size = size if size in (1800, 3600, 7200) else 1800
+    start = t0 - ((t0 + time.localtime(t0).tm_gmtoff) % size)       # on the half hour / hour, local time
+    entries = channel_entries(app, ch, start, t1, wait)
+    return block_entries(ch, entries, start, t1, size)
+
+
+def block_entries(ch, entries, start, t1, size=1800):
+    """Short videos folded into fixed blocks: 'Music Videos' with the artists (or titles) playing in each."""
+    from . import musicinfo
+    music = bool((ch.get("music") or {}).get("enabled"))
+    title = (ch.get("guide_block_title") or "").strip() or ("Music Videos" if music else ch.get("name") or "Programming")
+    out = []
+    while start < t1:
+        inside = [e for e in entries if e["k"] == "program" and e.get("i") and e["s"] < start + size and e["s"] + e["d"] > start]
+        if inside:
+            names, lines = [], []
+            for e in inside:
+                c = musicinfo.credits(e["i"]) if music else None
+                name = (c["artist"] or c["title"]) if c else program_label(e["i"])[0]
+                if name and name not in names:
+                    names.append(name)
+                line = musicinfo.one_line(c) if c else program_label(e["i"])[0]
+                if line and line not in lines:
+                    lines.append(line)
+            summary = ", ".join(names[:3]) + (f" & {len(names) - 3} more" if len(names) > 3 else "")
+            out.append({"s": start, "d": size, "k": "program",
+                        "i": {"id": f"blk-{ch.get('id')}-{int(start)}", "title": title, "type": "Block", "summary": summary,
+                              "overview": " · ".join(lines[:15]) + (" …" if len(lines) > 15 else ""),
+                              "genres": ["Music"] if music else []}})
+        start += size
+    return out
+
+
 def merged_programs(entries):
     """Fold commercials, bumpers, filler and the later parts of a show (after a break) into the program they
     belong to - exactly how a real TV guide lists it."""
@@ -105,7 +162,7 @@ def xmltv(app, base):
                 start += 3600
             continue
         try:
-            entries = channel_entries(app, ch, t0, t1)
+            entries = guide_entries(app, ch, t0, t1, can_hide=False)
         except Exception:
             entries = []
         for e in entries:
