@@ -2058,7 +2058,10 @@ async function showSettings() {
     <label class="f">VAAPI device (Linux)<input type="text" id="vaapi_device" value="${esc(s.vaapi_device)}"></label>
     <label class="check"><input type="checkbox" id="deinterlace" ${s.deinterlace ? "checked" : ""}> Deinterlace old TV recordings</label>
     <label class="check"><input type="checkbox" id="tonemap_hdr" ${s.tonemap_hdr ? "checked" : ""}> Convert HDR to SDR</label>
-  </div><p class="sub">Each channel that someone is watching uses one encoder. A modern CPU handles a few 720p channels; use your GPU for more.</p></div>
+  </div>${st?.encoder?.problem ? `<div class="warnbox" style="margin-top:12px"><b>⚠ ${esc((enc.find(([v]) => v === st.encoder.wanted) || [0, st.encoder.wanted])[1])}
+    can't start on this computer</b>, so channels are using the CPU (libx264) instead.<br><span class="sub">${esc(st.encoder.problem)}</span><br>
+    Pick an encoder this computer has (for example CPU, or VAAPI for Intel/AMD graphics on Linux) and save. A backup restored from another
+    computer keeps that computer's encoder.</div>` : ""}<p class="sub">Each channel that someone is watching uses one encoder. A modern CPU handles a few 720p channels; use your GPU for more.</p></div>
 
   <div class="card"><h2>Media access &amp; tools</h2><div class="form">
     <label class="f">How to read media<select id="media_access"><option value="stream">Stream from Jellyfin (works anywhere)</option>

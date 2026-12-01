@@ -486,7 +486,9 @@ class Handler(BaseHTTPRequestHandler):
             st = store.settings
             return self.json({"version": __version__, "brand": branding.public(), "started": app.started, "ffmpeg": app.ffmpeg_info(), "fonts": app.font_paths(),
                               "base_url": self.base, "configured": bool(st.get("jellyfin_api_key")),
-                              "sessions": app.sessions.status(), "time": time.time()})
+                              "sessions": app.sessions.status(), "time": time.time(),
+                              "encoder": dict(zip(("using", "problem"), app.encoder_check()),
+                                              wanted=st.get("video_encoder") or "libx264")})
         m = re.fullmatch(r"commercials/([A-Za-z0-9_-]+)/(rescan|mode|thumb\.jpg)", path)
         if m:
             return self.commercial_api(method, m.group(1), m.group(2), qs)

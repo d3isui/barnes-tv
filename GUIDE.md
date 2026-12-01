@@ -1264,6 +1264,11 @@ viewer tunes in ──► session: one ffmpeg per program (seeks to the right sp
 
 ## Troubleshooting
 
+- **"⚠ … can't start on this computer" under Settings → Video** (or "Cannot load libcuda.so.1" in the log): the
+  hardware encoder chosen there doesn't work on this computer, often after restoring a backup from another machine.
+  Channels keep playing on the CPU (libx264) meanwhile. Pick an encoder this computer has: **CPU**, **VAAPI** for
+  Intel or AMD graphics on Linux, or **NVIDIA (NVENC)** once the NVIDIA driver is installed (on Linux, the package
+  that provides `libcuda.so.1`, e.g. `nvidia-utils`).
 - **"ffmpeg not found"**: set the path in Settings, for example `C:\Program Files\Jellyfin\Server\ffmpeg.exe`.
 - **Other devices can't reach the server** (but it works on the server itself): Windows Firewall. Run
   `powershell -ExecutionPolicy Bypass -File scripts\open-firewall.ps1` from an administrator PowerShell, or re-run the
