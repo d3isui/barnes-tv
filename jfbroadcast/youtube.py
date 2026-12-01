@@ -101,14 +101,17 @@ def _run(args, timeout):
     kw = {"creationflags": NO_WINDOW} if os.name == "nt" else {}
     r = subprocess.run(_cmd(args), capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=timeout, stdin=subprocess.DEVNULL, **kw)
+    err = (r.stderr or "").strip().splitlines()
+    msg = next((l for l in reversed(err) if "ERROR" in l), err[-1] if err else f"yt-dlp exited with {r.returncode}")
     if r.returncode != 0 and not r.stdout.strip():
-        err = (r.stderr or "").strip().splitlines()
-        msg = next((l for l in reversed(err) if "ERROR" in l), err[-1] if err else f"yt-dlp exited with {r.returncode}")
         raise YouTubeError(clean_error(msg))
     try:
-        return json.loads(r.stdout)
+        out = json.loads(r.stdout)
     except ValueError:
         raise YouTubeError("YouTube didn't send anything readable back")
+    if not isinstance(out, dict):           # yt-dlp prints "null" when it couldn't get the video
+        raise YouTubeError(clean_error(msg) if err or r.returncode else "YouTube didn't return this video")
+    return out
 
 
 class YouTubeError(Exception):

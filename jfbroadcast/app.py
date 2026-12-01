@@ -115,6 +115,14 @@ class App:
             self._ff_opts = cache = (path, out)
         return f"-{option}" in cache[1]
 
+    def ffmpeg_input_queue(self):
+        """Whether -thread_queue_size can be given to an input. ffmpeg 6-8 describe it as the demuxer's queue; newer
+        builds (ffmpeg 9) only have the muxer's, and refuse it on an input ("cannot be applied to input url")."""
+        self.ffmpeg_supports("thread_queue_size")            # fills the cached help text
+        text = (getattr(self, "_ff_opts", None) or ("", ""))[1]
+        lines = [l for l in text.splitlines() if "-thread_queue_size" in l]
+        return any("demux" in l for l in lines) or not text      # can't tell (no help text): keep the old behaviour
+
     def ffmpeg_has_filter(self, name):
         """Whether this ffmpeg build has a filter (e.g. 'subtitles' needs libass)."""
         path = self.ffmpeg_path()
@@ -247,6 +255,7 @@ class App:
     def builder(self):
         b = Builder(self.store.settings, self.ffmpeg_path(), self.fonts())
         b.clock_font = self.clock_font
+        b.input_queue = self.ffmpeg_input_queue()
         return b
 
     def default_base(self):

@@ -849,7 +849,15 @@ class ChannelSession(BaseSession):
             item = entry["i"]
             info = self._item_info(item)
             try:
-                src, headers, audio_src, audio_headers = self._source(item, info)
+                try:
+                    src, headers, audio_src, audio_headers = self._source(item, info)
+                except (youtube.YouTubeError, subprocess.TimeoutExpired, OSError):
+                    raise
+                except Exception as e:      # anything unexpected while looking a YouTube video up: skip it, don't crash
+                    if not youtube.is_youtube(item):
+                        raise
+                    log.exception("looking up YouTube video %s failed", item.get("id"))
+                    raise youtube.YouTubeError(f"unexpected error ({e})")
             except (youtube.YouTubeError, subprocess.TimeoutExpired, OSError) as e:
                 if kind == "program":
                     nxt = self._skip_failed(entry, f"YouTube: {e}")

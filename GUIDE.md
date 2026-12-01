@@ -1215,7 +1215,10 @@ are kept. **Also copy them to this folder** puts a copy on another drive or a NA
 
 **Moving to a new computer:** install the app on the new computer, download a backup on the old one (with passwords
 and keys), then restore it on the new one. If the new computer reads files from different paths (direct media
-access) or has its music in another folder, update those paths in Settings and the channel settings afterwards.
+access) or has its music in another folder, update those paths in Settings and the channel settings afterwards. If
+Jellyfin ran on the old computer, the backup's Jellyfin address is `http://localhost:8096`; on the new computer,
+change **Settings → Jellyfin URL** to the old computer's address (for example `http://192.168.1.20:8096`) and click
+**Test connection**.
 
 ---
 

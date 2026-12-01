@@ -176,6 +176,12 @@ class Builder:
         # turning quiet music up could clip: a limiter catches the peaks
         return f",volume={g:.1f}dB" + (",alimiter=limit=0.95:level=0" if g > 0 else "")
 
+    input_queue = True      # set by the app: False for ffmpeg builds where -thread_queue_size is output-only (ffmpeg 9)
+
+    def _in_queue(self, n):
+        """-thread_queue_size for the next input, where this ffmpeg still has the input option."""
+        return ["-thread_queue_size", str(n)] if self.input_queue else []
+
     # ------------------------------------------------------------ overlays
     def _overlay_graph(self, ch, base_label, logo_path, up_next=None, credits=None):
         """Returns (graph fragment, output label, uses_logo_input)."""
@@ -331,7 +337,7 @@ class Builder:
                 cmd += ["-ss", f"{offset:.3f}"]
             if initial_burst and re_:
                 cmd += ["-readrate_initial_burst", f"{initial_burst:.1f}"]
-            cmd += ["-thread_queue_size", "1024"] + re_ + ["-i", source]
+            cmd += self._in_queue(1024) + re_ + ["-i", source]
         n_in = 1
         # input 1: logo
         if logo_path and os.path.isfile(logo_path):
@@ -349,7 +355,7 @@ class Builder:
                 cmd += ["-ss", f"{offset:.3f}"]
             if initial_burst and re_:
                 cmd += ["-readrate_initial_burst", f"{initial_burst:.1f}"]
-            cmd += ["-thread_queue_size", "1024"] + re_ + ["-i", audio_source]
+            cmd += self._in_queue(1024) + re_ + ["-i", audio_source]
             aud_idx = n_in
             n_in += 1
         # next input: audio bed for slates / silent media
@@ -430,7 +436,7 @@ class Builder:
         pre, vtail, venc = encoder_args(st)
         cmd = [self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y"] + pre + [
             "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-framerate", "1",
-            "-thread_queue_size", "64", "-i", "pipe:0"]
+            *self._in_queue(64), "-i", "pipe:0"]
         music_af = ""
         if music and os.path.isfile(music):
             cmd += ["-stream_loop", "-1"] + self.music_start(music) + ["-re", "-i", music]
@@ -480,7 +486,7 @@ class Builder:
         pre, vtail, venc = encoder_args(st)
         cmd = [self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y"] + pre + [
             "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{canvas_h}", "-framerate", "1",
-            "-thread_queue_size", "64", "-i", "pipe:0"]
+            *self._in_queue(64), "-i", "pipe:0"]
         music_af = ""
         if music and os.path.isfile(music):
             cmd += ["-stream_loop", "-1"] + self.music_start(music) + ["-re", "-i", music]
