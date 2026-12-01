@@ -722,6 +722,25 @@ setInterval(() => {                 // while the visualizer is up, notice when t
   const n = channels[idx] && channels[idx].now;
   if (!n || n.end * 1000 <= Date.now()) loadChannels().then(vizSongCheck).catch(() => { });
 }, 5000);
+// song progress over the visualizer (the video's own bar is hidden with the video)
+const mmss = (s) => { s = Math.max(0, Math.round(s)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+setInterval(() => {
+  const el = $("#vizprog");
+  const ch = channels[idx], n = ch && ch.now, pg = ch && ch.music && ch.music.progress;
+  const show = document.body.classList.contains("viz") && n && n.kind === "program" && (!pg || pg.enabled !== false) && n.end > n.start;
+  el.classList.toggle("on", !!show);
+  document.body.classList.toggle("vizprog", !!show);
+  if (!show) return;
+  const len = n.end - n.start, pos = Math.min(len, Math.max(0, Date.now() / 1000 - n.start));
+  const fmt = (pg && pg.time_format) || "elapsed_total";
+  const [l, r] = { elapsed_total: [mmss(pos), mmss(len)], elapsed_remaining: [mmss(pos), "-" + mmss(len - pos)],
+    remaining: ["", "-" + mmss(len - pos)], elapsed: [mmss(pos), ""] }[fmt] || [mmss(pos), mmss(len)];
+  $("#vpl").textContent = l; $("#vpr").textContent = r;
+  const f = $("#vpf"); f.style.width = (pos / len * 100).toFixed(2) + "%";
+  if (pg && pg.color) f.style.background = pg.color;
+  el.querySelector(".track").style.display = pg && pg.style === "time" ? "none" : "";
+  el.querySelector(".times").style.display = pg && pg.style === "bar" ? "none" : "";
+}, 500);
 function openViz() {
   const ch = channels[idx];
   if (!isMusicCh(ch)) return note("The visualizer is for music channels");

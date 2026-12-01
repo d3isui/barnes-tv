@@ -729,6 +729,21 @@ class ChannelSession(BaseSession):
                              "label": "NOW PLAYING", "font": Ft.path_for(text, False), "bold": Ft.path_for("NOW PLAYING", True),
                              "band": T.hex["head1"], "accent": T.hex["accent"], "on_accent": T.hex["on_accent"],
                              "fg": T.hex["text"]}
+        pg = dict(musicinfo.MUSIC_DEFAULT["progress"], **(mc.get("progress") or {}))
+        D = float(item.get("duration") or 0)
+        if pg.get("enabled") and D > 0:
+            when = pg.get("when") or "always"
+            if always or when == "always":
+                windows = None
+            elif when == "credits":
+                windows = (out.get("corner") or {}).get("windows")      # with the corner credits (or always without)
+            else:
+                spans = [(D - 30, D + 1)] + ([(-1, 15)] if when == "start_end" else [])
+                windows = [(max(0.0, a - media0), min(duration + 1, b - media0)) for a, b in spans]
+                windows = [(a, b) for a, b in windows if b > 0 and a < duration] or [(-2.0, -1.0)]
+            color = pg.get("color") or T.hex["accent"]
+            out["progress"] = dict(pg, media0=media0, length=D, duration=duration, windows=windows, color=color,
+                                   font=Ft.path_for("0123456789:/-", True))
         return out or None
 
     def _fetch_subtitle(self, item, info, s):
@@ -886,8 +901,8 @@ class ChannelSession(BaseSession):
                     up = (up[0] + burst, up[1] + burst) + tuple(up[2:])
             sub, why = self.subtitle_choice(item, info, kind)
             credits = self.music_overlay(ch, entry, item, info, offset + entry.get("o", 0.0), duration) if kind == "program" else None
-            if credits and credits.get("ticker") and credits["ticker"].get("next"):
-                up = None                        # the ticker already says what's next
+            if credits and (credits.get("ticker", {}).get("next") or musicinfo.uses_corner(credits, "bottom-left")):
+                up = None        # the ticker already says what's next / the credits sit where the banner would
             if credits and credits.get("ticker") and credits["ticker"].get("pos") != "top" and sub and sub.get("style"):
                 sub = dict(sub, style=sub["style"].replace("MarginV=22", "MarginV=44"))   # lift subtitles above it
             if (self._channel().get("subtitles") or {}).get("mode", "off") != "off" and kind == "program":

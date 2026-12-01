@@ -194,6 +194,13 @@ class Builder:
         band_h = round(H * 0.066) // 2 * 2 if ticker else 0
         top_off = band_h if ticker and ticker.get("pos") == "top" else 0      # keep the logo and clock clear of it
         bot_off = band_h if ticker and ticker.get("pos") != "top" else 0
+        prog = credits.get("progress")
+        pl = self._progress_layout(prog) if prog else None
+        edge_top, edge_bot = top_off, bot_off                  # where an edge progress bar sits
+        if pl and prog.get("place") == "top":
+            top_off += pl["total"] + int(m * 0.6)
+        elif pl and prog.get("place", "bottom") == "bottom":
+            bot_off += pl["total"] + int(m * 0.6)
         logo_cfg = ch.get("logo") or {}
         lw = lh = 0
         logo_pos = logo_cfg.get("position", "top-right")
@@ -225,8 +232,16 @@ class Builder:
                 y = f"{m + lh + gap + top_off}" if "top" in pos else f"H-th-{m + lh + gap + bot_off}"
             if font:
                 texts.append(clock_filter(clock, font, fs, x, y))
+        anchor = None
         if credits.get("corner"):
-            texts += self._corner_credits(credits["corner"], m, lw, lh, logo_pos, clock, top_off, bot_off)
+            below = (pl["total"] + int(m * 0.4)) if pl and prog.get("place") == "credits" else 0
+            ctexts, anchor = self._corner_credits(credits["corner"], m, lw, lh, logo_pos, clock, top_off, bot_off, below)
+            texts += ctexts
+        if pl:
+            ov, cur, ptexts = self._progress_bar(prog, pl, cur, m, lw, lh, logo_pos, clock, edge_top, edge_bot,
+                                                 top_off, bot_off, anchor)
+            parts += ov
+            texts += ptexts
         if up_next:
             t0, t1, label = up_next[:3]
             style = up_next[3] if len(up_next) > 3 else {}
@@ -279,7 +294,7 @@ class Builder:
             f":y={ty}:x={fs}",
         ]
 
-    def _corner_credits(self, c, m, lw, lh, logo_pos, clock, top_off, bot_off):
+    def _corner_credits(self, c, m, lw, lh, logo_pos, clock, top_off, bot_off, below=0):
         """Music channels: artist / "title" / album / label in a corner, white with a shadow, fading in at the start
         of a video and again near its end (the way music video channels did it)."""
         H = self.H
@@ -287,7 +302,7 @@ class Builder:
         font, bold = c.get("font"), c.get("bold") or c.get("font")
         windows = [(a, b) for a, b in c.get("windows") or [] if b - a > 0.5]
         if not lines or not font or not windows:
-            return []
+            return [], None
         pos = c.get("pos") or "bottom-left"
         top = "top" in pos
         big, small = max(12, int(H * 0.05)), max(10, int(H * 0.036))
@@ -299,7 +314,7 @@ class Builder:
         elif clock.get("enabled") and clock.get("position", "top-left") == pos:
             shift = int(H * float(clock.get("size_percent") or 4.5) / 100) + int(m * 0.6)
         mx = int(m * 1.4)
-        y = (m + top_off + shift) if top else (H - int(m * 1.5) - bot_off - shift - total)
+        y = (m + top_off + shift) if top else (H - int(m * 1.5) - bot_off - shift - total - below)
         enable = "+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in windows)
         alpha = "+".join(f"if(between(t,{a:.2f},{b:.2f}),min(1,min((t-{a:.2f})/0.7,({b:.2f}-t)/0.7)),0)" for a, b in windows)
         out = []
@@ -310,7 +325,92 @@ class Builder:
                        f":fontcolor=white:shadowcolor=black@0.75:shadowx={max(1, fs // 14)}:shadowy={max(1, fs // 14)}"
                        f":x={x}:y={y}:enable={esc(enable)}:alpha={esc(alpha)}")
             y += h
-        return out
+        return out, {"pos": pos, "y": y, "mx": mx, "windows": windows}
+
+    # ---------- song progress (music channels)
+    def _progress_layout(self, p):
+        H = self.H
+        bh = {"thin": max(4, int(H * 0.007)), "medium": max(6, int(H * 0.011)), "thick": max(8, int(H * 0.017))}.get(
+            p.get("thickness") or "medium", max(6, int(H * 0.011))) // 2 * 2
+        fs = max(10, int(H * {"small": 0.03, "large": 0.045}.get(p.get("text_size"), 0.036)))
+        style = p.get("style") or "bar_time"
+        bar, labels = style in ("bar", "bar_time"), style in ("bar_time", "time")
+        total = (bh if bar else 0) + (int(fs * 1.25) if labels else 0) + (int(fs * 0.2) if bar and labels else 0)
+        return {"bh": bh, "fs": fs, "bar": bar, "labels": labels, "total": total, "style": style}
+
+    @staticmethod
+    def _clock_expr(sec_expr):
+        """drawtext text that counts m:ss from an expression of t (the segment's clock)."""
+        return f"%{{eif:trunc(({sec_expr})/60):d}}:%{{eif:mod(trunc({sec_expr}),60):d:2}}"
+
+    def _progress_bar(self, p, L, cur, m, lw, lh, logo_pos, clock, edge_top, edge_bot, top_off, bot_off, anchor):
+        """How far into the song: a bar filling up (drawn by ffmpeg as the video plays) and/or the time."""
+        W, H, fps = self.W, self.H, self.fps
+        M, D, dur = float(p["media0"]), float(p["length"]), float(p["duration"])
+        font = p.get("font")
+        if D <= 0 or (L["labels"] and not font):
+            return [], cur, []
+        place, mx = p.get("place") or "bottom", int(m * 1.4)
+        width = int(W * {"small": 0.2, "medium": 0.3, "large": 0.42}.get(p.get("width"), 0.3)) // 2 * 2
+        corner = p.get("corner") or "bottom-left"
+        windows = p.get("windows")
+        if place == "credits":
+            if anchor:
+                corner, windows = anchor["pos"], (windows if p.get("when") != "credits" else anchor["windows"])
+                x0 = mx if "left" in corner else W - mx - width
+                y = anchor["y"] + int(m * 0.4)
+                bw = width
+            else:
+                place = "corner"                      # no corner credits on this channel: a corner instead
+        if place in ("bottom", "top"):
+            bw, x0 = W - 2 * mx, mx
+            y = (edge_top + int(m * 0.6)) if place == "top" else (H - edge_bot - int(m * 0.6) - L["total"])
+        elif place == "corner":
+            bw = width
+            x0 = mx if "left" in corner else W - mx - bw
+            shift = 0
+            if lw and logo_pos == corner:
+                shift = lh + int(m * 0.5)
+            elif clock.get("enabled") and clock.get("position", "top-left") == corner:
+                shift = int(H * float(clock.get("size_percent") or 4.5) / 100) + int(m * 0.6)
+            y = (m + top_off + shift) if "top" in corner else (H - int(m * 1.2) - bot_off - shift - L["total"])
+        enable = "+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in windows) if windows else ""
+        en = f":enable={esc(enable)}" if enable else ""
+        parts, texts = [], []
+        if L["bar"]:
+            bh = L["bh"]
+            fill = _ffcolor(p.get("color"), "0xffd23f")
+            track = f"{_ffcolor(p.get('track'), '0xffffff')}@{float(p.get('track_alpha') or 0.3):.2f}"
+            d = f"{dur + 5:.2f}"
+            parts += [f"color=c={track}:s={bw}x{bh}:r={fps}:d={d},format=rgba[pbt]",
+                      f"color=c={fill}:s={bw}x{bh}:r={fps}:d={d},format=rgba[pbf]",
+                      f"[pbt][pbf]overlay=x={esc(f'-{bw}+clip((t+{M:.3f})/{D:.3f},0,1)*{bw}')}:y=0:eval=frame[pbb]",
+                      f"[{cur}][pbb]overlay=x={x0}:y={y + L['total'] - bh}:eval=init{en}[pbo]"]
+            cur = "pbo"
+        if L["labels"]:
+            pos_ = f"min(t+{M:.3f},{D:.3f})"
+            el = self._clock_expr(pos_)
+            rem = "-" + self._clock_expr(f"max(0,{D:.3f}-t-{M:.3f})")
+            s = int(round(D))
+            total = f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+            fmt = p.get("time_format") or "elapsed_total"
+            fs = L["fs"]
+            look = (f":fontsize={fs}:fontcolor=white:shadowcolor=black@0.8:shadowx={max(1, fs // 14)}:shadowy={max(1, fs // 14)}"
+                    f":y={y}{en}")
+            if L["style"] == "time":
+                text = {"elapsed_total": f"{el} / {total}", "elapsed_remaining": f"{el}   {rem}",
+                        "remaining": rem, "elapsed": el}.get(fmt, f"{el} / {total}")
+                # along an edge: at the right; in a corner: on the corner's side
+                x = str(x0) if place not in ("bottom", "top") and "left" in corner else f"{x0 + bw}-tw"
+                texts.append(f"drawtext=fontfile={esc(font)}:text={esc(text)}:x={x}{look}")
+            else:
+                left, right = {"elapsed_total": (el, total), "elapsed_remaining": (el, rem), "remaining": (None, rem),
+                               "elapsed": (el, None)}.get(fmt, (el, total))
+                if left:
+                    texts.append(f"drawtext=fontfile={esc(font)}:text={esc(left)}:x={x0}{look}")
+                if right:
+                    texts.append(f"drawtext=fontfile={esc(font)}:text={esc(right)}:x={x0 + bw}-tw{look}")
+        return parts, cur, texts
 
     # ------------------------------------------------------------ commands
     def segment(self, ch, *, source=None, image=None, concat=None, duration, offset=0.0, ts_offset=0.0, audio_index=None,

@@ -1410,7 +1410,8 @@ class Handler(BaseHTTPRequestHandler):
                         sub = None
                     off = max(1.0, now - e["s"] + e.get("o", 0.0))
                     credits = sess.music_overlay(ch, e, e["i"], info, off, 1, always=True) if e["k"] == "program" else None
-                    if credits and credits.get("ticker", {}).get("next"):
+                    from . import musicinfo
+                    if credits and (credits.get("ticker", {}).get("next") or musicinfo.uses_corner(credits, "bottom-left")):
                         up = None
                     cmd = b.segment(ch, source=src, headers=headers, audio_source=asrc, audio_headers=aheaders, offset=off,
                                     duration=1, audio_index=info["audio_index"], has_audio=info["has_audio"],

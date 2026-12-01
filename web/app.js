@@ -430,7 +430,11 @@ async function showChannel(id) {
     ["radar_regional", "Regional radar"], ["radar_future", "Future radar (forecast, US only)"], ["almanac", "Sun & moon"], ["alerts", "Weather alerts (only when there are any)"]];
   const sources = [...(ch.sources || [])], exclude = [...(ch.exclude || [])], fillers = [...(ch.filler_sources || [])];
   const slots = (ch.slots || []).map((s) => ({ ...s, sources: [...(s.sources || [])], days: [...(s.days || [])] }));
-  const logo = ch.logo || {}, clock = ch.clock || {}, un = ch.up_next || {}, hl = ch.header_logo || {}, mu = ch.music || {};
+  const logo = ch.logo || {}, clock = ch.clock || {}, un = ch.up_next || {}, hl = ch.header_logo || {}, mu = ch.music || {}, pg = mu.progress || {};
+  const sel = (id, label, opts, val, cls = "", bare = false) => {
+    const s = `<select id="${id}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(val) === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+    return bare ? s : `<label class="f ${cls}">${label}${s}</label>`;
+  };
   const HL_MODES = [["station", `Station logo (${esc(BRAND.short)})`], ["channel", "This channel's logo"], ["custom", "A different image…"],
     ["name", "Station name as text"], ["none", "Nothing"]];
   const br = ch.breaks || {}, bu = ch.bumpers || {}, sub = ch.subtitles || {};
@@ -560,6 +564,30 @@ async function showChannel(id) {
         <label class="check mu_t"><input type="checkbox" id="mu_next" ${mu.show_next !== false ? "checked" : ""}> Ticker also says what's up next</label>
         <label class="check wide"><input type="checkbox" id="mu_viz" ${mu.visualizer !== false ? "checked" : ""}> Viewers can switch to a visualizer
           (Winamp / Media Player style, on the TV page and the TV app)</label>
+      </div>
+      <h3>⏱ Song progress</h3>
+      <label class="check"><input type="checkbox" id="pg_on" ${pg.enabled !== false ? "checked" : ""}> Show how far into the song it is</label>
+      <div class="form" id="pg_opts" style="margin-top:10px">
+        ${sel("pg_style", "Show", [["bar_time", "A bar with the times"], ["bar", "Just the bar"], ["time", "Just the time"]], pg.style || "bar_time")}
+        ${sel("pg_fmt", "Times", [["elapsed_total", "1:23 / 3:45 (gone and length)"], ["elapsed_remaining", "1:23 and -2:22 (gone and left)"],
+          ["remaining", "-2:22 (time left)"], ["elapsed", "1:23 (time gone)"]], pg.time_format || "elapsed_total", "pg_t")}
+        ${sel("pg_place", "Where", [["bottom", "Along the bottom"], ["top", "Along the top"], ["corner", "In a corner"],
+          ["credits", "Under the corner credits"]], pg.place || "bottom")}
+        ${sel("pg_corner", "Corner", [["bottom-right", "Bottom right"], ["bottom-left", "Bottom left"], ["top-right", "Top right"], ["top-left", "Top left"]],
+          pg.corner || "bottom-right", "pg_c")}
+        ${sel("pg_width", "Length", [["small", "Short"], ["medium", "Medium"], ["large", "Long"]], pg.width || "medium", "pg_w")}
+        ${sel("pg_thick", "Thickness", [["thin", "Thin"], ["medium", "Medium"], ["thick", "Thick"]], pg.thickness || "medium", "pg_b")}
+        <label class="f pg_b">Colour<span class="row" style="gap:8px">${sel("pg_colsel", "", [["", "The theme's colour"], ["#ffffff", "White"], ["#ff3b30", "Red"],
+          ["#22c55e", "Green"], ["#3b82f6", "Blue"], ["#ff2e88", "Pink"], ["#ffd23f", "Gold"], ["custom", "Your own…"]],
+          ["", "#ffffff", "#ff3b30", "#22c55e", "#3b82f6", "#ff2e88", "#ffd23f"].includes(pg.color || "") ? (pg.color || "") : "custom", "", true)}
+          <input type="color" id="pg_color" value="${esc(pg.color || "#ffd23f")}" style="width:48px;height:34px;padding:2px"></span></label>
+        ${sel("pg_text", "Text size", [["small", "Small"], ["medium", "Medium"], ["large", "Large"]], pg.text_size || "medium", "pg_t")}
+        ${sel("pg_when", "When", [["always", "The whole time"], ["credits", "With the corner credits"], ["start_end", "First 15 s and last 30 s"],
+          ["end", "Last 30 seconds"]], pg.when || "always")}
+      </div>
+      <p class="sub">Drawn into the picture like the ticker, so every TV and app shows it; the visualizer shows its own bar too. The logo, clock and
+        credits make room for it.</p>
+      <div>
       </div>
       <p class="sub">Song details come from Jellyfin (artist, album, year and studio/label on music videos) or, for YouTube videos, from YouTube's
         music info or the video title (“Artist - Song”). Only shows and videos get them, not commercials or bumpers. With the ticker on, the
@@ -722,10 +750,22 @@ async function showChannel(id) {
     if (!$("#mu_on")) return;
     const on = $("#mu_on").checked, st = $("#mu_style").value;
     $("#mu_opts").style.display = on ? "" : "none";
+    const pgOn = on && $("#pg_on").checked, ps = $("#pg_style").value, place = $("#pg_place").value;
+    $("#pg_on").closest("label").style.display = on ? "" : "none";
+    $("#pg_on").closest("label").previousElementSibling.style.display = on ? "" : "none";
+    $("#pg_opts").style.display = pgOn ? "" : "none";
+    $$(".pg_t").forEach((el) => (el.style.display = ps !== "bar" ? "" : "none"));
+    $$(".pg_b").forEach((el) => (el.style.display = ps !== "time" ? "" : "none"));
+    $$(".pg_c").forEach((el) => (el.style.display = place === "corner" ? "" : "none"));
+    $$(".pg_w").forEach((el) => (el.style.display = (place === "corner" || place === "credits") && ps !== "time" ? "" : "none"));
+    $("#pg_color").style.display = $("#pg_colsel").value === "custom" ? "" : "none";
     $$(".mu_c").forEach((el) => (el.style.display = st !== "ticker" ? "" : "none"));
     $$(".mu_t").forEach((el) => (el.style.display = st !== "corner" ? "" : "none"));
   };
-  if ($("#mu_on")) { $("#mu_on").addEventListener("change", muDraw); $("#mu_style").addEventListener("change", muDraw); muDraw(); }
+  if ($("#mu_on")) {
+    ["#mu_on", "#mu_style", "#pg_on", "#pg_style", "#pg_place", "#pg_colsel"].forEach((s) => $(s).addEventListener("change", muDraw));
+    muDraw();
+  }
   let dirty = false;
   let editSeq = 0;
   function markDirty() {
@@ -814,7 +854,10 @@ async function showChannel(id) {
         outline: $("#clock_outline").value, shadow: $("#clock_shadow").checked },
       ...($("#mu_on") ? { music: { enabled: $("#mu_on").checked, style: $("#mu_style").value, corner_position: $("#mu_cpos").value,
         corner_when: $("#mu_when").value, corner_details: $("#mu_details").checked, ticker_position: $("#mu_tpos").value,
-        show_next: $("#mu_next").checked, visualizer: $("#mu_viz").checked } } : {}),
+        show_next: $("#mu_next").checked, visualizer: $("#mu_viz").checked,
+        progress: { enabled: $("#pg_on").checked, style: $("#pg_style").value, time_format: $("#pg_fmt").value, place: $("#pg_place").value,
+          corner: $("#pg_corner").value, width: $("#pg_width").value, thickness: $("#pg_thick").value, text_size: $("#pg_text").value,
+          when: $("#pg_when").value, color: $("#pg_colsel").value === "custom" ? $("#pg_color").value : $("#pg_colsel").value } } } : {}),
       up_next: { enabled: $("#un_on").checked, seconds_before_end: +$("#un_before").value || 90, duration: +$("#un_dur").value || 12 },
       breaks: { enabled: $("#br_on").checked, sources: brSources, interval_minutes: +$("#br_interval").value || 8,
         length_seconds: +$("#br_len").value || 120, min_tail_minutes: +$("#br_tail").value, max_per_program: +$("#br_max").value || 0,

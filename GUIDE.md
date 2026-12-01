@@ -418,6 +418,28 @@ The ticker and credits are drawn into the picture in the channel's theme colours
 Jellyfin, browsers, Chromecasts and the TV app. Only shows and videos get them, not commercials, bumpers or filler.
 **Preview** on the Appearance tab shows both on what's playing now.
 
+**Song progress.** A bar that fills up as the song plays, with the time, so you can see how much of the song is
+left. It's on by default for music channels; untick **Show how far into the song it is** under **⏱ Song progress**
+to turn it off. The options:
+
+| Setting | Choices |
+| --- | --- |
+| **Show** | A bar with the times · just the bar · just the time |
+| **Times** | "1:23 / 3:45" (gone and length) · "1:23" and "-2:22" (gone and left) · "-2:22" (time left) · "1:23" (time gone) |
+| **Where** | Along the bottom (above the ticker if it's there) · along the top · in a corner (pick which) · under the corner credits |
+| **Length** | Short, medium or long (in a corner or under the credits) |
+| **Thickness** | Thin, medium or thick |
+| **Colour** | The theme's colour, white, red, green, blue, pink, gold, or your own |
+| **Text size** | Small, medium or large |
+| **When** | The whole time · with the corner credits · the first 15 seconds and the last 30 · the last 30 seconds |
+
+<p align="center"><img src="docs/screenshots/song-progress.jpg" alt="Song progress: along the bottom, along the top, time only, under the credits" width="760"></p>
+
+Like the ticker, it's drawn into the picture, so every TV, browser, Chromecast and Jellyfin app shows it, and it counts
+live as the song plays. The logo, the clock and the corner credits move out of its way; on a channel whose credits or
+bar use the bottom-left corner, the "Up next" banner steps aside. The visualizer shows its own bar along the bottom,
+with the same times.
+
 **Visualizer.** On a music channel, the menu bar on the TV page and in the TV app has a **Visualizer** button (or press
 **V** on a keyboard). It swaps the music video for pictures that dance to the music, Winamp and Windows Media Player
 style. Pick one of 24, or **Cycle through all** to change every 10 seconds to 5 minutes (**Change every** sets how

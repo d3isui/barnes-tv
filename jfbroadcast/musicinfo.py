@@ -15,6 +15,18 @@ MUSIC_DEFAULT = {
     "ticker_position": "bottom",    # top | bottom
     "show_next": True,              # the ticker also says what's up next
     "visualizer": True,             # viewers can switch the TV page / TV app to a visualizer
+    "progress": {                   # how far into the song: a bar filling up and/or the time
+        "enabled": True,
+        "style": "bar_time",        # bar_time | bar | time
+        "time_format": "elapsed_total",   # elapsed_total "1:23 / 3:45" | elapsed_remaining | remaining | elapsed
+        "place": "bottom",          # bottom | top | corner | credits (under the corner credits)
+        "corner": "bottom-right",
+        "width": "medium",          # small | medium | large (corner / under the credits)
+        "thickness": "medium",      # thin | medium | thick
+        "color": "",                # "" = the theme's accent colour, else #rrggbb
+        "text_size": "medium",      # small | medium | large
+        "when": "always",           # always | credits (with the corner credits) | start_end | end (last 30 s)
+    },
 }
 
 _NOISE = re.compile(
@@ -23,6 +35,13 @@ _NOISE = re.compile(
     r"remaster(?:ed)?(?:\s*\d{4})?|\d{4}\s*remaster(?:ed)?|video\s*oficial|clip\s*officiel)\s*[\)\]]",
     re.I)
 _DASH = re.compile(r"\s+[-–—]\s+")
+
+
+def uses_corner(overlay, corner):
+    """Whether a music overlay puts its corner credits or its progress bar in this corner."""
+    c, p = (overlay or {}).get("corner") or {}, (overlay or {}).get("progress") or {}
+    return c.get("pos") == corner or (p.get("place") == "corner" and p.get("corner") == corner) or \
+        (p.get("place") == "credits" and c.get("pos") == corner)
 
 
 def clean_title(t):

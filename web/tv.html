@@ -301,6 +301,13 @@
     #vizhud .k { font-size: clamp(11px, 1.8vh, 16px); letter-spacing: .2em; color: var(--yellow); font-weight: 700; }
     #vizhud .t { font-size: clamp(20px, 4.4vh, 44px); font-weight: 800; line-height: 1.15; }
     #vizhud .s { font-size: clamp(14px, 2.6vh, 26px); color: var(--sub); }
+    #vizprog { position: fixed; left: 4vw; right: 4vw; bottom: calc(2.5vh + var(--safe-b)); z-index: 9; pointer-events: none; display: none;
+      text-shadow: 0 1px 6px #000; }
+    body.viz #vizprog.on { display: block; }
+    body.vizprog #vizhud { bottom: calc(11vh + var(--safe-b)); }
+    #vizprog .times { display: flex; justify-content: space-between; font-weight: 700; font-size: clamp(13px, 2.4vh, 24px); margin-bottom: 6px; }
+    #vizprog .track { height: max(4px, .9vh); background: #ffffff40; border-radius: 99px; overflow: hidden; }
+    #vizprog .track div { height: 100%; width: 0; background: var(--yellow); border-radius: 99px; }
     #vizpick { position: fixed; inset: 0; background: #000b; display: none; place-items: center; z-index: 45; padding: 16px; }
     #vizpick.on { display: grid; }
     #vizpick .box { background: var(--tvp); border: 1px solid var(--line); border-radius: 18px; padding: 20px; width: min(560px, 100%); max-height: 90vh; overflow-y: auto; }
@@ -340,6 +347,7 @@
   <video id="v" playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
   <canvas id="viz" aria-hidden="true"></canvas>
   <div id="vizhud"><div class="k">NOW PLAYING</div><div class="t" id="vizt"></div><div class="s" id="vizs"></div></div>
+  <div id="vizprog"><div class="times"><span id="vpl"></span><span id="vpr"></span></div><div class="track"><div id="vpf"></div></div></div>
   <canvas id="noise" width="320" height="180"></canvas>
   <div id="osd"></div>
   <div id="msg"></div>
