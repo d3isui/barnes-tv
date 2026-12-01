@@ -6,6 +6,7 @@ import mimetypes
 import os
 import queue
 import re
+import sys
 import subprocess
 import threading
 import time
@@ -562,6 +563,13 @@ class Handler(BaseHTTPRequestHandler):
                                                                   "encoder_preset", "video_bitrate_kbps")):
                 app.sessions.stop_all()  # encoder changes need a fresh stream
             return self.json({"ok": True})
+        if path == "settings/encoders" and method == "GET":
+            from . import hwenc
+            return self.json({"nodes": hwenc.render_nodes(), "platform": sys.platform})
+        if path == "settings/encoders" and method == "POST":         # try every encoder this computer might have
+            from . import hwenc
+            return self.json({"results": hwenc.find_working(app.ffmpeg_path(), store.settings),
+                              "nodes": hwenc.render_nodes()})
         if path == "settings/test" and method == "POST":
             data = self.body_json()
             st = store.settings

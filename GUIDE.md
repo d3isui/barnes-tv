@@ -1144,8 +1144,13 @@ Barnes default** removes your logos and name. Uploaded files live in `data/brand
 **Video**
 
 - **Resolution**, **Frame rate**, **Video bitrate** and **Audio bitrate**.
-- **Encoder**: CPU (libx264) works everywhere. Hardware: NVIDIA NVENC, Intel QSV, AMD AMF, VAAPI (Linux, with its
-  **VAAPI device**) or VideoToolbox. If one fails, switch back to CPU.
+- **Encoder**: CPU (libx264) works everywhere. Graphics cards: **NVIDIA (NVENC)** on Windows and Linux, **AMD or
+  Intel graphics on Linux (VAAPI)**, **AMD (AMF)** on Windows, **Intel Quick Sync (QSV)**, or **Apple VideoToolbox** on
+  a Mac. **🔍 Find encoders that work here** tries each one this computer might have and offers a **Use this** button
+  for the ones that work (then click **Save settings**). If the chosen encoder can't start, channels use the CPU
+  and a warning here says why.
+- **Graphics device (Linux VAAPI)**: **Automatic** picks the AMD graphics if the computer has them, else Intel. On a
+  computer with both a processor's built-in graphics and a graphics card, choose the one you want from the list.
 - **Speed preset**: faster presets use less CPU.
 - **Deinterlace old TV recordings** and **Convert HDR to SDR** (tone mapping).
 
@@ -1228,7 +1233,12 @@ change **Settings → Jellyfin URL** to the old computer's address (for example 
   viewers. Idle channels cost nothing. A modern quad-core CPU handles a few 720p channels with libx264 at the
   `veryfast` preset.
 - **Use your GPU** if you have one: **Settings → Video → Encoder**: NVENC (NVIDIA), QSV (Intel) or AMF (AMD) on
-  Windows, and NVENC, QSV or VAAPI on Linux.
+  Windows, and NVENC (NVIDIA) or VAAPI (AMD and Intel) on Linux. **🔍 Find encoders that work here** tells you which
+  ones this computer has.
+- **AMD graphics on Linux** work through VAAPI with the open-source Mesa drivers that come with most distributions.
+  If VAAPI isn't offered or doesn't work, install your distribution's Mesa VA-API driver (for example
+  `libva-mesa-driver` on Arch, `mesa-va-drivers` on Debian/Ubuntu), and make sure the user that runs the server is in
+  the `render` group (`sudo usermod -aG render $USER`, then log out and back in).
 - **Direct file access** (**Settings → Media access**) is faster than streaming from Jellyfin when both apps run on
   the same box. Add path mappings if the paths Jellyfin reports differ from how this machine sees the files.
 - **Saving is instant**: see [The channel editor](#the-channel-editor).

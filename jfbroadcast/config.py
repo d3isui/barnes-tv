@@ -38,7 +38,7 @@ DEFAULT_SETTINGS = {
     "framerate": 30,
     "video_encoder": "libx264",      # libx264 | h264_nvenc | h264_qsv | h264_amf | h264_vaapi | h264_videotoolbox
     "encoder_preset": "veryfast",
-    "vaapi_device": "/dev/dri/renderD128",
+    "vaapi_device": "",              # Linux AMD / Intel graphics (VAAPI): empty = find it (AMD first)
     "video_bitrate_kbps": 4000,
     "audio_bitrate_kbps": 192,
     "deinterlace": True,

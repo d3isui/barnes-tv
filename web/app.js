@@ -2026,8 +2026,9 @@ function profileDialog(p, d, chans) {
 
 async function showSettings() {
   const [s, st] = await Promise.all([api("GET", "settings"), loadStatus()]);
-  const enc = [["libx264", "CPU (libx264) — works everywhere"], ["h264_nvenc", "NVIDIA (NVENC)"], ["h264_qsv", "Intel Quick Sync (QSV)"],
-    ["h264_amf", "AMD (AMF) — Windows"], ["h264_vaapi", "VAAPI — Linux Intel/AMD"], ["h264_videotoolbox", "Apple VideoToolbox"]];
+  const enc = [["libx264", "CPU (libx264) — works everywhere"], ["h264_nvenc", "NVIDIA (NVENC) — Windows / Linux"],
+    ["h264_vaapi", "AMD or Intel graphics — Linux (VAAPI)"], ["h264_amf", "AMD (AMF) — Windows"], ["h264_qsv", "Intel Quick Sync (QSV)"],
+    ["h264_videotoolbox", "Apple VideoToolbox — Mac"]];
   const maps = (s.path_mappings || []).map((m) => `${m.from} => ${m.to}`).join("\n");
   view.innerHTML = `<h1>Settings</h1><div class="stack">
   <div class="card"><h2>Jellyfin server</h2><div class="form">
@@ -2055,7 +2056,11 @@ async function showSettings() {
     <label class="f">Speed preset<select id="encoder_preset">${["ultrafast", "superfast", "veryfast", "faster", "fast", "medium"].map((p) => `<option ${s.encoder_preset === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>
     <label class="f">Video bitrate (kbps)<input type="number" id="video_bitrate_kbps" min="500" value="${s.video_bitrate_kbps}"></label>
     <label class="f">Audio bitrate (kbps)<input type="number" id="audio_bitrate_kbps" min="64" value="${s.audio_bitrate_kbps}"></label>
-    <label class="f">VAAPI device (Linux)<input type="text" id="vaapi_device" value="${esc(s.vaapi_device)}"></label>
+    <label class="f" id="vaapi_wrap">Graphics device (Linux VAAPI)<select id="vaapi_device"><option value="">Automatic (AMD first)</option>
+      ${s.vaapi_device ? `<option value="${esc(s.vaapi_device)}" selected>${esc(s.vaapi_device)}</option>` : ""}</select></label>
+    <div class="wide row" style="gap:8px"><button class="btn small" id="enc_find" type="button">🔍 Find encoders that work here</button>
+      <span class="sub">Tries each graphics-card encoder this computer might have (a few seconds each).</span></div>
+    <div class="wide" id="enc_res"></div>
     <label class="check"><input type="checkbox" id="deinterlace" ${s.deinterlace ? "checked" : ""}> Deinterlace old TV recordings</label>
     <label class="check"><input type="checkbox" id="tonemap_hdr" ${s.tonemap_hdr ? "checked" : ""}> Convert HDR to SDR</label>
   </div>${st?.encoder?.problem ? `<div class="warnbox" style="margin-top:12px"><b>⚠ ${esc((enc.find(([v]) => v === st.encoder.wanted) || [0, st.encoder.wanted])[1])}
@@ -2176,6 +2181,7 @@ async function showSettings() {
   $("#test").onclick = test;
   $("#restart_server").onclick = () => restartServer();
   wireBackups();
+  wireEncoders(enc);
   // ---- YouTube
   const ytStatus = async () => {
     try {
@@ -2250,6 +2256,38 @@ async function waitForRestart(before, message) {
     await new Promise((r) => setTimeout(r, 1000));
   }
   $("#rs_msg").textContent = "The server hasn’t come back yet — check its window or broadcast.log.";
+}
+
+// --------------------------------------------------------------------------- video encoders (GPU)
+function wireEncoders(enc) {
+  const showDev = () => ($("#vaapi_wrap").style.display = $("#video_encoder").value === "h264_vaapi" ? "" : "none");
+  $("#video_encoder").addEventListener("change", showDev); showDev();
+  api("GET", "settings/encoders").then((d) => {        // the graphics devices this computer has
+    const sel = $("#vaapi_device"), cur = sel.value;
+    const opts = (d.nodes || []).filter((n) => n.vendor !== "NVIDIA");
+    sel.innerHTML = `<option value="">Automatic (AMD first)</option>` + opts.map((n) => `<option value="${esc(n.path)}">${esc(n.label)}</option>`).join("") +
+      (cur && !opts.some((n) => n.path === cur) ? `<option value="${esc(cur)}">${esc(cur)} (not found)</option>` : "");
+    sel.value = cur;
+  }).catch(() => { });
+  $("#enc_find").onclick = async () => {
+    const b = $("#enc_find"); b.disabled = true; b.textContent = "Testing…";
+    $("#enc_res").innerHTML = '<p class="sub">Testing the encoders…</p>';
+    try {
+      const d = await api("POST", "settings/encoders");
+      $("#enc_res").innerHTML = `<div class="stack" style="gap:6px">${d.results.map((r, i) => `<div class="row bkrow">
+          <div style="flex:1;min-width:220px"><b>${r.ok ? "✅" : "❌"} ${esc(r.label)}</b>
+            ${r.ok ? "" : `<div class="sub">${esc(r.problem || "doesn't work here")}</div>`}</div>
+          ${r.ok ? `<button class="btn small" data-encuse="${i}" type="button">Use this</button>` : ""}</div>`).join("")}</div>
+        <p class="sub">The CPU always works but takes the most power; a graphics encoder lets one computer run more channels at once.</p>`;
+      $$("[data-encuse]").forEach((btn) => (btn.onclick = () => {
+        const r = d.results[+btn.dataset.encuse];
+        $("#video_encoder").value = r.encoder; showDev();
+        if (r.device) $("#vaapi_device").value = r.device;
+        toast(`${r.label} selected: click Save settings to switch`);
+      }));
+    } catch (e) { $("#enc_res").textContent = e.message; }
+    b.disabled = false; b.textContent = "🔍 Find encoders that work here";
+  };
 }
 
 // --------------------------------------------------------------------------- sharing channels (export / import)

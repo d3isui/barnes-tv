@@ -56,7 +56,8 @@ def encoder_args(st):
     elif enc == "h264_vaapi":
         pre = ["-vaapi_device", st.get("vaapi_device") or "/dev/dri/renderD128"]
         tail = ",format=nv12,hwupload"
-        args = ["-c:v", "h264_vaapi", "-profile:v", "high", "-g", g] + rate
+        # AMD (Mesa radeonsi) and Intel: constant bitrate suits a live stream; no B-frames keeps latency low
+        args = ["-c:v", "h264_vaapi", "-rc_mode", "CBR", "-profile:v", "high", "-bf", "0", "-g", g] + rate
     elif enc == "h264_videotoolbox":
         args = ["-c:v", "h264_videotoolbox", "-realtime", "1", "-profile:v", "high", "-g", g] + rate
     else:

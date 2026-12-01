@@ -256,7 +256,9 @@ class App:
     def encoder_check(self):
         """(encoder to use, problem or ""). A hardware encoder chosen in Settings is tried once (and again whenever the
         encoder, its device or the ffmpeg changes); if it can't start on this computer (no GPU, no driver: a backup
-        restored from another machine, say), channels use the CPU encoder instead of failing, and Settings says why."""
+        restored from another machine, say), channels use the CPU encoder instead of failing, and Settings says why.
+        For VAAPI (AMD / Intel graphics on Linux) the graphics device is found automatically unless one is set."""
+        from . import hwenc
         st = self.store.settings
         want = st.get("video_encoder") or "libx264"
         key = (self.ffmpeg_path(), want, st.get("vaapi_device"), st.get("resolution"), st.get("encoder_preset"))
@@ -264,30 +266,21 @@ class App:
             c = getattr(self, "_enc_check", None)
             if c and c[0] == key:
                 return c[1], c[2]
-            use, problem = want, ""
+            use, problem, device = want, "", None
+            if want == "h264_vaapi":
+                device = hwenc.vaapi_device(st.get("vaapi_device"))
             if want != "libx264":
-                import subprocess
-                from .config import NO_WINDOW
-                from .ffmpeg import encoder_args, parse_res
-                pre, tail, args = encoder_args(st)
-                W, H = parse_res(st.get("resolution"))
-                cmd = ([key[0], "-hide_banner", "-nostdin", "-v", "error"] + pre +
-                       ["-f", "lavfi", "-i", f"color=c=black:s={W}x{H}:r=30:d=1", "-vf", "format=yuv420p" + tail,
-                        "-frames:v", "10"] + args + ["-f", "null", "-"])
-                try:
-                    r = subprocess.run(cmd, capture_output=True, text=True, timeout=45, creationflags=NO_WINDOW)
-                    if r.returncode != 0:
-                        lines = [l.strip() for l in (r.stderr or "").splitlines() if l.strip()]
-                        why = next((l for l in lines if any(w in l.lower() for w in
-                                    ("cannot load", "no capable", "not found", "no device", "failed", "unsupported",
-                                     "driver", "permission", "cannot open"))), lines[0] if lines else "it didn't start")
-                        problem = why[-240:]
-                        use = "libx264"
-                        log.warning("the %s encoder can't start on this computer (%s): using the CPU (libx264) instead. "
-                                    "Pick another encoder in Settings -> Video.", want, problem)
-                except (OSError, subprocess.TimeoutExpired) as e:
-                    log.info("couldn't test the %s encoder (%s); using it as set", want, e)
+                ok, why = hwenc.test(key[0], dict(st, vaapi_device=device) if device else st)
+                if ok is False:
+                    problem, use = why, "libx264"
+                    log.warning("the %s encoder can't start on this computer (%s): using the CPU (libx264) instead. "
+                                "Pick another encoder in Settings -> Video.", want, problem)
+                elif ok is None:
+                    log.info("couldn't test the %s encoder (%s); using it as set", want, why)
+                elif device:
+                    log.info("video encoder: VAAPI on %s", device)
             self._enc_check = (key, use, problem)
+            self._enc_device = device if use == "h264_vaapi" else None
             return use, problem
 
     def builder(self):
@@ -295,6 +288,8 @@ class App:
         use, _ = self.encoder_check()
         if use != (st.get("video_encoder") or "libx264"):
             st = dict(st, video_encoder=use)
+        elif use == "h264_vaapi" and getattr(self, "_enc_device", None):
+            st = dict(st, vaapi_device=self._enc_device)      # the graphics device found (or set)
         b = Builder(st, self.ffmpeg_path(), self.fonts())
         b.clock_font = self.clock_font
         b.input_queue = self.ffmpeg_input_queue()
