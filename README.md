@@ -59,8 +59,8 @@ ffmpeg that already comes with Jellyfin.
 - A channel lock with kids channels that stay watchable.
 
 **🎨 Make it yours**
-- 13 station themes, from Retro Cable to Synthwave to Teletext, plus a theme builder.
-- 22 bundled fonts, or bring your own.
+- 19 station themes, from Retro Cable to Synthwave to Newsroom and Saturday Morning, plus a theme builder.
+- 29 bundled fonts, or bring your own.
 - Rebrand the whole station with your own name and logos, all the way into the TV app.
 - Share channels as a file: export one, and anyone can import it (YouTube channels work on any server).
 - One-click backups (daily or weekly, optionally to a NAS) and restore, to undo a change or move to a new computer.
@@ -84,13 +84,14 @@ ffmpeg that already comes with Jellyfin.
 | <img src="docs/screenshots/weather-future-radar.jpg" alt="Future radar"><br><sub><b>Future radar</b> (US): the next three hours of forecast radar.</sub> | <img src="docs/screenshots/upnext-and-bumper.jpg" alt="Up Next card and a bumper"><br><sub><b>"Up Next" cards and bumpers</b> between shows and around commercial breaks.</sub> |
 
 <p align="center"><img src="docs/screenshots/themes.jpg" alt="Eight of the built-in themes" width="860"><br>
-<sub><b>Themes</b>: the same guide in eight of the built-in looks. Or build your own.</sub></p>
+<img src="docs/screenshots/themes-new.jpg" alt="Six more themes: Streamline, Newsroom, Saturday Morning, TV Listings, Neon Diner and Desktop '95" width="860"><br>
+<sub><b>Themes</b>: the same guide in 14 of the 19 built-in looks. Or build your own.</sub></p>
 
 **Admin page**
 
 | | |
 |---|---|
-| <img src="docs/screenshots/admin-channels.png" alt="Channel list"><br><sub>Every channel at a glance, with what's on now.</sub> | <img src="docs/screenshots/admin-channel.png" alt="Channel editor"><br><sub>Editing a channel: Appearance, Scheduling, Commercials and Bumpers tabs, with a live preview.</sub> |
+| <img src="docs/screenshots/admin-channels.png" alt="Channel list"><br><sub>Every channel at a glance, with what's on now, who's watching and a search.</sub> | <img src="docs/screenshots/admin-channel.png" alt="Channel editor"><br><sub>Editing a channel: Appearance, Scheduling, Commercials and Bumpers tabs, with a live preview.</sub> |
 | <img src="docs/screenshots/admin-commercials.png" alt="Commercial compilation review"><br><sub>Long commercial compilations are split into separate ads automatically.</sub> | <img src="docs/screenshots/admin-bumpers.png" alt="Bumper library"><br><sub>60+ built-in bumpers, including ones that quote the weather.</sub> |
 | <img src="docs/screenshots/tv-profiles.jpg" alt="Who's watching?"><br><sub><b>Profiles</b>: everyone picks who's watching, with their own channels, PIN and picture.</sub> | <img src="docs/screenshots/admin-profiles.png" alt="Profiles admin page"><br><sub>Set up profiles, Kids profiles and the Guest profile in the admin page.</sub> |
 | <img src="docs/screenshots/admin-branding.png" alt="Branding"><br><sub>Rebrand everything with your own station name and logos.</sub> | <img src="docs/screenshots/admin-balance.png" alt="Channel pool breakdown"><br><sub>What each channel is made of, with optional airtime balancing per show.</sub> |
@@ -139,10 +140,10 @@ Want it to start with Windows, survive power cuts, or reach your other devices t
 
 ## Credits
 
-The bundled fonts in `web/fonts` are all under the SIL Open Font License (licence files are in `web/fonts/licenses`):
-M PLUS Rounded 1c, DSEG, Inter, Bebas Neue, Orbitron, Rajdhani, Audiowide, Monoton, VT323, Share Tech Mono,
-Press Start 2P, DotGothic16, Limelight, Poiret One, Josefin Sans, Atomic Age, Shrikhand, Righteous, Fredoka, Rubik
-and Nunito.
+The bundled fonts in `web/fonts` are under the SIL Open Font License, except Luckiest Guy (Apache-2.0); the licence
+files are in `web/fonts/licenses`: M PLUS Rounded 1c, DSEG, Inter, Bebas Neue, Orbitron, Rajdhani, Audiowide, Monoton,
+VT323, Share Tech Mono, Press Start 2P, DotGothic16, Limelight, Poiret One, Josefin Sans, Atomic Age, Shrikhand,
+Righteous, Fredoka, Rubik, Nunito, Outfit, Libre Franklin, Oswald, Playfair Display, Pacifico, Bungee and Luckiest Guy.
 
 The browser player uses [mpegts.js](https://github.com/xqq/mpegts.js) (Apache-2.0), and the QR codes use
 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), both bundled in `web/vendor`. The US radar

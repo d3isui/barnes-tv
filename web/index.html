@@ -4,28 +4,41 @@
   <meta charset="utf-8">
   <link rel="icon" href="/favicon.png?v=%%BRANDV%%" type="image/png">
   <link rel="apple-touch-icon" href="/static/icon-192.png?v=%%BRANDV%%">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>%%BRAND%%</title>
   <script>window.BRAND = %%BRANDJSON%%;</script>
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/theme.css" id="themecss">
+  <script src="/static/icons.js"></script>
 </head>
 <body>
-  <header class="top">
-    <div class="brand"><img src="/brand/mark.png?v=%%BRANDV%%" alt="" class="mark brandart"><span id="station">%%BRAND%%</span><span id="ver" class="badge" title="App version"></span></div>
-    <nav>
-      <a href="#/channels" data-nav="channels">Channels</a>
-      <a href="#/guide" data-nav="guide">Guide</a>
-      <a href="#/bumpers" data-nav="bumpers">Bumpers</a>
-      <a href="#/profiles" data-nav="profiles">Profiles</a>
-      <a href="#/connect" data-nav="connect">Connect to Jellyfin</a>
-      <a href="#/appearance" data-nav="appearance">Appearance</a>
-      <a href="#/settings" data-nav="settings">Settings</a>
+  <a class="skip" href="#view">Skip to the page</a>
+  <div class="mbar">
+    <button class="iconbtn" id="menubtn" aria-label="Open the menu" aria-controls="side" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <img src="/brand/mark.png?v=%%BRANDV%%" alt="" class="mark brandart">
+    <span class="mtitle" id="mtitle">%%BRAND%%</span>
+    <a class="btn primary small" href="/tv" target="_blank" aria-label="Watch TV"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg><span>Watch</span></a>
+  </div>
+  <header class="top" id="side">
+    <div class="brand"><img src="/brand/mark.png?v=%%BRANDV%%" alt="" class="mark brandart"><span id="station">%%BRAND%%</span></div>
+    <nav aria-label="Pages">
+      <a href="#/channels" data-nav="channels" data-ic="channels">Channels</a>
+      <a href="#/guide" data-nav="guide" data-ic="guide">Guide</a>
+      <a href="#/bumpers" data-nav="bumpers" data-ic="bumpers">Bumpers</a>
+      <a href="#/profiles" data-nav="profiles" data-ic="profiles">Profiles</a>
+      <a href="#/appearance" data-nav="appearance" data-ic="appearance">Appearance</a>
+      <a href="#/connect" data-nav="connect" data-ic="connect">Connect to Jellyfin</a>
+      <a href="#/settings" data-nav="settings" data-ic="settings">Settings</a>
     </nav>
-    <a class="btn" href="/remote" target="_blank" title="Phone remote for casting">📱 Remote</a>
-    <a class="btn primary" href="/tv" target="_blank">▶ Watch TV</a>
+    <div class="sidefoot">
+      <div class="health" id="health" aria-live="polite"></div>
+      <a class="btn primary block" href="/tv" target="_blank" data-ic="play">Watch TV</a>
+      <a class="btn block" href="/remote" target="_blank" title="Phone remote for casting" data-ic="phone">Phone remote</a>
+      <span id="ver" class="ver" title="App version"></span>
+    </div>
   </header>
-  <main id="view"></main>
+  <div class="scrim" id="scrim"></div>
+  <main id="view" tabindex="-1"></main>
   <script src="/static/vendor/qrcode.js"></script>
   <script src="/static/app.js"></script>
 </body>

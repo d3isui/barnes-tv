@@ -62,6 +62,20 @@ CATALOG = [
      "desc": "Soft geometric sans"},
     {"id": "nunito", "name": "Nunito", "regular": "Nunito-Regular.ttf", "bold": "Nunito-ExtraBold.ttf",
      "kind": "text", "desc": "Rounded and airy"},
+    {"id": "outfit", "name": "Outfit", "regular": "Outfit-Regular.ttf", "bold": "Outfit-Bold.ttf", "kind": "text",
+     "desc": "Modern geometric, streaming-app clean"},
+    {"id": "franklin", "name": "Libre Franklin", "regular": "LibreFranklin-Regular.ttf", "bold": "LibreFranklin-ExtraBold.ttf",
+     "kind": "text", "desc": "Newspaper and news-desk sans"},
+    {"id": "oswald", "name": "Oswald", "regular": "Oswald-Medium.ttf", "bold": "Oswald-Bold.ttf", "kind": "display",
+     "scale": 1.08, "desc": "Condensed headline, news graphics"},
+    {"id": "playfair", "name": "Playfair Display", "regular": "PlayfairDisplay-ExtraBold.ttf",
+     "bold": "PlayfairDisplay-ExtraBold.ttf", "kind": "display", "desc": "Magazine serif"},
+    {"id": "luckiest", "name": "Luckiest Guy", "regular": "LuckiestGuy-Regular.ttf", "bold": "LuckiestGuy-Regular.ttf",
+     "kind": "display", "scale": 0.95, "desc": "Bouncy cartoon capitals"},
+    {"id": "pacifico", "name": "Pacifico", "regular": "Pacifico-Regular.ttf", "bold": "Pacifico-Regular.ttf",
+     "kind": "display", "scale": 0.86, "desc": "Neon-sign script"},
+    {"id": "bungee", "name": "Bungee", "regular": "Bungee-Regular.ttf", "bold": "Bungee-Regular.ttf",
+     "kind": "display", "scale": 0.82, "desc": "Blocky signage capitals"},
 ]
 BY_ID = {f["id"]: f for f in CATALOG}
 _scan_cache = [None, None]

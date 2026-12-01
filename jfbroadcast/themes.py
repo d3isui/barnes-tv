@@ -175,6 +175,71 @@ THEMES = {
               "timebar_text": "#ffffff", "spot_bg": "#000000", "spot_border": "#fcfcfc", "track": "#24188c"},
         "cell": "pixel", "radius": 0, "gap": 4, "deco": "pixel", "upper": True,
     },
+    "streamline": {
+        "name": "Streamline", "desc": "A modern streaming app: near-black, soft violet light, rounded cards, clean type.",
+        "fonts": {"ui": "outfit", "display": "outfit", "guide": "outfit", "guide_display": "outfit", "clock": "outfit"},
+        "c": {"bg": "#0b0b10", "head1": "#1d1533", "head2": "#0b0b10", "panel": "#15151d", "panel2": "#1e1e29", "line": "#2c2c3d",
+              "input": "#0f0f15", "page": "#0b0b10", "text": "#f5f5fa", "muted": "#a7a7bd", "accent": "#a78bfa", "accent2": "#22d3ee",
+              "on_accent": "#140b2b", "now": "#f43f5e", "chan": "#15151d", "chan_text": "#f5f5fa", "num": "#a78bfa",
+              "cells": ["#1f1f2c", "#262636"], "filler": "#18181f", "cell_border": "#3b3b55", "cell_text": "#f5f5fa",
+              "timebar": "#111118", "timebar_text": "#c9c9da", "spot_bg": "#121219", "spot_border": "#7c5cf0", "track": "#2c2c3d"},
+        "cell": "round", "radius": 10, "gap": 5, "deco": "aurora",
+    },
+    "newsroom": {
+        "name": "Newsroom", "desc": "Network news desk: navy and red, lower-third stripes, condensed headline type.",
+        "fonts": {"ui": "franklin", "display": "oswald", "guide": "franklin", "guide_display": "oswald", "clock": "oswald"},
+        "c": {"bg": "#0a1630", "head1": "#13285a", "head2": "#0a1630", "panel": "#0f1d3d", "panel2": "#162a55", "line": "#284282",
+              "input": "#08122a", "page": "#0a1630", "text": "#ffffff", "muted": "#bccbe8", "accent": "#ffcc33", "accent2": "#e11d2e",
+              "on_accent": "#0a1630", "now": "#e11d2e", "chan": "#0d1d42", "chan_text": "#ffffff", "num": "#ffffff",
+              "cells": ["#1b3b7c", "#16316a"], "filler": "#122656", "cell_border": "#5c7cc4", "cell_text": "#ffffff",
+              "timebar": "#c8102e", "timebar_text": "#ffffff", "spot_bg": "#07112a", "spot_border": "#e11d2e", "track": "#284282"},
+        "cell": "flat", "radius": 0, "gap": 3, "deco": "newsdesk", "upper": True,
+    },
+    "saturday": {
+        "name": "Saturday Morning", "desc": "Cartoon block: sky blue, candy-coloured boxes with fat black outlines, halftone and zaps.",
+        "fonts": {"ui": "fredoka", "display": "luckiest", "guide": "fredoka", "guide_display": "luckiest", "clock": "luckiest"},
+        "c": {"bg": "#1b5fd1", "head1": "#2f86f0", "head2": "#1b5fd1", "panel": "#1d63d6", "panel2": "#2a72e4", "line": "#0d2b66",
+              "input": "#154fb0", "page": "#174fb6", "text": "#ffffff", "muted": "#dbe8ff", "accent": "#ffd60a", "accent2": "#ff5d8f",
+              "on_accent": "#1a1a1a", "now": "#ff3b30", "chan": "#0d2b66", "chan_text": "#ffffff", "num": "#ffd60a",
+              "cells": ["#e8590c", "#16a34a", "#d6336c", "#7048e8"], "filler": "#3b82f6", "cell_border": "#0b1533",
+              "cell_text": "#ffffff", "timebar": "#0d2b66", "timebar_text": "#ffd60a", "spot_bg": "#0d2b66", "spot_border": "#ffd60a",
+              "track": "#0d2b66"},
+        "cell": "chunky", "radius": 14, "gap": 6, "deco": "halftone",
+    },
+    "newsprint": {
+        "name": "TV Listings", "desc": "The weekly TV magazine: cream newsprint, black rules, bold serif headlines, red accents. "
+                                       "Light theme.",
+        "fonts": {"ui": "franklin", "display": "playfair", "guide": "franklin", "guide_display": "playfair", "clock": "playfair"},
+        "c": {"bg": "#f3ecdc", "head1": "#fffaf0", "head2": "#efe6d2", "panel": "#fffdf7", "panel2": "#f4ecdb", "line": "#d6c9ad",
+              "input": "#ffffff", "page": "#f1e9d8", "text": "#1c1a17", "muted": "#5b5348", "accent": "#c8102e", "accent2": "#1f4e8c",
+              "on_accent": "#ffffff", "now": "#c8102e", "chan": "#1c1a17", "chan_text": "#fffaf0", "num": "#ff6b6b",
+              "cells": ["#fffdf7", "#f6efe0"], "filler": "#ebe2cf", "cell_border": "#1c1a17", "cell_text": "#1c1a17",
+              "timebar": "#1c1a17", "timebar_text": "#fffaf0", "spot_bg": "#fffdf7", "spot_border": "#1c1a17", "track": "#d6c9ad",
+              "brand": "#1c1a17"},
+        "cell": "outline", "radius": 0, "gap": 3, "deco": "newsprint", "light": True,
+    },
+    "diner": {
+        "name": "Neon Diner", "desc": "Late-night diner: hot-pink and mint neon tubes, a checkerboard floor and script lettering.",
+        "fonts": {"ui": "outfit", "display": "pacifico", "guide": "outfit", "guide_display": "pacifico", "clock": "righteous"},
+        "c": {"bg": "#140d12", "head1": "#2c1222", "head2": "#140d12", "panel": "#1c1219", "panel2": "#271824", "line": "#48283d",
+              "input": "#100a0e", "page": "#140d12", "text": "#fff4f8", "muted": "#e6bccf", "accent": "#ff4fa3", "accent2": "#3ff2d0",
+              "on_accent": "#1a0711", "now": "#ff3b3b", "chan": "#21111b", "chan_text": "#fff4f8", "num": "#3ff2d0",
+              "cells": ["#2a1424", "#22101d"], "filler": "#1b0e17", "cell_border": "#ff4fa3", "cell_text": "#fff4f8",
+              "timebar": "#36122c", "timebar_text": "#ffffff", "spot_bg": "#120a10", "spot_border": "#3ff2d0", "track": "#48283d"},
+        "cell": "glow", "radius": 10, "gap": 5, "deco": "checker", "glow": True,
+    },
+    "desktop95": {
+        "name": "Desktop '95", "desc": "A mid-'90s computer desktop: teal wallpaper, grey bevelled windows and navy title bars. "
+                                      "Light theme.",
+        "fonts": {"ui": "system", "display": "system", "guide": "inter", "guide_display": "inter", "clock": "system"},
+        "c": {"bg": "#008080", "head1": "#d4d0c8", "head2": "#c0c0c0", "panel": "#c0c0c0", "panel2": "#d4d0c8", "line": "#808080",
+              "input": "#ffffff", "page": "#008080", "text": "#000000", "muted": "#303030", "accent": "#000080", "accent2": "#1084d0",
+              "on_accent": "#ffffff", "now": "#c00000", "chan": "#c0c0c0", "chan_text": "#000000", "num": "#000080",
+              "cells": ["#ffffff", "#ececec"], "filler": "#d4d0c8", "cell_border": "#808080", "cell_text": "#000000",
+              "timebar": "#000080", "timebar_text": "#ffffff", "spot_bg": "#c0c0c0", "spot_border": "#000080", "track": "#808080",
+              "brand": "#000080"},
+        "cell": "bevel", "radius": 0, "gap": 3, "deco": "titlebar", "light": True,
+    },
 }
 
 GENRE_COLORS = [  # Japanese-EPG style genre tints (tokyo theme)
@@ -666,9 +731,171 @@ def _pixel(img, T, s, kind):
     _comp(img, L)
 
 
+def _aurora(img, T, s, kind):
+    """Soft blurred light, like a streaming app's hero."""
+    W, H = img.size
+    L = _layer(img)
+    d = ImageDraw.Draw(L)
+    a1, a2 = T.c["accent"], T.c["accent2"]
+    spots = ((0.62, -0.2, 0.55, a1, 110), (0.92, 0.5, 0.4, a2, 70), (0.3, 1.1, 0.45, a1, 60)) if kind == "header" else \
+            ((0.8, -0.1, 0.6, a1, 120), (0.15, 1.0, 0.5, a2, 70), (1.0, 0.9, 0.35, a1, 60))
+    for fx, fy, fr, c, a in spots:
+        r = max(W, H) * fr
+        d.ellipse((W * fx - r, H * fy - r * 0.6, W * fx + r, H * fy + r * 0.6), fill=c + (a,))
+    L = L.filter(ImageFilter.GaussianBlur(max(W, H) * 0.08))
+    _comp(img, L)
+    g = _layer(img)     # a faint vignette for depth
+    ImageDraw.Draw(g).rectangle((0, int(H * 0.82), W, H), fill=(0, 0, 0, 40))
+    _comp(img, g.filter(ImageFilter.GaussianBlur(H * 0.08)))
+
+
+def _newsdesk(img, T, s, kind):
+    """A slanted red band with lower-third stripes and a faint globe grid."""
+    W, H = img.size
+    L = _layer(img)
+    d = ImageDraw.Draw(L)
+    red, white = T.c["accent2"], (255, 255, 255)
+    # globe grid
+    cx, cy, R = (W * 0.52, H * 0.5, H * 0.9) if kind == "header" else (W * 0.82, H * 0.45, H * 0.6)
+    for k in range(1, 6):
+        rx = R * k / 5
+        d.ellipse((cx - rx, cy - R, cx + rx, cy + R), outline=white + (16,), width=max(1, int(s)))
+    for k in range(-4, 5):
+        y = cy + R * k / 5
+        half = (R * R - (R * k / 5) ** 2) ** 0.5
+        d.line((cx - half, y, cx + half, y), fill=white + (16,), width=max(1, int(s)))
+    # the band
+    band = (22 if kind != "header" else 10) * s
+    y0 = H - band * (2.2 if kind != "header" else 1.0)
+    slant = 28 * s
+    x_end = W * (0.48 if kind == "header" else 0.7)
+    d.polygon([(0, y0), (x_end, y0), (x_end - slant, y0 + band), (0, y0 + band)], fill=red + (235,))
+    d.polygon([(x_end + 8 * s, y0), (x_end + 40 * s, y0), (x_end + 40 * s - slant, y0 + band), (x_end + 8 * s - slant, y0 + band)],
+              fill=red + (160,))
+    if y0 + band + 7 * s < H:
+        d.rectangle((0, y0 + band + 4 * s, x_end - slant - 6 * s, y0 + band + 7 * s), fill=white + (200,))
+    if kind != "header":
+        d.rectangle((0, y0 - 6 * s, x_end * 0.6, y0 - 4 * s), fill=T.c["accent"] + (220,))
+    _comp(img, L)
+
+
+def _halftone(img, T, s, kind):
+    """Comic-book halftone dots, zig-zag zaps and a couple of stars."""
+    W, H = img.size
+    L = _layer(img)
+    d = ImageDraw.Draw(L)
+    step = max(8, int(16 * s))
+    x0 = W * (0.36 if kind == "header" else 0.45)
+    for y in range(0, H + step, step):
+        for x in range(int(x0), W + step, step):
+            t = (x - x0) / max(1, W - x0)        # dots grow to the right
+            r = step * 0.08 + step * 0.32 * t
+            ox = (step / 2) if (y // step) % 2 else 0
+            d.ellipse((x + ox - r, y - r, x + ox + r, y + r), fill=(255, 255, 255, 34))
+    ink = T.c["cell_border"] + (255,)
+    rnd = random.Random(1976 if kind == "header" else 1977)
+    for _ in range(3):
+        cx, cy = rnd.uniform(x0, W * 0.95), rnd.uniform(H * 0.15, H * 0.85)
+        r = rnd.uniform(20, 34) * s
+        col = rnd.choice((T.c["accent"], T.c["accent2"], (255, 255, 255)))
+        rot = rnd.random()
+        _star(d, cx + 3 * s, cy + 3 * s, r, ink, points=5, inner=0.45, rot=rot)
+        _star(d, cx, cy, r, col + (255,), points=5, inner=0.45, rot=rot)
+    # zig-zag zap
+    zx, zy = (W * 0.235, H * 0.62) if kind == "header" else (W * 0.08, H * 0.2)
+    pts = [(zx + i * 14 * s, zy + (10 * s if i % 2 else 0) + i * 6 * s) for i in range(9)]
+    d.line(pts, fill=ink, width=max(4, int(9 * s)), joint="curve")
+    d.line(pts, fill=T.c["accent"] + (255,), width=max(2, int(5 * s)), joint="curve")
+    _comp(img, L)
+
+
+def _newsprint(img, T, s, kind):
+    """Paper grain, a masthead double rule and column rules."""
+    W, H = img.size
+    L = _layer(img)
+    d = ImageDraw.Draw(L)
+    rnd = random.Random(5)
+    ink = T.c["text"]
+    for _ in range(int(W * H / (220 * max(1, s)))):         # grain
+        x, y = rnd.randrange(W), rnd.randrange(H)
+        d.point((x, y), fill=ink + (rnd.randint(6, 18),))
+    m = 12 * s
+    d.rectangle((m, m, W - m, m + 3 * s), fill=ink + (255,))
+    d.rectangle((m, m + 6 * s, W - m, m + 7 * s), fill=ink + (255,))
+    d.rectangle((m, H - m - 7 * s, W - m, H - m - 6 * s), fill=ink + (255,))
+    d.rectangle((m, H - m - 3 * s, W - m, H - m), fill=ink + (255,))
+    if kind != "header":
+        for k in (1, 2):
+            x = W * k / 3
+            d.line((x, m + 16 * s, x, H - m - 16 * s), fill=ink + (40,), width=max(1, int(s)))
+    # a red corner flash
+    r = 46 * s
+    cx, cy = (W * 0.56, H * 0.32) if kind == "header" else (W - 80 * s, 80 * s)
+    _star(d, cx, cy, r, T.c["accent"] + (230,), points=12, inner=0.78, rot=0.1)
+    _comp(img, L)
+
+
+def _checker(img, T, s, kind):
+    """A checkerboard floor in perspective and neon tube outlines."""
+    W, H = img.size
+    L = _layer(img)
+    d = ImageDraw.Draw(L)
+    horizon = H * (0.66 if kind == "header" else 0.62)
+    cols = 16
+    rows = 7
+    for r in range(rows):
+        y0 = horizon + (H - horizon) * (r / rows) ** 1.6
+        y1 = horizon + (H - horizon) * ((r + 1) / rows) ** 1.6
+        for c in range(-cols, cols * 2):
+            def X(y, k):
+                t = (y - horizon) / max(1, H - horizon)
+                return W / 2 + (k - cols / 2) * (W / cols) * (0.35 + 1.4 * t)
+            if (r + c) % 2:
+                d.polygon([(X(y0, c), y0), (X(y0, c + 1), y0), (X(y1, c + 1), y1), (X(y1, c), y1)], fill=(255, 255, 255, 26))
+    pink, mint = T.c["accent"], T.c["accent2"]
+    glow = _layer(img)
+    g = ImageDraw.Draw(glow)
+    w = max(2, int(3 * s))
+    if kind == "header":
+        _star(g, W * 0.345, H * 0.36, 26 * s, mint + (255,), points=4, inner=0.3)
+        g.ellipse((W * 0.345 - 44 * s, H * 0.36 - 44 * s, W * 0.345 + 44 * s, H * 0.36 + 44 * s), outline=pink + (255,), width=w)
+    else:
+        g.rounded_rectangle((W * 0.80, H * 0.07, W * 0.95, H * 0.27), radius=int(20 * s), outline=pink + (255,), width=w)
+        _star(g, W * 0.875, H * 0.17, 22 * s, mint + (255,), points=4, inner=0.3)
+    d.line((0, horizon, W, horizon), fill=mint + (150,), width=max(1, int(2 * s)))
+    _comp(img, L)
+    _comp(img, glow.filter(ImageFilter.GaussianBlur(6 * s)))
+    _comp(img, glow)
+
+
+def _titlebar(img, T, s, kind):
+    """A grey window with a navy title bar and its three little buttons."""
+    W, H = img.size
+    L = _layer(img)
+    d = ImageDraw.Draw(L)
+    bh = int(26 * s)
+    navy, blue = T.c["timebar"], T.c["accent2"]
+    for x in range(W):            # navy-to-blue title bar
+        t = x / max(1, W - 1)
+        d.line((x, 0, x, bh), fill=tuple(int(navy[i] * (1 - t) + blue[i] * t) for i in range(3)) + (255,))
+    bw = int(20 * s)
+    for k in range(3):
+        x1 = W - int(6 * s) - k * (bw + int(3 * s))
+        x0 = x1 - bw
+        y0, y1 = int(4 * s), bh - int(4 * s)
+        d.rectangle((x0, y0, x1, y1), fill=(192, 192, 192, 255))
+        d.line((x0, y0, x1, y0), fill=(255, 255, 255, 255)); d.line((x0, y0, x0, y1), fill=(255, 255, 255, 255))
+        d.line((x0, y1, x1, y1), fill=(64, 64, 64, 255)); d.line((x1, y0, x1, y1), fill=(64, 64, 64, 255))
+    # window frame bevel
+    d.line((0, bh, W, bh), fill=(255, 255, 255, 255), width=max(1, int(2 * s)))
+    d.line((0, H - 1, W, H - 1), fill=(64, 64, 64, 255), width=max(1, int(2 * s)))
+    _comp(img, L)
+
+
 DECOS = {"stripes": _stripes, "vhs": _vhs, "rainbow70s": _rainbow70s, "circuit": _circuit, "sunburst": _sunburst,
          "memphis": _memphis, "outrun": _outrun, "teletext": _teletext, "tokyo": _tokyo, "bubbles": _bubbles,
-         "crt": _crt, "starburst": _starburst, "pixel": _pixel}
+         "crt": _crt, "starburst": _starburst, "pixel": _pixel, "aurora": _aurora, "newsdesk": _newsdesk,
+         "halftone": _halftone, "newsprint": _newsprint, "checker": _checker, "titlebar": _titlebar}
 
 
 # ------------------------------------------------------------------ programme cells
@@ -760,13 +987,13 @@ def text_glow(layer, s, color=None, radius=3.0, strength=2):
 EXTRA_CSS = {
     "retro_cable": """
 body { background-image: repeating-linear-gradient(0deg, #0000 0 2px, #00000033 2px 3px); }
-header.top { background: linear-gradient(180deg, #2a2ad0, #000058) !important; border-bottom: 3px solid #ff5555; }
+header.top { background: linear-gradient(180deg, #2a2ad0, #000058 60%) !important; border-right: 3px solid #ff5555; }
 .card, .btn, .eguide .prog { box-shadow: inset 2px 2px 0 #ffffff40, inset -2px -2px 0 #00000080; border-radius: 0 !important; }
 h1, h2, .brand { text-transform: uppercase; letter-spacing: .06em; }
 #banner, #controls, #guide, .np, .rbtn, .rocker, .keys button, #castpick .box { border-radius: 0 !important; box-shadow: inset 3px 3px 0 #ffffff33, inset -3px -3px 0 #0008; }
 """,
     "groovy70s": """
-header.top { background: linear-gradient(180deg, #f2b134 0 6px, #e0622a 6px 12px, #b0401e 12px 18px, #5c3419 18px) !important; padding-top: 26px !important; }
+header.top { background: linear-gradient(90deg, #5c3419 calc(100% - 18px), #b0401e calc(100% - 18px) calc(100% - 12px), #e0622a calc(100% - 12px) calc(100% - 6px), #f2b134 calc(100% - 6px)) !important; padding-right: 30px !important; }
 .card { border-radius: 22px; } .btn { border-radius: 99px; }
 h1 { font-style: italic; }
 #banner, #controls, #guide, .np { border-radius: 26px !important; }
@@ -780,7 +1007,7 @@ h1, h2, .brand, #banner .num, .gi .n { text-shadow: 0 0 12px #00e5ff99; letter-s
 #banner, #controls, #guide, .np, .volrow, .rocker { border-color: #00e5ff88 !important; box-shadow: 0 0 24px #00e5ff33, inset 0 0 24px #00e5ff14 !important; }
 """,
     "artdeco": """
-header.top { border-bottom: 2px solid #d4af37; box-shadow: 0 4px 0 #0c0b09, 0 5px 0 #d4af3788; }
+header.top { border-right: 2px solid #d4af37; box-shadow: 4px 0 0 #0c0b09, 5px 0 0 #d4af3788; }
 .card { border: 1px solid #d4af37; outline: 1px solid #d4af3755; outline-offset: -6px; border-radius: 0; }
 .btn { border-radius: 0; border-color: #d4af37; letter-spacing: .08em; text-transform: uppercase; font-size: 13px; }
 h1, h2, h3, .brand { text-transform: uppercase; letter-spacing: .14em; }
@@ -790,7 +1017,7 @@ h1 { text-align: left; border-bottom: 1px solid #d4af37; padding-bottom: 6px; }
 """,
     "memphis": """
 body { background-image: radial-gradient(#1e1b4b22 1.5px, transparent 1.5px); background-size: 22px 22px; }
-header.top { background: #fff !important; border-bottom: 3px solid #1e1b4b; }
+header.top { background: #fff !important; border-right: 3px solid #1e1b4b; }
 .card { border: 2.5px solid #1e1b4b; box-shadow: 6px 6px 0 #1e1b4b; border-radius: 18px; }
 .btn { border: 2px solid #1e1b4b; box-shadow: 3px 3px 0 #1e1b4b; border-radius: 99px; }
 .btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #1e1b4b; }
@@ -800,7 +1027,7 @@ input[type=text], input[type=number], input[type=password], input[type=url], sel
 """,
     "synthwave": """
 body { background: linear-gradient(180deg, #12041f 0%, #2a0845 55%, #12041f 100%) fixed; }
-header.top { background: linear-gradient(90deg, #ff2a6d33, #12041f 40%, #05d9e822) !important; border-bottom: 2px solid #ff2a6d; box-shadow: 0 0 22px #ff2a6d66; }
+header.top { background: linear-gradient(180deg, #3b0a5c, #12041f 70%) !important; border-right: 2px solid #ff2a6d; box-shadow: 0 0 22px #ff2a6d66; }
 h1, .brand { text-shadow: 0 0 14px #ff2a6d, 0 0 2px #fff; }
 .card { border-color: #ff2a6d66; box-shadow: 0 0 22px #ff2a6d22; }
 .btn.primary { background: linear-gradient(90deg, #ff2a6d, #05d9e8); color: #12041f; border: 0; }
@@ -810,7 +1037,7 @@ h1, .brand { text-shadow: 0 0 14px #ff2a6d, 0 0 2px #fff; }
     "teletext": """
 body { font-size: 20px !important; }
 * { border-radius: 0 !important; }
-header.top { background: #000 !important; border-bottom: 4px solid #0000ff; }
+header.top { background: #000 !important; border-right: 4px solid #0000ff; }
 .card { border: 0; border-top: 6px solid #0000ff; }
 h1 { background: #0000ff; color: #ffff00; padding: 4px 10px; display: inline-block; }
 h2 { color: #00ffff; } h3 { color: #00ff00 !important; }
@@ -818,7 +1045,7 @@ h2 { color: #00ffff; } h3 { color: #00ff00 !important; }
 .btn.primary { background: #ffff00; color: #000; }
 """,
     "tokyo": """
-header.top { background: #fff !important; border-bottom: 4px solid #e60033; box-shadow: 0 2px 0 #0068b7 inset; }
+header.top { background: #fff !important; border-right: 4px solid #e60033; box-shadow: -2px 0 0 #0068b7 inset; }
 .card { box-shadow: 0 1px 3px #0001, 0 4px 14px #0000000d; border-radius: 6px; }
 h1 { border-left: 6px solid #e60033; padding-left: 10px; }
 #banner { background: #ffffffee !important; border-left: 8px solid #e60033 !important; }
@@ -826,7 +1053,7 @@ h1 { border-left: 6px solid #e60033; padding-left: 10px; }
 """,
     "aero": """
 body { background: linear-gradient(180deg, #8fd3ff 0%, #dff3ff 45%, #f4fff0 100%) fixed; }
-header.top { background: linear-gradient(180deg, #ffffffcc, #bfe6ffcc) !important; backdrop-filter: blur(10px); border-bottom: 1px solid #ffffff; box-shadow: 0 2px 12px #1e90ff33; }
+header.top { background: linear-gradient(180deg, #ffffffcc, #bfe6ffcc) !important; backdrop-filter: blur(10px); border-right: 1px solid #ffffff; box-shadow: 2px 0 12px #1e90ff33; }
 .card { background: linear-gradient(180deg, #ffffffee, #f0f9ffcc); border: 1px solid #ffffff; box-shadow: 0 6px 22px #1e90ff26, inset 0 1px 0 #fff; border-radius: 16px; backdrop-filter: blur(8px); }
 .btn { background: linear-gradient(180deg, #ffffff, #d6efff 50%, #bfe4ff 51%, #e6f6ff); border-color: #8cc8f0; border-radius: 99px; color: #08324f; }
 .btn.primary { background: linear-gradient(180deg, #a6f08a, #4cc33a 50%, #36a826 51%, #7ad85e); border-color: #2e8f22; color: #fff; text-shadow: 0 1px 1px #0005; }
@@ -835,7 +1062,7 @@ header.top { background: linear-gradient(180deg, #ffffffcc, #bfe6ffcc) !importan
     "phosphor": """
 body { text-shadow: 0 0 6px #33ff6688; background-image: repeating-linear-gradient(0deg, #0000 0 2px, #00000066 2px 3px); }
 * { border-radius: 0 !important; }
-header.top { background: #020a03 !important; border-bottom: 1px dashed #33ff66; }
+header.top { background: #020a03 !important; border-right: 1px dashed #33ff66; }
 .card { border: 1px dashed #1f7a35; }
 .btn { background: transparent; border: 1px solid #33ff66; color: #7dff9a; }
 .btn.primary { background: #33ff66; color: #021006; text-shadow: none; }
@@ -843,18 +1070,102 @@ img { filter: grayscale(1) sepia(1) hue-rotate(70deg) saturate(3) brightness(.9)
 """,
     "atomic": """
 body { background-image: radial-gradient(circle at 20% 10%, #f2c14e18 0 2px, transparent 3px), radial-gradient(circle at 70% 60%, #e76f5118 0 2px, transparent 3px); background-size: 140px 140px, 90px 90px; }
-header.top { background: linear-gradient(90deg, #1f5450, #10302f) !important; border-bottom: 4px solid #f2c14e; }
+header.top { background: linear-gradient(180deg, #1f5450, #10302f) !important; border-right: 4px solid #f2c14e; }
 .card { border-radius: 28px 6px 28px 6px; border-color: #2e6b66; }
 .btn { border-radius: 99px; }
 .btn.primary { background: #e76f51; border-color: #e76f51; color: #fbf1dc; }
 #banner, .np { border-radius: 40px 8px 40px 8px !important; }
+""",
+    "streamline": """
+body { background: radial-gradient(1200px 600px at 85% -10%, #7c5cf02e, transparent 60%), radial-gradient(900px 500px at -10% 110%, #22d3ee1a, transparent 60%), #0b0b10 fixed; }
+header.top { background: #0e0e15cc !important; backdrop-filter: blur(16px); border-right: 1px solid #ffffff12; }
+.card, .stat { background: #15151dcc; border-color: #ffffff12; border-radius: 18px; }
+.btn { border-radius: 99px; border-color: #ffffff1a; }
+.btn.primary { background: linear-gradient(135deg, #c4b5fd, #8b5cf6); border: 0; color: #140b2b; }
+nav a { border-radius: 99px; }
+nav a.active::before { display: none; }
+#banner, #controls, #guide, .np, .volrow, #castpick .box, #subpick .box, #vizpick .box { border-color: #ffffff1a !important; }
+""",
+    "newsroom": """
+header.top { background: linear-gradient(180deg, #13285a, #0a1630 70%) !important; border-right: 0; box-shadow: inset -6px 0 0 #c8102e, inset -9px 0 0 #ffffff; }
+h1 { text-transform: uppercase; letter-spacing: .03em; font-size: 30px; border-left: 8px solid #e11d2e; padding-left: 12px; }
+h2, .brand { text-transform: uppercase; letter-spacing: .04em; }
+.card { border-radius: 4px; border-top: 3px solid #e11d2e; }
+.btn { border-radius: 3px; text-transform: uppercase; letter-spacing: .05em; font-size: 13px; }
+.stat > .ic { background: #e11d2e !important; color: #fff !important; border-radius: 3px; }
+#banner { border-radius: 4px !important; border-left: 10px solid #e11d2e !important; }
+#banner .ch .tag, .gi .tag { background: #e11d2e !important; color: #fff !important; }
+#guide header { background: linear-gradient(90deg, #c8102e, #13285a 45%) !important; }
+""",
+    "saturday": """
+body { background-image: radial-gradient(#ffffff1f 2px, transparent 2.5px); background-size: 24px 24px; }
+header.top { background: #2f86f0 !important; border-right: 4px solid #0b1533; }
+h1, h2 { text-shadow: 3px 3px 0 #0b1533; letter-spacing: .02em; }
+h1 { font-family: var(--font-display); font-weight: 400; font-size: 34px; }
+.card, .stat { border: 3px solid #0b1533; box-shadow: 6px 6px 0 #0b1533; border-radius: 18px; }
+.btn { border: 2.5px solid #0b1533; box-shadow: 3px 3px 0 #0b1533; border-radius: 99px; }
+.btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #0b1533; }
+.chan:hover { transform: rotate(-.4deg) translateY(-2px); }
+#banner, #controls, #guide, .np, .volrow, #castpick .box, #subpick .box, #vizpick .box { border: 3px solid #0b1533 !important; box-shadow: 8px 8px 0 #0b1533 !important; }
+""",
+    "newsprint": """
+body { background-image: radial-gradient(#1c1a1712 .8px, transparent 1px); background-size: 4px 4px; }
+header.top { background: #fffaf0 !important; border-right: 0; box-shadow: inset -3px 0 0 #1c1a17, inset -7px 0 0 #fffaf0, inset -8px 0 0 #1c1a17; }
+h1 { font-family: var(--font-display); font-size: 34px; border-bottom: 3px double #1c1a17; padding-bottom: 6px; }
+h2 { font-family: var(--font-display); }
+h3 { color: #c8102e; }
+.card, .stat { border: 1px solid #1c1a17; box-shadow: 3px 3px 0 #1c1a17; border-radius: 0; }
+.btn { border-radius: 0; border-color: #1c1a17; }
+.chan .acts { background: #f4ecdb; }
+nav a.active { background: #1c1a17; color: #fffaf0; } nav a.active .ic { color: #fffaf0; } nav a.active::before { display: none; }
+#banner, #guide, .np, #castpick .box, #subpick .box, #vizpick .box { border-radius: 0 !important; border: 2px solid #1c1a17 !important; box-shadow: 6px 6px 0 #1c1a17 !important; }
+#controls { border: 2px solid #1c1a17 !important; }
+""",
+    "diner": """
+body { background: linear-gradient(180deg, #140d12 0%, #1d0f19 70%, #140d12 100%) fixed; }
+header.top { background: linear-gradient(180deg, #2c1222, #140d12 70%) !important; border-right: 2px solid #ff4fa3; box-shadow: 0 0 24px #ff4fa355; }
+h1, .brand #station { font-family: var(--font-display); font-weight: 400; color: #ff4fa3; text-shadow: 0 0 6px #ff4fa3, 0 0 18px #ff4fa388; }
+h1 { font-size: 34px; }
+.card { border-color: #ff4fa340; box-shadow: 0 0 0 1px #3ff2d014, 0 10px 30px #0008; }
+.btn.primary { box-shadow: 0 0 14px #ff4fa388; }
+nav a.active .ic { filter: drop-shadow(0 0 4px #ff4fa3); }
+#banner, #controls, #guide, .np, .volrow { border-color: #ff4fa3 !important; box-shadow: 0 0 26px #ff4fa355 !important; }
+#banner .num, .gi .n { text-shadow: 0 0 10px #3ff2d0; }
+""",
+    "desktop95": """
+body { font-size: 14px; }
+* { border-radius: 0 !important; }
+header.top { background: #c0c0c0 !important; border-right: 0; box-shadow: inset -1px 0 0 #000, inset -2px 0 0 #808080, inset 1px 1px 0 #fff; color: #000; }
+.brand { color: #000080; } .sidefoot .ver { color: #000; }
+nav a { color: #000; } nav a:hover { background: #d4d0c8; color: #000; } nav a.active { background: #000080; color: #fff; } nav a.active .ic { color: #fff; } nav a.active::before { display: none; }
+.card, .stat, .health { background: #c0c0c0; border: 0; box-shadow: inset -1px -1px 0 #000, inset 1px 1px 0 #fff, inset -2px -2px 0 #808080, inset 2px 2px 0 #dfdfdf; }
+.card > h2:first-child { margin: -20px -20px 14px; padding: 4px 8px; background: linear-gradient(90deg, #000080, #1084d0); color: #fff; font-size: 14px; }
+.btn { background: #c0c0c0; color: #000; border: 0; box-shadow: inset -1px -1px 0 #000, inset 1px 1px 0 #fff, inset -2px -2px 0 #808080, inset 2px 2px 0 #dfdfdf; }
+.btn:hover { background: #d4d0c8; }
+.btn:active { box-shadow: inset 1px 1px 0 #000, inset -1px -1px 0 #fff, inset 2px 2px 0 #808080; }
+.btn.primary { background: #c0c0c0; color: #000; outline: 1px solid #000; outline-offset: -1px; font-weight: 700; }
+.btn.danger { color: #c00000; background: #c0c0c0; }
+input[type=text], input[type=number], input[type=password], input[type=url], input[type=search], select, textarea { border: 0; box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #fff, inset 2px 2px 0 #000, inset -2px -2px 0 #dfdfdf; }
+h1 { color: #fff; text-shadow: 1px 1px 0 #000; }
+.pagehead .sub, main > .sub, main > p.sub, .row > .sub { color: #fff; }
+.chan .acts { background: #c0c0c0; }
+.seg { background: #c0c0c0; box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #fff; border: 0; } .seg button { color: #000; } .seg button.on { background: #fff; color: #000; box-shadow: inset 1px 1px 0 #808080; }
+.mbar { background: #c0c0c0 !important; }
+#banner, #guide, .np, #castpick .box, #subpick .box, #vizpick .box, #controls { background: #c0c0c0 !important; color: #000 !important; border: 0 !important; box-shadow: inset -1px -1px 0 #000, inset 1px 1px 0 #fff, inset -2px -2px 0 #808080, inset 2px 2px 0 #dfdfdf, 6px 6px 0 #0006 !important; }
+#guide header { background: linear-gradient(90deg, #000080, #1084d0) !important; color: #fff !important; }
+#guide header span, #guide header .hint { color: #fff !important; }
+.gi.sel { background: #000080 !important; color: #fff !important; } .gi.sel small, .gi.sel .n, .gi.sel .nx small:first-child { color: #dfe7ff !important; }
+.gi.sel .tag { background: #fff !important; color: #000080 !important; }
+#controls button:focus, #controls button:focus-visible { transform: none !important; box-shadow: inset 1px 1px 0 #000, inset -1px -1px 0 #fff !important; }
+#controls button:focus span, #controls button:focus-visible span { color: #fff !important; }
+#controls button span { color: #000 !important; }
 """,
     "arcade": """
 body { font-size: 19px !important; }
 * { border-radius: 0 !important; }
 .card, .btn, input, select, textarea { border-width: 3px !important; border-style: solid; box-shadow: 4px 4px 0 #000; }
 .btn.primary { background: #f8b800; color: #000; border-color: #000; }
-h1, h2, .brand, nav a { font-family: var(--font-display) !important; font-size: 13px !important; line-height: 1.8; }
+h1, h2, .brand, nav a { font-family: var(--font-display) !important; font-size: 12px !important; line-height: 1.8; }
 h1 { font-size: 18px !important; color: #f8b800; }
 #banner, #controls, #guide, .np { border: 4px solid #fcfcfc !important; box-shadow: 6px 6px 0 #000 !important; }
 """,
@@ -876,6 +1187,7 @@ def css(T, ui_font=None):
         "--text": h["text"], "--muted": h["muted"], "--accent": h["accent"], "--blue": h["accent2"],
         "--on-accent": h["on_accent"], "--red": h["now"], "--input": h["input"],
         "--head-bg": f"linear-gradient(90deg, {h['head1']}, {h.get('page', h['bg'])})",
+        "--head1": h["head1"], "--head2": h["head2"],
         "--cell": h["cells"][0], "--cell2": h["cells"][1 % len(h["cells"])], "--cell-text": h["cell_text"],
         "--chan": h["chan"], "--chan-text": h["chan_text"], "--timebar": h["timebar"], "--timebar-text": h["timebar_text"],
         "--font": fontlib.css_family(ui), "--font-display": fontlib.css_family(T.font("display")),

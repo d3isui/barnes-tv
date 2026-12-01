@@ -134,7 +134,7 @@ IP. You can pin that address under **Settings → Address Jellyfin uses to reach
 
 ### Find your way around the admin page
 
-The admin page is at `http://<broadcast-server>:8420`. The top menu has:
+The admin page is at `http://<broadcast-server>:8420`. The menu down the left side has:
 
 - **Channels**: every channel, with what's on now. This is where you add and edit channels.
 - **Guide**: a grid of what's on across all channels.
@@ -144,9 +144,21 @@ The admin page is at `http://<broadcast-server>:8420`. The top menu has:
   [other ways to watch](#in-jellyfin-and-other-apps).
 - **Appearance**: [themes, fonts and branding](#making-it-yours).
 - **Settings**: see the [Settings reference](#settings-reference).
-- **📱 Remote** opens the [phone remote](#phone-remote), and **▶ Watch TV** opens the [TV page](#in-a-browser).
+- **Watch TV** opens the [TV page](#in-a-browser), and **Phone remote** opens the [phone remote](#phone-remote).
 
-The version number next to the station name is the server's version. After you update the server, an open admin
+Above those two buttons, a small status panel shows whether Jellyfin is connected, how many channels are streaming
+right now and which video encoder is in use. Under them is the server's version number.
+
+On a phone or a narrow window, the menu folds away: tap **☰** at the top left to open it, and tap outside it (or press
+**Esc**) to close it. Every page works on a phone.
+
+Pop-up windows (casting, editing a profile, importing a channel and so on) close with **Esc**, the same as clicking
+their **Close** or **Cancel** button. Everything can be reached with the keyboard: **Tab** moves between buttons and
+fields, with a highlight showing where you are.
+
+<p align="center"><img src="docs/screenshots/admin-phone.png" alt="The admin page on a phone, with the menu open" width="420"></p>
+
+The version number in the menu is the server's version. After you update the server, an open admin
 page reloads itself the next time you change pages, or shows a note asking you to reload if you have unsaved changes.
 
 ---
@@ -156,12 +168,21 @@ page reloads itself the next time you change pages, or shows a note asking you t
 ### The channel list
 
 **Channels** lists every channel with its logo and what's on now. **+ New channel** creates one and opens it in the
-editor. For each channel:
+editor, and **Import** adds a channel someone [shared](#sharing-a-channel) with you.
+
+Along the top, three tiles sum things up: how many channels are on the air, how many people are watching right now,
+and whether every channel is healthy (a channel that's encoding too slowly, or has nothing scheduled, is counted
+there). Under them:
+
+- **Find a channel or show**: type to narrow the list by channel number, name, group or what's on now.
+- **All / Watching / Music / Kids / Off the air**: show only those channels. The numbers are how many of each.
+
+For each channel:
 
 - **Edit** opens the [channel editor](#the-channel-editor).
 - **Watch** opens the channel on the [TV page](#in-a-browser).
-- **Cast…** sends it to a [Chromecast](#casting-to-a-chromecast).
-- **Copy stream URL** copies the channel's direct stream address, for VLC or any other player.
+- **Cast** sends it to a [Chromecast](#casting-to-a-chromecast).
+- **URL** copies the channel's direct stream address, for VLC or any other player.
 
 The **TV Guide** channel (channel 1) exists from the start. You can add a [weather channel](#the-weather-channel) by
 setting a new channel's **Type** to **Weather channel**.
@@ -843,7 +864,12 @@ these controls:
 - **C**: cast
 
 Moving the mouse shows the control bar: Ch −/+, Guide, Info, Sound, Screen off, Subtitles, Skip, your profile, the
-volume slider, Cast and Full screen. On a phone, tap the picture to show it (Guide, Info, Screen off, Subtitles, Skip,
+volume slider, Cast and Full screen.
+
+The **info banner** shows the channel number and logo, what's on with a progress bar between its start and end times,
+the time, and what's **up next**. In the **guide**, the channel you're watching is marked **WATCHING** with a bar down
+its left edge, the highlighted row has a bright outline, and every show has a small bar showing how far into it the
+channel is. On a phone, tap the picture to show it (Guide, Info, Screen off, Subtitles, Skip,
 Cast) and swipe up or down to change channel. Playing video in the browser needs Chrome, Edge, Firefox or desktop Safari. iPhones can't play these streams
 in a browser, but they can still cast and act as the remote.
 
@@ -1111,10 +1137,23 @@ determined adult on your network: anyone who finds the Jellyfin playlist address
 
 ### Themes
 
-There are 13 built-in station themes: Barnes Classic, Retro Cable, Groovy '70s, Sleek Futuristic, Art Deco, Corporate
-Memphis, Synthwave, Teletext, Tokyo Broadcast, Frutiger Aero, Green Phosphor, Atomic Age and 8-Bit Arcade. Each one
-restyles the guide channel, the weather channel, the "Up Next" and standby cards, the "Up next" banner, the admin page,
-the TV page and the phone remote.
+There are 19 built-in station themes: Barnes Classic, Retro Cable, Groovy '70s, Sleek Futuristic, Art Deco, Corporate
+Memphis, Synthwave, Teletext, Tokyo Broadcast, Frutiger Aero, Green Phosphor, Atomic Age, 8-Bit Arcade, Streamline,
+Newsroom, Saturday Morning, TV Listings, Neon Diner and Desktop '95. Each one restyles the guide channel, the weather
+channel, the "Up Next" and standby cards, the "Up next" banner, the admin page, the TV page and the phone remote.
+
+The newest six:
+
+| Theme | The look |
+| --- | --- |
+| **Streamline** | A modern streaming app: near-black, soft violet light, rounded cards and clean Outfit type |
+| **Newsroom** | A network news desk: navy and red, lower-third stripes, condensed Oswald headlines |
+| **Saturday Morning** | A cartoon block: sky blue, candy-coloured boxes with fat black outlines, halftone dots and zaps |
+| **TV Listings** | The weekly TV magazine: cream newsprint, black rules and a bold serif (light theme) |
+| **Neon Diner** | Late night at the diner: pink and mint neon, a checkerboard floor and script lettering |
+| **Desktop '95** | A mid-'90s computer: teal wallpaper, grey bevelled windows and navy title bars (light theme) |
+
+<p align="center"><img src="docs/screenshots/themes-new.jpg" alt="The guide channel in Streamline, Newsroom, Saturday Morning, TV Listings, Neon Diner and Desktop '95" width="860"></p>
 
 Open **Appearance** in the admin page. Click a theme to preview it: the admin page restyles itself immediately, and
 you see a guide channel frame and an "Up Next" card in that theme. Click **Save** to apply it. A running guide
@@ -1143,7 +1182,7 @@ theme it's showing within a few seconds. Deleting a theme sends anything that us
 
 ### Fonts
 
-22 fonts are bundled, and you can add your own.
+29 fonts are bundled, and you can add your own.
 
 - **Your own fonts:** drop `.ttf` or `.otf` files into the `fonts` folder inside the data folder (the Appearance page
   shows the exact path), then reload the page. They're listed under "Your fonts" in every font menu.

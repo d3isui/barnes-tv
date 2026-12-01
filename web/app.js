@@ -5,6 +5,54 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const view = $("#view");
+// the shell: icons on the nav and sidebar buttons, the phone menu, emoji -> icons on every page
+$$("[data-ic]").forEach((el) => el.insertAdjacentHTML("afterbegin", ic(el.dataset.ic)));
+if (window.iconWatch) iconWatch(document.body);
+const menuOpen = (open) => {
+  document.body.classList.toggle("menu", open);
+  $("#menubtn").setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) { const a = $("nav a.active") || $("nav a"); if (a) a.focus(); }
+};
+$("#menubtn").onclick = () => menuOpen(!document.body.classList.contains("menu"));
+$("#scrim").onclick = () => menuOpen(false);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("menu")) { menuOpen(false); $("#menubtn").focus(); } });
+$$("nav a").forEach((a) => a.addEventListener("click", () => menuOpen(false)));
+// pop-up dialogs (all made the same way: a full-screen backdrop holding a card): announce them, move focus in,
+// and let Escape close the top one through its own Close / Cancel button so each dialog's own clean-up runs
+const isDialog = (el) => el && el.nodeType === 1 && el.parentNode === document.body && el.querySelector(".card")
+  && (el.classList.contains("modal-wrap") || /inset:\s*0/.test(el.getAttribute("style") || ""));
+new MutationObserver((muts) => muts.forEach((m) => m.addedNodes.forEach((el) => {
+  if (!isDialog(el)) return;
+  el.classList.add("modal-wrap");
+  const card = el.querySelector(".card");
+  card.setAttribute("role", "dialog"); card.setAttribute("aria-modal", "true");
+  const h = card.querySelector("h2, h1"); if (h) { h.id = h.id || "dlg" + Date.now(); card.setAttribute("aria-labelledby", h.id); }
+  requestAnimationFrame(() => {
+    if (card.contains(document.activeElement)) return;
+    const f = card.querySelector("input:not([type=hidden]):not([disabled]), select, textarea, button:not([disabled]), a[href]");
+    if (f) f.focus({ preventScroll: true });
+  });
+}))).observe(document.body, { childList: true });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const dlg = [...document.body.children].filter(isDialog).pop();
+  if (!dlg) return;
+  e.preventDefault(); e.stopPropagation();
+  const btn = [...dlg.querySelectorAll("button")].find((b) => /^(close|cancel|done|not now|no)$/i.test(b.textContent.trim()) || /(close|cancel)$/i.test(b.id));
+  if (btn) btn.click(); else dlg.remove();
+}, true);
+function drawHealth() {
+  const el = $("#health");
+  if (!el) return;
+  if (!STATUS) { el.innerHTML = `<div class="hl"><span class="dot bad"></span><b>Can't reach the server</b></div>`; return; }
+  const live = Object.keys(STATUS.sessions || {}).length;
+  const enc = STATUS.encoder || {};
+  const encName = { libx264: "CPU (x264)", h264_nvenc: "NVIDIA", h264_qsv: "Intel Quick Sync", h264_vaapi: "VAAPI", h264_amf: "AMD AMF",
+    h264_videotoolbox: "Apple", h264_v4l2m2m: "V4L2" }[enc.using] || enc.using || "";
+  el.innerHTML = `<div class="hl" title="Jellyfin"><span class="dot ${STATUS.configured ? "on" : "warn"}"></span><b>${STATUS.configured ? "Jellyfin connected" : "Jellyfin not set up"}</b></div>
+    <div class="hl" title="Channels streaming right now"><span class="dot ${live ? "live" : ""}"></span><b>${live ? `${live} channel${live > 1 ? "s" : ""} streaming` : "Nothing streaming"}</b></div>
+    ${encName ? `<div class="hl" title="Video encoder${enc.problem ? ": " + esc(enc.problem) : ""}"><span class="dot ${enc.problem ? "warn" : "on"}"></span><b>${esc(encName)}</b></div>` : ""}`;
+}
 
 function unlockTok() {
   try { const u = JSON.parse(localStorage.getItem("jfb-unlock") || "null"); return u && u.until * 1000 > Date.now() ? u.token : ""; } catch { return ""; }
@@ -168,8 +216,9 @@ function checkPageVersion(v) {
 }
 async function loadStatus() {
   try { STATUS = await api("GET", "status"); } catch (e) { STATUS = null; }
-  if (STATUS) { $("#ver").textContent = "v" + STATUS.version; checkPageVersion(STATUS.version); }
-  if (STATUS && STATUS.brand) { Object.assign(BRAND, STATUS.brand); $("#station").textContent = BRAND.name; }
+  if (STATUS) { $("#ver").textContent = "Version " + STATUS.version; checkPageVersion(STATUS.version); }
+  if (STATUS && STATUS.brand) { Object.assign(BRAND, STATUS.brand); $("#station").textContent = BRAND.name; $("#mtitle").textContent = BRAND.short || BRAND.name; }
+  drawHealth();
   return STATUS;
 }
 
@@ -185,8 +234,9 @@ async function route() {
   const [name, arg] = location.hash.replace(/^#\//, "").split("/");
   const fn = routes[name] || showChannels;
   const navName = name === "channel" ? "channels" : name === "bumper" ? "bumpers" : name === "theme" ? "appearance" : name || "channels";
-  $$("nav a").forEach((a) => a.classList.toggle("active", a.dataset.nav === navName));
-  view.innerHTML = '<p class="muted">Loading…</p>';
+  $$("nav a").forEach((a) => { a.classList.toggle("active", a.dataset.nav === navName); a.toggleAttribute("aria-current", a.dataset.nav === navName); });
+  view.innerHTML = '<p class="muted"><span class="spin"></span> Loading…</p>';
+  view.style.animation = "none"; void view.offsetWidth; view.style.animation = "";
   try { await fn(arg); } catch (e) { view.innerHTML = `<div class="card"><h2>Something went wrong</h2><p>${esc(e.message)}</p></div>`; }
 }
 window.addEventListener("hashchange", route);
@@ -196,6 +246,10 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) load
 window.addEventListener("beforeunload", (e) => { if (leaveGuard && !leaveGuard(true)) { e.preventDefault(); e.returnValue = ""; } });
 
 // --------------------------------------------------------------------------- channels list
+let chanFilter = sessionStorage.getItem("jfb-cf") || "all", chanSearch = "";
+const CHAN_FILTERS = [["all", "All"], ["watching", "Watching"], ["music", "Music"], ["kids", "Kids"], ["off", "Off the air"]];
+const chanMatch = (f, c) => f === "all" || (f === "watching" && c.session && c.session.viewers > 0) || (f === "music" && (c.music || {}).enabled)
+  || (f === "kids" && c.kids) || (f === "off" && !c.enabled);
 async function showChannels() {
   const st = await loadStatus();
   if (st && !st.configured) {
@@ -204,22 +258,50 @@ async function showChannels() {
       <p>First, connect to your Jellyfin server.</p><a class="btn primary" href="#/settings">Open Settings</a></div>`;
     return;
   }
-  const render = async () => {
-    const chans = await api("GET", "channels");
-    view.innerHTML = `<div class="row" style="margin-bottom:16px"><h1 style="margin:0">Channels</h1><span class="spacer"></span>
-      <input type="file" id="imp_file" accept=".json,application/json" style="display:none">
-      <button class="btn" id="imp" title="Add a channel someone shared with you">⬆ Import channel</button>
-      <button class="btn primary" id="new">+ New channel</button></div>
-      <div class="grid">${chans.map(card).join("")}</div>`;
-    $("#imp").onclick = () => $("#imp_file").click();
-    $("#imp_file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importDialog(f); };
-    $("#new").onclick = async () => {
-      const ch = await api("POST", "channels", { name: "New Channel" });
-      location.hash = "#/channel/" + ch.id;
-    };
+  let chans = [];
+  const drawGrid = () => {
+    const q = chanSearch.trim().toLowerCase();
+    const shown = chans.filter((c) => chanMatch(chanFilter, c) && (!q || `${c.number} ${c.name} ${c.group || ""} ${c.now ? c.now.title : ""}`.toLowerCase().includes(q)));
+    $("#cgrid").innerHTML = shown.map(card).join("") || `<div class="noresults">No channels match${q ? ` “${esc(chanSearch)}”` : ""}.</div>`;
+    $$(".seg [data-cf]").forEach((b) => { b.classList.toggle("on", b.dataset.cf === chanFilter); b.setAttribute("aria-pressed", b.dataset.cf === chanFilter ? "true" : "false"); });
     $$("[data-copy]").forEach((b) => (b.onclick = () => copy(b.dataset.copy)));
     $$("[data-cast]").forEach((b) => (b.onclick = () => castDialog(b.dataset.cast, b.dataset.name)));
     $$("[data-viewers]").forEach((b) => (b.onclick = () => viewersDialog(b.dataset.viewers, b.dataset.name)));
+  };
+  const drawStats = () => {
+    const on = chans.filter((c) => c.enabled).length;
+    const viewers = chans.reduce((n, c) => n + (c.session ? c.session.viewers || 0 : 0), 0);
+    const watching = chans.filter((c) => c.session && c.session.viewers > 0).length;
+    const slow = chans.filter((c) => c.session && c.session.speed && c.session.speed < 0.95).length;
+    const broken = chans.filter((c) => c.enabled && c.type !== "guide" && c.type !== "weather" && !c.now).length;
+    $("#cstats").innerHTML = `
+      <div class="stat">${ic("tv")}<div><div class="v">${on} <span class="sub">of ${chans.length}</span></div><div class="l">On the air</div></div></div>
+      <div class="stat ${viewers ? "live" : ""}">${ic("eye")}<div><div class="v">${viewers}</div><div class="l">${viewers === 1 ? "Viewer" : "Viewers"} now${watching ? ` · ${watching} channel${watching > 1 ? "s" : ""}` : ""}</div></div></div>
+      <div class="stat ${slow || broken ? "warn" : ""}">${ic(slow || broken ? "warn" : "ok")}<div><div class="v">${slow || broken ? slow + broken : "All good"}</div>
+        <div class="l">${slow ? `${slow} encoding slowly` : broken ? `${broken} with nothing scheduled` : "Every channel is healthy"}</div></div></div>`;
+    $$(".seg [data-cf]").forEach((b) => { const n = chans.filter((c) => chanMatch(b.dataset.cf, c)).length; $(".n", b).textContent = n; });
+  };
+  const render = async () => {
+    chans = await api("GET", "channels");
+    if (!$("#cgrid")) {
+      view.innerHTML = `<div class="pagehead"><h1>Channels</h1>
+        <input type="file" id="imp_file" accept=".json,application/json" style="display:none">
+        <button class="btn" id="imp" title="Add a channel someone shared with you">${ic("upload")} Import</button>
+        <button class="btn primary" id="new">${ic("plus")} New channel</button></div>
+        <div class="stats" id="cstats"></div>
+        <div class="filterbar"><label class="search">${ic("search")}<input type="search" id="csearch" placeholder="Find a channel or show" aria-label="Find a channel or show" value="${esc(chanSearch)}"></label>
+          <div class="seg" role="group" aria-label="Show">${CHAN_FILTERS.map(([k, l]) => `<button data-cf="${k}">${l} <span class="n"></span></button>`).join("")}</div></div>
+        <div class="grid" id="cgrid"></div>`;
+      $("#imp").onclick = () => $("#imp_file").click();
+      $("#imp_file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importDialog(f); };
+      $("#new").onclick = async () => {
+        const ch = await api("POST", "channels", { name: "New Channel" });
+        location.hash = "#/channel/" + ch.id;
+      };
+      $("#csearch").oninput = (e) => { chanSearch = e.target.value; drawGrid(); };
+      $$(".seg [data-cf]").forEach((b) => (b.onclick = () => { chanFilter = b.dataset.cf; sessionStorage.setItem("jfb-cf", chanFilter); drawGrid(); }));
+    }
+    drawStats(); drawGrid();
   };
   await render();
   timer = setInterval(() => { if (!document.hidden && !$("input:focus")) render(); }, 15000);
@@ -230,28 +312,31 @@ function card(c) {
   const pct = now ? Math.min(100, Math.max(0, ((Date.now() / 1000 - now.start) / (now.end - now.start)) * 100)) : 0;
   const live = c.session && c.session.viewers > 0;
   let body;
-  if (c.type === "guide") body = `<div class="sub">Scrolling program guide for every channel${c.music_path ? " with music" : ""}.</div>`;
-  if (c.type === "weather") body = `<div class="now">🌤 ${esc(c.now ? c.now.subtitle : "Local weather")}</div><div class="sub">Forecast, radar and alerts${c.music_path ? " with music" : ""}.</div>`;
+  if (c.type === "guide") body = `<div class="now">Program guide</div><div class="sub">Scrolls through what's on every channel${c.music_path ? ", with music" : ""}.</div>`;
+  else if (c.type === "weather") body = `<div class="now">🌤 ${esc(c.now ? c.now.subtitle : "Local weather")}</div><div class="sub">Forecast, radar and alerts${c.music_path ? ", with music" : ""}.</div>`;
   else if (now) body = `<div><div class="now">${esc(now.title)}</div><div class="sub">${esc(now.subtitle || "")}</div></div>
-      <div class="progress"><div style="width:${pct}%"></div></div>
-      <div class="sub">${fmtTime(now.start)} – ${fmtTime(now.end)}${nx ? ` · Next: <b>${esc(nx.title)}</b> at ${fmtTime(nx.start)}` : ""}</div>`;
-  else body = `<div class="sub">${esc(c.error || "No schedule yet — add sources.")}</div>`;
+      <div class="progress" role="progressbar" aria-label="How far into this show" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div>
+      <div class="times"><span>${fmtTime(now.start)}</span><span>${fmtTime(now.end)}</span></div>
+      ${nx ? `<div class="nextup">Next: <b>${esc(nx.title)}</b> at ${fmtTime(nx.start)}</div>` : ""}`;
+  else body = `<div class="sub">${esc(c.error || "Nothing scheduled yet. Add shows under Edit → Scheduling.")}</div>`;
   const pool = c.pool ? `<span class="sub">${c.pool.items} items · ${c.pool.hours} h${c.pool.fillers ? ` · ${c.pool.fillers} fillers` : ""}</span>` : "";
-  return `<div class="card chan">
-    <div class="head"><img class="logo" src="${c.logo_url}" alt=""><span class="num">${esc(c.number)}</span>
-      <div style="flex:1;min-width:0"><div class="name">${esc(c.name)}</div>
-      <div class="row" style="gap:6px">${c.type === "guide" ? '<span class="badge">Guide</span>' : c.type === "weather" ? '<span class="badge">Weather</span>' : ""}
-      ${c.kids ? '<span class="badge" style="color:var(--green);border-color:var(--green)">🧸 Kids</span>' : c.locked ? '<span class="badge">🔒 Locked</span>' : ""}
+  const label = esc(c.number + " " + c.name);
+  return `<article class="card chan${c.enabled ? "" : " off"}">
+    <div class="head"><img class="logo" src="${c.logo_url}" alt="">
+      <div style="flex:1;min-width:0"><div class="num">CH ${esc(c.number)}</div><div class="name" title="${esc(c.name)}">${esc(c.name)}</div>
+      <div class="tags">${c.type === "guide" ? '<span class="badge">Guide</span>' : c.type === "weather" ? '<span class="badge">Weather</span>' : ""}
+      ${c.kids ? '<span class="badge" style="color:var(--green);border-color:color-mix(in srgb,var(--green) 60%,transparent)">🧸 Kids</span>' : c.locked ? '<span class="badge">🔒 Locked</span>' : ""}
       ${(c.music || {}).enabled ? '<span class="badge">🎵 Music</span>' : ""}
-      ${c.enabled ? "" : '<span class="badge off">Off</span>'}${live ? `<button class="badge live" data-viewers="${c.id}" data-name="${esc(c.number + " " + c.name)}" title="Who's watching?">● ${c.session.viewers} watching</button>` : ""}${pool}</div></div></div>
-    ${c.session && c.session.speed && c.session.speed < 0.95 ? `<div class="sub" style="color:var(--red)">⚠ Encoding at only ${c.session.speed}× real time — viewers will buffer. Try a faster preset, 720p, or a GPU encoder in Settings.</div>` : ""}
+      ${c.enabled ? "" : '<span class="badge off">Off the air</span>'}${live ? `<button class="badge live" data-viewers="${c.id}" data-name="${label}" title="Who's watching?"><span class="dot live" style="width:7px;height:7px;box-shadow:none"></span> ${c.session.viewers} watching</button>` : ""}${pool}</div></div></div>
+    <div class="body">
+    ${c.session && c.session.speed && c.session.speed < 0.95 ? `<div class="sub" style="color:var(--red)">⚠ Encoding at only ${c.session.speed}× real time, so viewers will buffer. Try a faster preset, 720p, or a GPU encoder in Settings.</div>` : ""}
     ${body}
-    ${c.pool && c.pool.error ? `<div class="sub" style="color:var(--red)">${esc(c.pool.error)}</div>` : ""}
-    <div class="row"><a class="btn small" href="#/channel/${c.id}">Edit</a>
-      <a class="btn small" href="/tv#${encodeURIComponent(c.number)}" target="_blank">Watch</a>
-      <button class="btn small" data-cast="${c.id}" data-name="${esc(c.number + " " + c.name)}">Cast…</button>
-      <button class="btn small" data-copy="${esc(c.stream_url)}">Copy stream URL</button></div>
-  </div>`;
+    ${c.pool && c.pool.error ? `<div class="sub" style="color:var(--red)">${esc(c.pool.error)}</div>` : ""}</div>
+    <div class="acts"><a class="btn small" href="#/channel/${c.id}" aria-label="Edit ${label}">${ic("edit")} Edit</a>
+      <a class="btn small" href="/tv#${encodeURIComponent(c.number)}" target="_blank" aria-label="Watch ${label}">${ic("play")} Watch</a>
+      <button class="btn small" data-cast="${c.id}" data-name="${label}" aria-label="Cast ${label}">${ic("cast")} Cast</button>
+      <button class="btn small" data-copy="${esc(c.stream_url)}" title="Copy this channel's stream address" aria-label="Copy the stream address of ${label}">${ic("copy")} URL</button></div>
+  </article>`;
 }
 
 // --------------------------------------------------------------------------- who's watching
@@ -1740,7 +1825,7 @@ async function showAppearance() {
   const brandRefresh = async (b) => {
     Object.assign(BRAND, b);
     $("#station").textContent = BRAND.name;
-    $(".top .brand img").src = `/brand/mark.png?v=${BRAND.version}`;
+    $$(".brand img, .mbar .mark").forEach((im) => (im.src = `/brand/mark.png?v=${BRAND.version}`));
     $$("[data-brandrm]").forEach((x) => (x.disabled = !(BRAND.custom && BRAND.custom[x.dataset.brandrm])));
     $("#br_recolor").checked = !!BRAND.recolor;
     brandImgs(); apply();
@@ -2547,7 +2632,7 @@ async function showConnect() {
     <div class="row" style="align-items:flex-start;gap:28px">
       <div class="stack" style="align-items:center;gap:6px"><div class="qr" data-qr="${esc(base + "/app")}"></div><b>TV app</b></div>
       <div style="flex:1;min-width:260px"><p style="margin-top:0">Install the <b>${esc(BRAND.short)}</b> app on a Google TV Streamer, Chromecast with Google TV or any
-        Android TV and watch with the <b>TV remote</b>: ▲▼ change channel, OK opens the guide, ◀ last channel, Back closes.</p>
+        Android TV and watch with the <b>TV remote</b>: ▲▼ change channel, OK opens the menu (guide, info, subtitles, skip and more), ◀ last channel, ▶ what's on, Back closes.</p>
         <p>Install instructions and the download: ${c("TV app page", base + "/app")}</p></div></div></div>
   <div class="card"><h2>On your phone</h2>
     <div class="row" style="align-items:flex-start;gap:28px">

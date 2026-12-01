@@ -9,6 +9,12 @@ const REMOTE_ONLY = document.body.classList.contains("mode-remote");
 // running inside the Barnes TV app on a Google TV / Android TV box: driven by the TV remote, no mouse or touch
 const APP = new URLSearchParams(location.search).has("app");
 if (APP) document.body.classList.add("app");
+// one icon set everywhere: fill the menu-bar icons and swap the page's remaining emoji for icons
+if (window.ic) {
+  $$("[data-ic]").forEach((el) => (el.innerHTML = ic(el.dataset.ic)));
+  $("#muteicon").innerHTML = ic("volume"); $("#volicon").innerHTML = ic("volume");
+  iconify(document.body);
+} else window.ic = () => "";
 const video = $("#v");
 let castDev = null;
 let channels = [], idx = 0, player = null, on = false, digits = "", digitTimer, osdTimer, bannerTimer, uiTimer, retryTimer, gsel = 0;
@@ -252,7 +258,7 @@ function showVol() {
   const pct = Math.round(level * 100);
   $("#volbar").style.width = (muted ? 0 : pct) + "%";
   $("#volnum").textContent = muted ? "MUTE" : pct;
-  $("#volicon").textContent = muted || pct === 0 ? "🔇" : pct < 40 ? "🔈" : pct < 75 ? "🔉" : "🔊";
+  $("#volicon").innerHTML = ic(muted || pct === 0 ? "mute" : pct < 50 ? "volumelow" : "volume");
   $("#vol").classList.add("on");
   clearTimeout(volTimer);
   volTimer = setTimeout(() => $("#vol").classList.remove("on"), 1800);
@@ -260,7 +266,7 @@ function showVol() {
   if (castDev) $("#castvol").value = pct; else $("#localvol").value = pct;
 }
 function updateMuteIcons() {
-  $("#muteicon").textContent = video.muted ? "🔇" : "🔊";
+  $("#muteicon").innerHTML = ic(video.muted ? "mute" : "volume");
   $("#castmute").classList.toggle("on", castVolume.muted);
 }
 function setLocalVolume(v) {
@@ -386,8 +392,8 @@ async function openCastPicker() {
   const chName = (id) => { const c = channels.find((x) => x.id === id); return c ? `${c.number} ${c.name}` : "a channel"; };
   $("#casthint").textContent = d.devices.length ? (REMOTE_ONLY ? "Pick the TV to control." : "Pick a TV. This page becomes the remote.") :
     "No Chromecasts found. Make sure the TV is on and on the same network, or add its IP address under Settings → Chromecast in the admin page.";
-  $("#castlist").innerHTML = (castDev && !REMOTE_ONLY ? `<button class="dev" data-stop="1">📱 Watch on this device<small>Stops casting to ${esc(castDev.name)}</small></button>` : "") +
-    d.devices.map((x) => `<button class="dev ${castDev && castDev.id === x.id ? "on" : ""}" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-ch="${esc(x.channel || "")}">📺 ${esc(x.name)}
+  $("#castlist").innerHTML = (castDev && !REMOTE_ONLY ? `<button class="dev" data-stop="1">${ic("phone")} Watch on this device<small>Stops casting to ${esc(castDev.name)}</small></button>` : "") +
+    d.devices.map((x) => `<button class="dev ${castDev && castDev.id === x.id ? "on" : ""}" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-ch="${esc(x.channel || "")}">${ic("cast")} ${esc(x.name)}
       <small>${x.channel ? `Showing ${esc(chName(x.channel))} — tap to control it` : `${esc(x.model || "")} · tap to start ${esc(channels[idx] ? channels[idx].number + " " + channels[idx].name : "watching")}`}</small></button>`).join("");
   $$("#castlist .dev").forEach((b) => (b.onclick = async () => {
     haptic();
@@ -458,13 +464,16 @@ async function showBanner(refresh) {
 function drawBanner(ch, keepTimer) {
   const n = ch.now, nx = ch.next, now = Date.now() / 1000;
   const pct = n ? Math.min(100, Math.max(0, ((now - n.start) / (n.end - n.start)) * 100)) : 0;
-  $("#banner").innerHTML = `<div class="num">${esc(ch.number)}</div><img src="${ch.logo_url}" alt="">
-    <div style="flex:1;min-width:0">
-      <div class="s">${esc(ch.name)}</div>
-      <div class="t">${esc(ch.type === "guide" ? "Program Guide" : n ? n.title : "Off the air")}</div>
+  const guideCh = ch.type === "guide";
+  $("#banner").innerHTML = `<div class="bl"><div class="num">${esc(ch.number)}</div><img src="${ch.logo_url}" alt=""></div>
+    <div style="min-width:0">
+      <div class="ch">${n || guideCh ? '<span class="tag">NOW</span>' : ""}<span style="overflow:hidden;text-overflow:ellipsis">${esc(ch.name)}</span></div>
+      <div class="t">${esc(guideCh ? "Program Guide" : n ? n.title : "Off the air")}</div>
       ${n && n.subtitle ? `<div class="s">${esc(n.subtitle)}</div>` : ""}
-      ${n ? `<div class="bar"><div style="width:${pct}%"></div></div><div class="nx">${fmt(n.start)} – ${fmt(n.end)}${nx ? ` · Next: <b>${esc(nx.title)}</b> at ${fmt(nx.start)}` : ""}</div>` : ""}
-    </div><div class="clock">${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>`;
+      ${n && !guideCh ? `<div class="pr"><span>${fmt(n.start)}</span><div class="bar"><div style="width:${pct}%"></div></div><span>${fmt(n.end)}</span></div>` : ""}
+    </div>
+    <div class="br"><div class="clock">${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>
+      ${nx && !guideCh ? `<div class="up"><small>UP NEXT</small><b>${esc(nx.title)}</b><span>${fmt(nx.start)}</span></div>` : ""}</div>`;
   $("#banner").classList.add("on");
   if (keepTimer) return;
   clearTimeout(bannerTimer);
@@ -491,15 +500,18 @@ function guideExtra(key) {
 }
 function renderGuide() {
   $("#gclock").textContent = new Date().toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
-  $("#glist").innerHTML = (APP && window.BarnesApp ? "" : "") + channels.map((c, i) => `<div class="gi ${i === gsel ? "sel" : ""} ${i === idx ? "cur" : ""}" data-i="${i}">
+  const tnow = Date.now() / 1000;
+  const gpct = (n) => n && n.end > n.start ? Math.min(100, Math.max(0, (tnow - n.start) / (n.end - n.start) * 100)) : 0;
+  $("#glist").innerHTML = channels.map((c, i) => `<div class="gi ${i === gsel ? "sel" : ""} ${i === idx ? "cur" : ""}" data-i="${i}">
     <div class="n">${esc(c.number)}</div><img src="${c.logo_url}" alt="">
-    <div><b>${isBlocked(c) ? "🔒 " : ""}${esc(c.type === "guide" ? "Program Guide" : c.now ? c.now.title : "—")}</b><small>${esc(c.name)}${c.now ? " · until " + fmt(c.now.end) : ""}</small></div>
-    <div>${c.next ? `<small>Next: </small><b>${esc(c.next.title)}</b><small> ${fmt(c.next.start)}</small>` : ""}</div></div>`).join("") +
+    <div class="now"><b>${i === idx ? '<i class="tag">WATCHING</i>' : ""}${isBlocked(c) ? ic("lock") : ""}<span>${esc(c.type === "guide" ? "Program Guide" : c.now ? c.now.title : "—")}</span></b>
+      ${c.now && c.type !== "guide" ? `<div class="gbar"><i style="width:${gpct(c.now).toFixed(1)}%"></i></div>` : ""}<small>${esc(c.name)}${c.now ? " · until " + fmt(c.now.end) : ""}</small></div>
+    <div class="nx">${c.next ? `<small>NEXT </small><b>${esc(c.next.title)}</b><small> ${fmt(c.next.start)}</small>` : ""}</div></div>`).join("") +
     guideExtras().map((key, k) => `<div class="gi ${gsel === channels.length + k ? "sel" : ""}" data-x="${key}">` + (key === "profile"
       ? `<div class="n"><img class="pav" src="${esc(prof.avatar_url)}" alt=""></div><div></div><div><b>${esc(prof.name)}</b><small>Switch profile or edit this one</small></div><div></div></div>`
       : key === "screen"
-      ? `<div class="n">🌙</div><div></div><div><b>Turn the screen off</b><small>The picture goes black, the sound keeps playing. Any button brings it back.</small></div><div></div></div>`
-      : `<div class="n">⚙</div><div></div><div><b>Switch server</b><small>Connect this TV to a different ${esc((window.BRAND && window.BRAND.short) || "Barnes TV")} server</small></div><div></div></div>`)).join("");
+      ? `<div class="n">${ic("moon")}</div><div></div><div><b>Turn the screen off</b><small>The picture goes black, the sound keeps playing. Any button brings it back.</small></div><div></div></div>`
+      : `<div class="n">${ic("settings")}</div><div></div><div><b>Switch server</b><small>Connect this TV to a different ${esc((window.BRAND && window.BRAND.short) || "Barnes TV")} server</small></div><div></div></div>`)).join("");
   $$(".gi").forEach((el) => (el.onclick = () => {
     haptic();
     if (el.dataset.x) return guideExtra(el.dataset.x);
