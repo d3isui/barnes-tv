@@ -49,6 +49,7 @@ ffmpeg that already comes with Jellyfin.
   severe weather alerts.
 - Sleep channels that turn the screen black while the sound plays on.
 - **Music channels** with music-video-style corner credits (artist, "title", album, label) and a Now Playing / Up Next ticker.
+- 24 music visualizers (spectrum bars, VU meters, MilkDrop-style trails, synthwave, fire…), switchable on each TV, with auto-cycle.
 
 **📡 Watch anywhere**
 - Jellyfin Live TV with a full program guide (M3U + XMLTV), or HDHomeRun emulation for Plex, Emby and Channels DVR.

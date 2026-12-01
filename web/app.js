@@ -558,6 +558,8 @@ async function showChannel(id) {
         <label class="check mu_c"><input type="checkbox" id="mu_details" ${mu.corner_details !== false ? "checked" : ""}> Include album, year and record label</label>
         <label class="f mu_t">Ticker<select id="mu_tpos"><option value="bottom">Along the bottom</option><option value="top" ${mu.ticker_position === "top" ? "selected" : ""}>Along the top</option></select></label>
         <label class="check mu_t"><input type="checkbox" id="mu_next" ${mu.show_next !== false ? "checked" : ""}> Ticker also says what's up next</label>
+        <label class="check wide"><input type="checkbox" id="mu_viz" ${mu.visualizer !== false ? "checked" : ""}> Viewers can switch to a visualizer
+          (Winamp / Media Player style, on the TV page and the TV app)</label>
       </div>
       <p class="sub">Song details come from Jellyfin (artist, album, year and studio/label on music videos) or, for YouTube videos, from YouTube's
         music info or the video title (“Artist - Song”). Only shows and videos get them, not commercials or bumpers. With the ticker on, the
@@ -812,7 +814,7 @@ async function showChannel(id) {
         outline: $("#clock_outline").value, shadow: $("#clock_shadow").checked },
       ...($("#mu_on") ? { music: { enabled: $("#mu_on").checked, style: $("#mu_style").value, corner_position: $("#mu_cpos").value,
         corner_when: $("#mu_when").value, corner_details: $("#mu_details").checked, ticker_position: $("#mu_tpos").value,
-        show_next: $("#mu_next").checked } } : {}),
+        show_next: $("#mu_next").checked, visualizer: $("#mu_viz").checked } } : {}),
       up_next: { enabled: $("#un_on").checked, seconds_before_end: +$("#un_before").value || 90, duration: +$("#un_dur").value || 12 },
       breaks: { enabled: $("#br_on").checked, sources: brSources, interval_minutes: +$("#br_interval").value || 8,
         length_seconds: +$("#br_len").value || 120, min_tail_minutes: +$("#br_tail").value, max_per_program: +$("#br_max").value || 0,

@@ -418,6 +418,25 @@ The ticker and credits are drawn into the picture in the channel's theme colours
 Jellyfin, browsers, Chromecasts and the TV app. Only shows and videos get them, not commercials, bumpers or filler.
 **Preview** on the Appearance tab shows both on what's playing now.
 
+**Visualizer.** On a music channel, the menu bar on the TV page and in the TV app has a **Visualizer** button (or press
+**V** on a keyboard). It swaps the music video for pictures that dance to the music, Winamp and Windows Media Player
+style. Pick one of 24, or **Cycle through all** to change every 10 seconds to 5 minutes (**Change every** sets how
+long; press it to step through the times). **Off** brings the video back.
+
+<p align="center"><img src="docs/screenshots/visualizers.jpg" alt="The music visualizers" width="760"></p>
+
+The visualizers: Spectrum Bars, LED Equalizer, Mirror Bars, Oscilloscope, Radial, Ambience, Alchemy, Starfield, Tunnel,
+Spectrogram, Spiral, Vectorscope, Plasma, Fire, Digital Rain, VU Meters, Ripples, Flower, Pulsar Ridges, Bubbles,
+Synthwave, Dot Matrix, Laser Show and Rings.
+
+- **Each TV chooses for itself**, and remembers its choice: it comes back whenever that TV tunes to a music
+  channel, and steps aside on other channels. Other people watching the same channel keep seeing the video.
+- **"Now playing"** fades in at the bottom left whenever a new song starts.
+- It's drawn by the TV page or app itself from the sound it's playing, so it costs the server nothing. Chromecasts
+  and Jellyfin apps only get the video. (Some browsers want one click or key press before a page may listen to its
+  own sound; the visualizer starts moving with the music from then on.)
+- Untick **Viewers can switch to a visualizer** in the channel's Music channel settings to hide the button there.
+
 **Where the song details come from:**
 
 - **Jellyfin music videos**: the artists, album, year and studio (used as the record label) from each video's details
@@ -796,6 +815,7 @@ these controls:
 - **G**: guide
 - **I**: info banner
 - **S**: [subtitles](#picking-subtitles-and-skipping)
+- **V**: [visualizer](#music-channels) (music channels)
 - **M**: mute
 - **F**: fullscreen
 - **C**: cast
@@ -910,7 +930,7 @@ with Google TV, Nvidia Shield or any Android TV. It's the full TV page, driven b
 | Button | Does |
 |---|---|
 | ▲ / ▼ (or CH + / CH −) | Change channel |
-| OK (or Menu) | Open the menu bar: Guide, Info, Sound, Screen off, Subtitles, Skip and your profile. ◀ ▶ move along it, OK presses a button, Back closes it |
+| OK (or Menu) | Open the menu bar: Guide, Info, Sound, Screen off, Visualizer (music channels), Subtitles, Skip and your profile. ◀ ▶ move along it, OK presses a button, Back closes it |
 | Guide | Open the guide; in the guide, ▲▼ pick and OK watches |
 | CC (captions) | [Pick subtitles](#picking-subtitles-and-skipping) |
 | ◀ | Back to the last channel |

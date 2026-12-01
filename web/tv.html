@@ -291,6 +291,27 @@
     body.app:not(.ui) #controls { display: none; }
     body.app #controls { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--tvp); transition: none; }
     #note:not(.on) { display: none; }
+    /* music visualizers: a canvas over the video (which keeps playing, unseen, for the sound) */
+    canvas#viz { position: fixed; inset: 0; width: 100%; height: 100%; display: none; background: #000; }
+    body.viz canvas#viz { display: block; }
+    body.viz video { opacity: 0; }
+    #vizhud { position: fixed; left: 5vw; bottom: calc(7vh + var(--safe-b)); max-width: 70vw; z-index: 9; pointer-events: none;
+      opacity: 0; transition: opacity .8s; text-shadow: 0 2px 10px #000, 0 0 2px #000; }
+    body.viz #vizhud.on { opacity: 1; }
+    #vizhud .k { font-size: clamp(11px, 1.8vh, 16px); letter-spacing: .2em; color: var(--yellow); font-weight: 700; }
+    #vizhud .t { font-size: clamp(20px, 4.4vh, 44px); font-weight: 800; line-height: 1.15; }
+    #vizhud .s { font-size: clamp(14px, 2.6vh, 26px); color: var(--sub); }
+    #vizpick { position: fixed; inset: 0; background: #000b; display: none; place-items: center; z-index: 45; padding: 16px; }
+    #vizpick.on { display: grid; }
+    #vizpick .box { background: var(--tvp); border: 1px solid var(--line); border-radius: 18px; padding: 20px; width: min(560px, 100%); max-height: 90vh; overflow-y: auto; }
+    #vizpick h2 { margin: 0 0 6px; } #vizpick .hint { color: var(--sub); font-size: 14px; }
+    #vizlist { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    #vizlist .wide { grid-column: 1 / -1; }
+    #vizpick button.dev { text-align: left; background: var(--tvp-a); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: 16px; outline: none; }
+    #vizpick button.dev small { display: block; color: var(--sub); font-size: 12px; margin-top: 2px; }
+    #vizpick button.dev.on { border-color: var(--yellow); color: var(--yellow); }
+    #vizpick button.dev:focus, #vizpick .x:focus { box-shadow: 0 0 0 3px var(--yellow); }
+    #vizpick .x { background: transparent; border: 1px solid var(--line); border-radius: 10px; padding: 10px 18px; margin-top: 12px; outline: none; }
     body.app #controls [data-a=cast], body.app #controls [data-a=full], body.app #controls .volbox, body.app #controls .sep:last-of-type { display: none; }
     #controls button:focus { outline: none; }
     #controls button:focus-visible, body.app #controls button:focus { background: var(--tvhi); box-shadow: inset 0 0 0 3px var(--yellow); }
@@ -317,6 +338,8 @@
 <body class="mode-%%MODE%%">
   <!-- the empty poster stops Android's web view drawing its grey "play" / broken-image placeholder while a channel loads -->
   <video id="v" playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
+  <canvas id="viz" aria-hidden="true"></canvas>
+  <div id="vizhud"><div class="k">NOW PLAYING</div><div class="t" id="vizt"></div><div class="s" id="vizs"></div></div>
   <canvas id="noise" width="320" height="180"></canvas>
   <div id="osd"></div>
   <div id="msg"></div>
@@ -336,6 +359,7 @@
     <button data-a="info" aria-label="Info"><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r="0.6" fill="currentColor"/></svg></i><span>Info</span></button>
     <button data-a="mute" aria-label="Mute"><i id="muteicon">🔊</i><span>Sound</span></button>
     <button data-a="screen" id="screenbtn" aria-label="Turn the screen off, keep the sound"><i>🌙</i><span>Screen off</span></button>
+    <button data-a="viz" id="vizbtn" aria-label="Visualizer" style="display:none"><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 14v4M8 9v9M12 5v13M16 11v7M20 7v11"/></svg></i><span>Visualizer</span></button>
     <button data-a="subs" id="subsbtn" aria-label="Subtitles"><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17 10.2a2.3 2.3 0 1 0 0 3.6"/></svg></i><span>Subtitles</span></button>
     <button data-a="skip" id="skipbtn" aria-label="Skip what's on" style="display:none"><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5.5l9 6.5-9 6.5z" fill="currentColor"/><path d="M18.5 5.5v13"/></svg></i><span id="skiplbl">Skip</span></button>
     <button data-a="profile" id="profbar" aria-label="Switch or edit profile" style="display:none"></button>
@@ -397,11 +421,13 @@
 
   <div id="who" aria-live="polite"><img src="/brand/wordmark.png?v=%%BRANDV%%" alt="%%BRAND%%" class="brandart wmark"><div class="wbox"></div>
     <div class="whohelp">
-      <p class="keyhelp"><kbd>↑</kbd><kbd>↓</kbd> channel · <kbd>+</kbd><kbd>−</kbd> volume · type a number · <kbd>G</kbd> guide · <kbd>I</kbd> info · <kbd>S</kbd> subtitles · <kbd>F</kbd> fullscreen · <kbd>C</kbd> cast</p>
+      <p class="keyhelp"><kbd>↑</kbd><kbd>↓</kbd> channel · <kbd>+</kbd><kbd>−</kbd> volume · type a number · <kbd>G</kbd> guide · <kbd>I</kbd> info · <kbd>S</kbd> subtitles · <kbd>V</kbd> visualizer · <kbd>F</kbd> fullscreen · <kbd>C</kbd> cast</p>
       <p class="touchhelp">Swipe up or down to change channel · tap the picture for the guide, volume and casting</p>
       <p class="apphelp">On the remote: <b>▲▼</b> channel · <b>OK</b> menu · <b>◀</b> last channel · <b>▶</b> what's on · <b>Back</b> closes</p>
     </div></div>
 
+  <div id="vizpick" class="subpick"><div class="box"><h2>Visualizer</h2><div class="hint">Pictures that dance to the music, instead of the video.</div>
+    <div id="vizlist"></div><button class="x" id="vizclose">Close</button></div></div>
   <div id="subpick"><div class="box"><h2>Subtitles</h2><div class="hint" id="subhint"></div>
     <div id="sublist"></div><button class="x" id="subclose">Close</button></div></div>
   <div id="note" aria-live="polite"></div>
@@ -416,6 +442,7 @@
     <p class="keyhelp"><kbd>↑</kbd><kbd>↓</kbd> channel · <kbd>+</kbd><kbd>−</kbd> volume · type a number · <kbd>G</kbd> guide · <kbd>I</kbd> info · <kbd>S</kbd> subtitles · <kbd>F</kbd> fullscreen · <kbd>C</kbd> cast</p>
   </div></div>
   <script src="/static/vendor/mpegts.js"></script>
+  <script src="/static/visualizers.js"></script>
   <script src="/static/tv-profiles.js"></script>
   <script src="/static/tv.js"></script>
 </body>

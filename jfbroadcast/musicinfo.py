@@ -14,6 +14,7 @@ MUSIC_DEFAULT = {
     "corner_details": True,         # album, year and label under the artist and title
     "ticker_position": "bottom",    # top | bottom
     "show_next": True,              # the ticker also says what's up next
+    "visualizer": True,             # viewers can switch the TV page / TV app to a visualizer
 }
 
 _NOISE = re.compile(

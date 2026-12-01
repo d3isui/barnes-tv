@@ -138,6 +138,7 @@ function tune(i, retry) {
   const ch = channels[idx];
   if (!REMOTE_ONLY) location.replace("#" + encodeURIComponent(ch.number));
   store.set(lastKey(), ch.number);
+  vizApply();
   if (!retry) showOSD(String(ch.number));
   armSleep();
   if (isBlocked(ch)) return showLock(ch);
@@ -526,6 +527,7 @@ function action(a) {
   else if (a === "mute") { video.muted = !video.muted; store.set("jfb-muted", video.muted ? "1" : ""); showVol(); }
   else if (a === "screen") screenOff(true, "screen-off button");
   else if (a === "subs") openSubs();
+  else if (a === "viz") openViz();
   else if (a === "skip") doSkip();
   else if (a === "profile") profileMenu();
   else if (a === "full") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); }
@@ -548,10 +550,12 @@ function appKey(e) {
     else return false;
     pinFocusDraw(); return true;
   }
-  if ($("#subpick").classList.contains("on")) {
-    if (k === "ArrowUp" || k === "ArrowDown") { navList("#subpick", k === "ArrowUp" ? -1 : 1); return true; }
-    if (k === "Enter") { const f = document.activeElement; if (f && $("#subpick").contains(f)) f.click(); return true; }
-    return k === "ArrowLeft" || k === "ArrowRight";
+  for (const pick of ["#subpick", "#vizpick"]) {
+    if (!$(pick).classList.contains("on")) continue;
+    if (k === "ArrowUp" || k === "ArrowDown") { navList(pick, k === "ArrowUp" ? -1 : 1); return true; }
+    if (k === "ArrowLeft" || k === "ArrowRight") { if (pick === "#vizpick") navList(pick, k === "ArrowLeft" ? -1 : 1); return true; }
+    if (k === "Enter") { const f = document.activeElement; if (f && $(pick).contains(f)) f.click(); return true; }
+    return false;
   }
   if ($("#guide").classList.contains("on") || $("#castpick").classList.contains("on")) return k === "ArrowLeft" || k === "ArrowRight";
   // OK opens the menu bar (guide, info, subtitles, skip, screen off...); ◀ ▶ move along it, OK presses a button
@@ -580,6 +584,7 @@ window.tvKey = (k) => {        // keys the app forwards from the remote (CH+/CH-
 window.tvBack = () => {        // true = handled; false = let the app close
   if (whoOpen()) return whoBack();
   if ($("#subpick").classList.contains("on")) { closeSubs(); return true; }
+  if ($("#vizpick").classList.contains("on")) { closeViz(); return true; }
   if (barOpen() && APP) { hideUI(); return true; }
   if (dark) { screenOff(false); return true; }
   if ($("#castpick").classList.contains("on")) { $("#castpick").classList.remove("on"); return true; }
@@ -622,11 +627,16 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") return closeSubs();
     if (e.key === "Enter") return;            // presses the focused choice
   }
+  if ($("#vizpick").classList.contains("on")) {
+    if (e.key.startsWith("Arrow")) { e.preventDefault(); return navList("#vizpick", e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 1); }
+    if (e.key === "Escape" || e.key === "v" || e.key === "V") return closeViz();
+    if (e.key === "Enter") return;
+  }
   if (e.key === "Escape") { $("#castpick").classList.remove("on"); return toggleGuide(false); }
   const map = { ArrowUp: "up", PageUp: "up", ArrowDown: "down", PageDown: "down", g: "guide", G: "guide",
     "+": "volup", "=": "volup", "]": "volup", "-": "voldown", "_": "voldown", "[": "voldown",
     AudioVolumeUp: "volup", AudioVolumeDown: "voldown", AudioVolumeMute: "mute",
-    i: "info", I: "info", m: "mute", M: "mute", f: "full", F: "full", c: "cast", C: "cast", s: "subs", S: "subs", Enter: "info" };
+    i: "info", I: "info", m: "mute", M: "mute", f: "full", F: "full", c: "cast", C: "cast", s: "subs", S: "subs", v: "viz", V: "viz", Enter: "info" };
   if (/^[0-9]$/.test(e.key)) return numberKey(e.key);
   if (map[e.key]) { e.preventDefault(); action(map[e.key]); }
 });
@@ -634,7 +644,7 @@ $$("#controls button, #remote button[data-a]").forEach((b) => (b.onclick = (e) =
   e.stopPropagation(); haptic();
   const a = b.dataset.a;
   // on the TV app, buttons that open something else put the menu bar away
-  if (APP && ["guide", "info", "subs", "profile", "screen"].includes(a)) hideUI();
+  if (APP && ["guide", "info", "subs", "viz", "profile", "screen"].includes(a)) hideUI();
   else if (b.closest("#controls")) showUI();
   action(a);
 }));
@@ -672,6 +682,79 @@ function navList(root, dir) {
   const next = list[i < 0 ? 0 : Math.max(0, Math.min(list.length - 1, i + dir))];
   if (next) { next.focus(); next.scrollIntoView({ block: "nearest" }); }
 }
+
+// ---------------------------------------------------------------- music visualizers (this TV only)
+const vizCfg = (() => { try { return Object.assign({ on: false, id: "cycle", every: 30 }, JSON.parse(store.get("jfb-viz") || "{}")); } catch { return { on: false, id: "cycle", every: 30 }; } })();
+const VIZ_EVERY = [10, 15, 30, 60, 120, 300];
+const isMusicCh = (ch) => !!(ch && ch.music && ch.music.enabled && ch.music.visualizer !== false);
+const vizName = (id) => id === "cycle" ? "Cycle through all" : ((window.VIZ && VIZ.list.find((v) => v.id === id)) || {}).name || id;
+const fmtEvery = (s) => s < 60 ? `${s} seconds` : `${s / 60} minute${s === 60 ? "" : "s"}`;
+let vizSong = "", vizHudTimer = null;
+function vizHud(title, sub, ms = 7000) {
+  $("#vizt").textContent = title || ""; $("#vizs").textContent = sub || "";
+  $("#vizhud").classList.add("on");
+  clearTimeout(vizHudTimer); vizHudTimer = setTimeout(() => $("#vizhud").classList.remove("on"), ms);
+}
+function vizSongCheck() {           // a new song: say what it is
+  const ch = channels[idx], n = ch && ch.now;
+  const key = n ? n.title + "|" + n.start : "";
+  if (document.body.classList.contains("viz") && key && key !== vizSong) { vizSong = key; vizHud(n.title, n.subtitle); }
+}
+function vizApply() {
+  const ch = channels[idx];
+  const music = isMusicCh(ch) && !castDev && !REMOTE_ONLY;
+  $("#vizbtn").style.display = music ? "" : "none";
+  const show = !!(music && vizCfg.on && on && !dark && window.VIZ);
+  const was = document.body.classList.contains("viz");
+  document.body.classList.toggle("viz", show);
+  if (show) {
+    VIZ.start($("#viz"), video, vizCfg.id, { every: vizCfg.every, low: APP,
+      onSwitch: (v) => { if (vizCfg.id === "cycle") note(v.name, 2000); } });
+    if (!was) { vizSong = ""; vizSongCheck(); }
+  } else if (window.VIZ && VIZ.running()) VIZ.stop();
+}
+// the browser only lets a page listen to its sound after a tap or a key press
+["keydown", "click", "touchend"].forEach((ev) => document.addEventListener(ev, () => {
+  if (window.VIZ && VIZ.running() && !VIZ.listening()) VIZ.tryAudio(video);
+}, true));
+setInterval(() => {                 // while the visualizer is up, notice when the song changes
+  if (!document.body.classList.contains("viz")) return;
+  const n = channels[idx] && channels[idx].now;
+  if (!n || n.end * 1000 <= Date.now()) loadChannels().then(vizSongCheck).catch(() => { });
+}, 5000);
+function openViz() {
+  const ch = channels[idx];
+  if (!isMusicCh(ch)) return note("The visualizer is for music channels");
+  if (castDev || REMOTE_ONLY) return note("The visualizer works when the channel plays on this screen");
+  const cur = vizCfg.on ? vizCfg.id : "off";
+  const item = (id, label, sub, cls = "") => `<button class="dev ${cls} ${cur === id ? "on" : ""}" data-viz="${esc(id)}">${cur === id ? "✓ " : ""}${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
+  $("#vizlist").innerHTML = item("off", "Off", "Show the music video", "wide") +
+    item("cycle", "Cycle through all", `A new one every ${fmtEvery(vizCfg.every)}`, "wide") +
+    `<button class="dev wide" data-every="1">Change every: <b>${fmtEvery(vizCfg.every)}</b><small>Press to change how long each one stays when cycling</small></button>` +
+    VIZ.list.map((v) => item(v.id, v.name)).join("");
+  $$("#vizlist [data-viz]").forEach((b) => (b.onclick = async () => {
+    haptic();
+    const id = b.dataset.viz;
+    vizCfg.on = id !== "off";
+    if (vizCfg.on) vizCfg.id = id;
+    store.set("jfb-viz", JSON.stringify(vizCfg));
+    closeViz();
+    if (vizCfg.on && window.VIZ) await VIZ.tryAudio(video);     // this press lets the page listen to the sound
+    vizApply();
+    note(vizCfg.on ? `Visualizer: ${vizName(id)}` : "Visualizer off", 2200);
+  }));
+  $("#vizlist [data-every]").onclick = () => {
+    vizCfg.every = VIZ_EVERY[(VIZ_EVERY.indexOf(+vizCfg.every) + 1) % VIZ_EVERY.length] || 30;
+    store.set("jfb-viz", JSON.stringify(vizCfg));
+    if (document.body.classList.contains("viz")) vizApply();
+    openViz(); $("#vizlist [data-every]").focus();
+  };
+  $("#vizpick").classList.add("on");
+  const f = $("#vizlist .dev.on") || $("#vizlist .dev");
+  if (f) { f.focus(); f.scrollIntoView({ block: "nearest" }); }
+}
+function closeViz() { $("#vizpick").classList.remove("on"); if (document.activeElement) document.activeElement.blur(); }
+$("#vizclose").onclick = closeViz;
 
 // ---------------------------------------------------------------- viewer actions: subtitles and skip
 function note(text, ms = 3500) {
@@ -754,8 +837,8 @@ async function doSkip() {
 document.addEventListener("mousemove", (e) => { if (!APP && (e.movementX || e.movementY)) showUI(); });
 // touch: tap shows the controls, swipe up/down changes channel (only while watching here)
 let touchStart = null;
-const overlayOpen = () => castDev || REMOTE_ONLY || whoOpen() || $("#guide").classList.contains("on") || $("#castpick").classList.contains("on") || $("#subpick").classList.contains("on");
-document.addEventListener("touchstart", (e) => { touchStart = e.target.closest("#controls, #guide, #castpick, #subpick, #remote, #power, #lock, #who, #msg") ? null : e.touches[0].clientY; }, { passive: true });
+const overlayOpen = () => castDev || REMOTE_ONLY || whoOpen() || $("#guide").classList.contains("on") || $("#castpick").classList.contains("on") || $("#subpick").classList.contains("on") || $("#vizpick").classList.contains("on");
+document.addEventListener("touchstart", (e) => { touchStart = e.target.closest("#controls, #guide, #castpick, #subpick, #vizpick, #remote, #power, #lock, #who, #msg") ? null : e.touches[0].clientY; }, { passive: true });
 document.addEventListener("touchend", (e) => {
   if (touchStart === null || overlayOpen()) return;
   const dy = e.changedTouches[0].clientY - touchStart; touchStart = null;
@@ -777,6 +860,7 @@ function screenOff(off, why) {
   dark = !!off;
   const b = $("#blackout");
   b.classList.toggle("on", dark);
+  vizApply();
   clearTimeout(darkHintTimer);
   if (dark) {
     toggleGuide(false);
