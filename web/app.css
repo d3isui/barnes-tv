@@ -58,8 +58,24 @@ nav a.active::before { content: ""; position: absolute; left: -14px; top: 9px; b
 .dot.bad { background: var(--red); } .dot.warn { background: var(--amber); }
 @keyframes pulse { 50% { opacity: .35; } }
 .btn.block { width: 100%; justify-content: center; }
-main { padding: 28px 32px 48px; max-width: 1320px; animation: viewin var(--mid) var(--ease); }
-.top ~ main { margin-left: var(--side); max-width: calc(1320px + var(--side)); }
+/* the page fills the window (up to a very wide 2800 px); grids add columns as they get room */
+main { padding: 28px clamp(18px, 2.2vw, 48px) 48px; max-width: 2800px; animation: viewin var(--mid) var(--ease); }
+.top ~ main { margin-left: var(--side); max-width: calc(2800px + var(--side)); }
+/* keep running text readable however wide the page gets */
+main p, main .steps li, .card > .sub { max-width: 115ch; }
+/* pages made of stacked cards (Settings, Appearance, Profiles, Connect apps): two columns on wide screens, three on
+   ultrawide ones, instead of one very wide column */
+@media (min-width: 1760px) {
+  .stack.pagestack { display: block; columns: 2; column-gap: 18px; }
+  .stack.pagestack > * { break-inside: avoid; margin: 0 0 18px; width: 100%; }
+  .stack.pagestack > .span { column-span: all; }
+}
+@media (min-width: 2700px) { .stack.pagestack { columns: 3; } }
+/* the channel editor on wide screens: the graphics column stops growing (its preview would fill the screen's height),
+   the settings column takes the rest */
+@media (min-width: 1760px) { .editor { grid-template-columns: minmax(0, 1fr) minmax(420px, 860px); } }
+.preview { max-width: calc(60vh * 16 / 9); }
+main .f select, main .f > input:not([type=checkbox]):not([type=range]):not([type=color]) { max-width: 640px; }
 main:focus { outline: none; }
 @keyframes viewin { from { opacity: 0; transform: translateY(6px); } }
 .mbar { display: none; }

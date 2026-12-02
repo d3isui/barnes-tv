@@ -1820,7 +1820,7 @@ async function showAppearance() {
   view.innerHTML = `<div class="row" style="margin-bottom:16px"><h1 style="margin:0">Appearance</h1><span class="spacer"></span>
       <span class="sub" id="unsaved" style="display:none;color:var(--accent)">Previewing — not saved yet</span>
       <button class="btn" id="revert" style="display:none">Revert</button><button class="btn primary" id="save">Save</button></div>
-    <div class="stack">
+    <div class="stack pagestack">
     <div class="card" id="branding"><h2>Branding</h2>
       <p class="sub" style="margin-top:0">Your station's name and logos, everywhere: the guide and weather channels, Up Next cards, bumpers' <code>{station}</code>,
         the TV page and remote, this page, browser and phone icons, and the name Jellyfin shows for the tuner. Leave everything as it is for the Barnes look.</p>
@@ -2192,7 +2192,7 @@ async function showProfiles() {
     const can = chans.filter((c) => !(p.hidden || []).includes(c.id) && (p.kind !== "kids" || c.kids));
     return can.length === chans.length ? "Sees every channel" : `Sees ${can.length} of ${chans.length} channels`;
   };
-  view.innerHTML = `<h1>Profiles</h1><div class="stack">
+  view.innerHTML = `<h1>Profiles</h1><div class="stack pagestack">
   <div class="card"><h2>Who's watching?</h2>
     <div class="stack" style="gap:10px">
       <label class="check"><input type="checkbox" id="pf-enabled" ${s.enabled ? "checked" : ""}> Show <b>Who's watching?</b> on the TV page and in the TV app</label>
@@ -2330,7 +2330,7 @@ async function showSettings(arg) {
     ["h264_vaapi", "AMD or Intel graphics — Linux (VAAPI)"], ["h264_amf", "AMD (AMF) — Windows"], ["h264_qsv", "Intel Quick Sync (QSV)"],
     ["h264_videotoolbox", "Apple VideoToolbox — Mac"]];
   const maps = (s.path_mappings || []).map((m) => `${m.from} => ${m.to}`).join("\n");
-  view.innerHTML = `<h1>Settings</h1><div class="stack">
+  view.innerHTML = `<h1>Settings</h1><div class="stack pagestack">
   <div class="card" id="servers"><h2>Media servers</h2>
     <p class="sub" style="margin-top:0">Connect one or more. Each channel source says which server it comes from, so a channel can mix shows from Jellyfin, Emby and Plex.</p>
     <h3>Jellyfin</h3><div class="form">
@@ -2881,7 +2881,7 @@ async function showConnect() {
   view.innerHTML = `<h1>Connect apps</h1>
   <p class="sub" style="margin-top:-8px">Watch your channels in Jellyfin, Emby or Plex: each one adds this server as a TV tuner, with the guide.
     (That's separate from where the shows come from, under Settings → Media servers.) If the app runs on another machine, make sure
-    <code>${esc(base)}</code> is reachable from it (set the address under Settings if the auto-detected one is wrong).</p><div class="stack">
+    <code>${esc(base)}</code> is reachable from it (set the address under Settings if the auto-detected one is wrong).</p><div class="stack pagestack">
   <div class="card"><h2>Jellyfin</h2><ol class="steps">
     <li>In Jellyfin open <b>Dashboard → Live TV</b>.</li>
     <li>Under <b>Tuner Devices</b> click <b>+</b>, choose <b>M3U Tuner</b> and paste:${c("M3U playlist", base + "/iptv/channels.m3u")}</li>
