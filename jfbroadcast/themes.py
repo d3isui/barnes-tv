@@ -240,6 +240,29 @@ THEMES = {
               "brand": "#000080"},
         "cell": "bevel", "radius": 0, "gap": 3, "deco": "titlebar", "light": True,
     },
+    "desktop01": {
+        "name": "Desktop '01", "desc": "The early-2000s desktop: rolling green hill, bright blue sky, rounded blue title bars, "
+                                      "a cream window and a big green button. Light theme.",
+        "fonts": {"ui": "system", "display": "franklin", "guide": "inter", "guide_display": "franklin", "clock": "franklin"},
+        "c": {"bg": "#ece9d8", "head1": "#6fb0f2", "head2": "#d9ecff", "panel": "#ffffff", "panel2": "#f5f4ea", "line": "#b8c7e0",
+              "input": "#ffffff", "page": "#5a95e6", "text": "#0b1f44", "muted": "#3d5274", "accent": "#2f9a2f", "accent2": "#0a5fd8",
+              "on_accent": "#ffffff", "now": "#e2582b", "chan": "#d6e2f8", "chan_text": "#0c2a6b", "num": "#0a5fd8",
+              "cells": ["#ffffff", "#f1f5fc"], "filler": "#e1e8f6", "cell_border": "#7f9db9", "cell_text": "#000000",
+              "timebar": "#245edb", "timebar_text": "#ffffff", "spot_bg": "#ffffff", "spot_border": "#0a5fd8", "track": "#c4d3ee",
+              "brand": "#0c2a6b"},
+        "cell": "soft3d", "radius": 5, "gap": 3, "deco": "hillside", "light": True,
+    },
+    "desktop09": {
+        "name": "Desktop '09", "desc": "The late-2000s desktop: deep blue wallpaper with swooshes of light, see-through glass "
+                                      "title bars and a red close button.",
+        "fonts": {"ui": "system", "display": "inter", "guide": "inter", "guide_display": "inter", "clock": "system"},
+        "c": {"bg": "#0c2c52", "head1": "#1f62a8", "head2": "#0a2547", "panel": "#123660", "panel2": "#18426f", "line": "#2d5f93",
+              "input": "#0b2648", "page": "#0b2a4e", "text": "#ffffff", "muted": "#bfd8f3", "accent": "#5cc8ff", "accent2": "#2f86e0",
+              "on_accent": "#002240", "now": "#e04343", "chan": "#113a68", "chan_text": "#ffffff", "num": "#9fe0ff",
+              "cells": ["#24598f", "#1d4c7e"], "filler": "#163d68", "cell_border": "#8fc6f5", "cell_text": "#ffffff",
+              "timebar": "#0d2442", "timebar_text": "#e6f3ff", "spot_bg": "#0f3461", "spot_border": "#a5d8ff", "track": "#174172"},
+        "cell": "gloss", "radius": 6, "gap": 4, "deco": "glassdesk",
+    },
 }
 
 GENRE_COLORS = [  # Japanese-EPG style genre tints (tokyo theme)
@@ -271,7 +294,7 @@ CUSTOM = {}          # id -> normalized spec, loaded from config.json by the Sto
 COLOR_KEYS = ["bg", "head1", "head2", "page", "panel", "panel2", "line", "input", "text", "muted", "accent", "accent2",
               "on_accent", "now", "chan", "chan_text", "num", "filler", "cell_border", "cell_text", "timebar",
               "timebar_text", "spot_bg", "spot_border", "track"]
-CELL_STYLES = ["flat", "bevel", "round", "cut", "deco", "chunky", "glow", "epg", "gloss", "outline", "pixel"]
+CELL_STYLES = ["flat", "bevel", "round", "cut", "deco", "chunky", "glow", "epg", "gloss", "outline", "pixel", "soft3d"]
 PAGE_STYLES = ["soft", "square", "chunky", "glow", "glass"]
 PAGE_PATTERNS = ["none", "grid", "dots", "scanlines", "stripes"]
 FONT_ROLES = ["ui", "display", "guide", "guide_display", "clock"]
@@ -892,10 +915,149 @@ def _titlebar(img, T, s, kind):
     _comp(img, L)
 
 
+def _caption_buttons(d, x1, y0, bh, s, style):
+    """Minimise / maximise / close at the right end of a title bar, ending at x1. Returns the left edge."""
+    bw, gap = int(bh * 0.78), max(1, int(2 * s))
+    xs = []
+    for k in range(3):
+        w = int(bw * (1.7 if style == "glass" and k == 0 else 1))      # the glass close button is wider
+        right = (xs[-1][0] - gap) if xs else x1
+        xs.append((right - w, right))
+    top, bot = y0 + int(bh * 0.14), y0 + int(bh * 0.86)
+    lw = max(2, int(2.2 * s))
+    for k, (a, b) in enumerate(xs):
+        close = k == 0
+        if style == "glass":
+            fill_top, fill_bot = ((232, 104, 90), (180, 34, 24)) if close else ((214, 232, 250), (150, 186, 222))
+            r = int(4 * s)
+            mid = top + (bot - top) // 2
+            d.rounded_rectangle((a, top, b, bot), radius=r, fill=fill_bot + (235,), outline=(40, 60, 90, 220), width=1)
+            d.rounded_rectangle((a + 1, top + 1, b - 1, mid), radius=max(1, r - 1), fill=fill_top + (210,))
+        else:                                   # rounded blue squares with a white rim, the close one orange-red
+            fill = (226, 88, 43) if close else (42, 120, 240)
+            d.rounded_rectangle((a, top, b, bot), radius=int(4 * s), fill=fill + (255,), outline=(255, 255, 255, 255),
+                                width=max(1, int(1.5 * s)))
+            hl = tuple(min(255, c + 60) for c in fill)
+            d.rounded_rectangle((a + 3 * s, top + 3 * s, b - 3 * s, top + (bot - top) * 0.45), radius=int(3 * s), fill=hl + (110,))
+        cx, cy, g = (a + b) / 2, (top + bot) / 2, (bot - top) * 0.22
+        white = (255, 255, 255, 255)
+        if close:
+            d.line((cx - g, cy - g, cx + g, cy + g), fill=white, width=lw)
+            d.line((cx - g, cy + g, cx + g, cy - g), fill=white, width=lw)
+        elif k == 1:
+            d.rectangle((cx - g, cy - g, cx + g, cy + g), outline=white, width=max(1, int(1.6 * s)))
+            d.line((cx - g, cy - g + lw / 2, cx + g, cy - g + lw / 2), fill=white, width=lw)
+        else:
+            d.line((cx - g, cy + g, cx + g * 0.4, cy + g), fill=white, width=lw)
+    return xs[-1][0]
+
+
+def _hillside(img, T, s, kind):
+    """Blue sky, soft clouds and a rolling green hill, under a rounded blue title bar."""
+    W, H = img.size
+    rnd = random.Random(3)
+    sky = _layer(img)
+    sd = ImageDraw.Draw(sky)
+    for _ in range(4 if kind == "header" else 6):        # long, thin wisps of cloud
+        cx, cy = rnd.uniform(0.3, 1.0) * W, rnd.uniform(0.18, 0.5) * H
+        w, h = rnd.uniform(140, 260) * s, rnd.uniform(14, 26) * s
+        for _ in range(3):
+            ox, oy = rnd.uniform(-0.5, 0.5) * w, rnd.uniform(-0.6, 0.6) * h
+            sd.ellipse((cx + ox - w / 2, cy + oy - h, cx + ox + w / 2, cy + oy + h), fill=(255, 255, 255, 70))
+    _comp(img, sky.filter(ImageFilter.GaussianBlur(10 * s)))
+    # the hill: a broad, low dome of grass, lit from the top left, with a darker one behind it on the right
+    hill_h = H * (0.13 if kind == "header" else 0.4)        # kept low behind the clock and date
+    top = H - hill_h
+    back = Image.new("L", img.size, 0)
+    ImageDraw.Draw(back).ellipse((W * 0.45, top + hill_h * 0.25, W * 1.6, H + hill_h * 1.6), fill=255)
+    img.paste(gradient(W, H, (70, 150, 50), (30, 100, 26)).convert("RGBA"), (0, 0), back.filter(ImageFilter.GaussianBlur(1.5 * s)))
+    mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(mask).ellipse((-W * 0.45, top, W * 1.15, H + hill_h * 2.4), fill=255)
+    grass = gradient(W, H, (126, 200, 78), (40, 122, 32)).convert("RGBA")
+    shine = _layer(img)
+    ImageDraw.Draw(shine).ellipse((-W * 0.05, top - hill_h * 0.1, W * 0.5, top + hill_h * 0.8), fill=(210, 245, 130, 80))
+    grass.alpha_composite(shine.filter(ImageFilter.GaussianBlur(30 * s)))
+    img.paste(grass, (0, 0), mask.filter(ImageFilter.GaussianBlur(1.5 * s)))
+    # title bar: deep blue, a lighter band near the top, rounded top corners
+    L = _layer(img)
+    d = ImageDraw.Draw(L)
+    bh = int(30 * s)
+    bar = gradient(W, bh, (60, 140, 250), (6, 78, 210)).convert("RGBA")
+    band = _layer(bar)
+    ImageDraw.Draw(band).rectangle((0, int(bh * 0.1), W, int(bh * 0.32)), fill=(170, 210, 255, 120))
+    bar.alpha_composite(band.filter(ImageFilter.GaussianBlur(2 * s)))
+    bm = Image.new("L", (W, bh + int(8 * s)), 0)
+    ImageDraw.Draw(bm).rounded_rectangle((0, 0, W - 1, bh + int(8 * s)), radius=int(8 * s), fill=255)
+    L.paste(bar, (0, 0), bm.crop((0, 0, W, bh)))
+    d.line((0, bh, W, bh), fill=(0, 40, 140, 255), width=max(1, int(2 * s)))
+    _caption_buttons(d, W - int(6 * s), 0, bh, s, "xp")
+    if kind != "header":        # a green start-style pill at the bottom left, on a blue bar
+        tb = int(34 * s)
+        tbar = gradient(W, tb, (60, 129, 243), (30, 82, 204)).convert("RGBA")
+        L.paste(tbar, (0, H - tb))
+        pw = int(150 * s)
+        pill = gradient(pw, tb, (84, 178, 74), (40, 130, 36)).convert("RGBA")
+        pm = Image.new("L", (pw, tb), 0)
+        ImageDraw.Draw(pm).rounded_rectangle((-tb, 0, pw - 1, tb - 1), radius=int(tb * 0.55), fill=255)
+        L.paste(pill, (0, H - tb), pm)
+    _comp(img, L)
+
+
+def _glassdesk(img, T, s, kind):
+    """Deep blue wallpaper with soft swooshes of light, a see-through glass title bar (and a dark glass bar below)."""
+    W, H = img.size
+    L = _layer(img)
+    d = ImageDraw.Draw(L)
+    # swooshes: wide arcs of light sweeping across, blurred
+    glow = _layer(img)          # a wash of light from the upper middle
+    ImageDraw.Draw(glow).ellipse((W * 0.2, -H * 0.5, W * 1.1, H * 0.6), fill=(70, 160, 240, 90))
+    _comp(img, glow.filter(ImageFilter.GaussianBlur(max(W, H) * 0.08)))
+    for i, (amp, off, a, col) in enumerate(((0.35, 0.58, 170, (120, 210, 255)), (0.28, 0.78, 130, (255, 255, 255)),
+                                            (0.45, 0.38, 110, (90, 185, 255)), (0.22, 0.95, 120, (160, 230, 255)))):
+        pts = [(x, H * (off - amp * math.sin((x / W) * math.pi * 0.9 + i * 0.6))) for x in range(-20, W + 21, 10)]
+        d.line(pts, fill=col + (a,), width=int((14 + 10 * i) * s))
+    _comp(img, L.filter(ImageFilter.GaussianBlur(10 * s)))
+    sharp = _layer(img)
+    sd = ImageDraw.Draw(sharp)
+    pts = [(x, H * (0.62 - 0.33 * math.sin((x / W) * math.pi * 0.9))) for x in range(-20, W + 21, 8)]
+    sd.line(pts, fill=(225, 247, 255, 200), width=max(2, int(3 * s)))
+    pts = [(x, H * (0.82 - 0.26 * math.sin((x / W) * math.pi * 0.9 + 0.6))) for x in range(-20, W + 21, 8)]
+    sd.line(pts, fill=(200, 235, 255, 140), width=max(1, int(2 * s)))
+    _comp(img, sharp.filter(ImageFilter.GaussianBlur(1 * s)))
+    # glass title bar: the wallpaper shows through, frosted and lightened
+    bh = int(30 * s)
+    region = img.crop((0, 0, W, bh)).filter(ImageFilter.GaussianBlur(6 * s))
+    frost = Image.new("RGBA", (W, bh), (190, 222, 252, 130))
+    region.alpha_composite(frost)
+    hl = _layer(region)
+    ImageDraw.Draw(hl).rectangle((0, 0, W, bh // 2), fill=(255, 255, 255, 45))
+    region.alpha_composite(hl)
+    img.paste(region, (0, 0))
+    G = _layer(img)
+    g = ImageDraw.Draw(G)
+    g.line((0, bh, W, bh), fill=(20, 40, 70, 200), width=1)
+    g.line((0, bh - 1, W, bh - 1), fill=(255, 255, 255, 80), width=1)
+    _caption_buttons(g, W - int(8 * s), 0, bh, s, "glass")
+    if kind != "header":       # dark glass bar along the bottom with a round glowing button
+        tb = int(48 * s)
+        g.rectangle((0, H - tb, W, H), fill=(8, 18, 34, 175))
+        g.line((0, H - tb, W, H - tb), fill=(255, 255, 255, 70), width=1)
+        r = int(tb * 0.42)
+        cx, cy = int(tb * 0.9), H - tb // 2
+        orb = _layer(img)
+        od = ImageDraw.Draw(orb)
+        od.ellipse((cx - r * 1.6, cy - r * 1.6, cx + r * 1.6, cy + r * 1.6), fill=(90, 190, 255, 110))
+        _comp(G, orb.filter(ImageFilter.GaussianBlur(6 * s)))
+        g.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(28, 100, 190, 255), outline=(170, 215, 255, 220), width=max(1, int(1.5 * s)))
+        g.ellipse((cx - r * 0.75, cy - r * 0.85, cx + r * 0.75, cy - r * 0.05), fill=(255, 255, 255, 110))
+    _comp(img, G)
+
+
 DECOS = {"stripes": _stripes, "vhs": _vhs, "rainbow70s": _rainbow70s, "circuit": _circuit, "sunburst": _sunburst,
          "memphis": _memphis, "outrun": _outrun, "teletext": _teletext, "tokyo": _tokyo, "bubbles": _bubbles,
          "crt": _crt, "starburst": _starburst, "pixel": _pixel, "aurora": _aurora, "newsdesk": _newsdesk,
-         "halftone": _halftone, "newsprint": _newsprint, "checker": _checker, "titlebar": _titlebar}
+         "halftone": _halftone, "newsprint": _newsprint, "checker": _checker, "titlebar": _titlebar,
+         "hillside": _hillside, "glassdesk": _glassdesk}
 
 
 # ------------------------------------------------------------------ programme cells
@@ -905,7 +1067,7 @@ def draw_cell(img, d, box, fill, T, s, current=False):
     borders and insets (a short break can be only a few pixels wide) are drawn as plain blocks."""
     x0, y0, x1, y1 = box
     inset = {"pixel": 3 * max(2, int(4 * s)), "chunky": 2 * max(2, int(4 * s)), "deco": 3 * max(3, int(4 * s)),
-             "gloss": 2 * int(T.radius * s) + 8, "round": 4, "glow": 4, "cut": 6, "bevel": 2 * max(2, int(3 * s)) + 2}
+             "gloss": 2 * int(T.radius * s) + 8, "soft3d": 2 * int(T.radius * s) + 4, "round": 4, "glow": 4, "cut": 6, "bevel": 2 * max(2, int(3 * s)) + 2}
     if x1 - x0 < inset.get(T.cell, 2) or y1 - y0 < inset.get(T.cell, 2):
         d.rectangle((x0, y0, max(x0, x1), max(y0, y1)), fill=fill)
         return
@@ -960,6 +1122,12 @@ def _draw_cell(img, d, box, fill, T, s, current=False):
             d.rounded_rectangle((x0 + 3 * s, y0 + 3 * s, x1 - 3 * s, mid), radius=max(1, r - 3), fill=hl)
     elif st == "outline":
         d.rectangle(box, fill=fill, outline=border, width=w1)
+    elif st == "soft3d":
+        sh = max(1, int(2 * s))
+        d.rounded_rectangle((x0, y0 + sh, x1, y1), radius=r, fill=mix(border, (0, 0, 0), 0.15))     # a little shadow
+        d.rounded_rectangle((x0, y0, x1, y1 - sh), radius=r, fill=fill, outline=border, width=w1)
+        if y1 - y0 > 3 * r and x1 - x0 > 2 * r + 4:
+            d.line((x0 + r, y0 + w1 + 1, x1 - r, y0 + w1 + 1), fill=mix(fill, (255, 255, 255), 0.8), width=w1)
     elif st == "pixel":
         p = max(2, int(4 * s))
         d.rectangle((x0 + p, y0, x1 - p, y1), fill=(0, 0, 0))
@@ -1050,6 +1218,54 @@ header.top { background: #fff !important; border-right: 4px solid #e60033; box-s
 h1 { border-left: 6px solid #e60033; padding-left: 10px; }
 #banner { background: #ffffffee !important; border-left: 8px solid #e60033 !important; }
 #banner .num { color: #e60033 !important; }
+""",
+    "desktop01": """
+body { background: radial-gradient(140% 55% at 25% 108%, #4fae32 0 47%, #3d8f27 52%, transparent 52.2%), linear-gradient(180deg, #2f6fd6 0%, #5a95e6 35%, #a9d0f7 75%) fixed; background-attachment: fixed; }
+header.top { background: linear-gradient(180deg, #7ba2e7, #6375d6) !important; border-right: 1px solid #3b4fb0; color: #fff; }
+.brand { color: #fff; } .sidefoot .ver { color: #e6eeff; }
+nav a { color: #fff; border-radius: 4px; } nav a .ic { color: #fff; } nav a:hover { background: #ffffff33; color: #fff; }
+nav a.active { background: #fff; color: #0c2a6b; } nav a.active .ic { color: #0a5fd8; } nav a.active::before { display: none; }
+.card, .stat, .health { background: #ece9d8; border: 3px solid #0a5fd8; border-top-width: 0; border-radius: 8px 8px 3px 3px; box-shadow: 2px 3px 10px #0003; }
+.card { border-top-width: 9px; box-shadow: inset 0 1px 0 #5fa2ff, 2px 3px 10px #0003; }
+.card > h2:first-child { margin: -20px -20px 14px; padding: 6px 10px; background: linear-gradient(180deg, #3c8cfa 0%, #0a5fd8 18%, #0553d6 70%, #0a4cc2 100%); color: #fff; font-family: 'Trebuchet MS', var(--font-display); font-size: 15px; text-shadow: 1px 1px 0 #0a246a; border-radius: 6px 6px 0 0; }
+h1 { color: #fff; text-shadow: 1px 1px 2px #0a246a; font-family: 'Trebuchet MS', var(--font-display); }
+.pagehead .sub, main > .sub, main > p.sub, .row > .sub { color: #fff; text-shadow: 0 1px 1px #0a246a88; }
+.btn { background: linear-gradient(180deg, #ffffff, #ecebe6 85%, #d6d0c5); color: #000; border: 1px solid #003c74; border-radius: 3px; }
+.btn:hover { box-shadow: inset 0 0 0 2px #f8b330; }
+.btn.primary { background: linear-gradient(180deg, #74c66b, #3c9a3c 45%, #2f852f); color: #fff; border-color: #1f5e1f; border-radius: 4px 12px 12px 4px; font-style: italic; font-weight: 700; text-shadow: 1px 1px 1px #0006; }
+.btn.danger { color: #b3261e; }
+input[type=text], input[type=number], input[type=password], input[type=url], input[type=search], select, textarea { border: 1px solid #7f9db9; border-radius: 0; background: #fff; color: #000; }
+.chan .acts { background: #e3e0cf; }
+.seg { background: #fff; border: 1px solid #7f9db9; } .seg button { color: #0c2a6b; } .seg button.on { background: #0a5fd8; color: #fff; }
+.mbar { background: linear-gradient(180deg, #3c81f3, #245edb) !important; }
+#banner, #guide, .np, #castpick .box, #subpick .box, #vizpick .box, #controls, .volrow { background: #ece9d8 !important; color: #0b1f44 !important; border: 3px solid #0a5fd8 !important; border-radius: 8px 8px 3px 3px !important; box-shadow: 3px 4px 14px #0005 !important; }
+#guide header { background: linear-gradient(180deg, #3c8cfa 0%, #0a5fd8 18%, #0553d6 70%, #0a4cc2 100%) !important; color: #fff !important; border-radius: 4px 4px 0 0; }
+#guide header span, #guide header .hint { color: #fff !important; }
+#guide header button { background: linear-gradient(180deg, #ffffff, #ecebe6 85%, #d6d0c5) !important; border: 1px solid #003c74 !important; border-radius: 3px !important; }
+#guide header button, #guide header button span { color: #0b1f44 !important; }
+.gi.sel { background: #316ac5 !important; color: #fff !important; } .gi.sel small, .gi.sel .n, .gi.sel .nx small:first-child { color: #e6eeff !important; }
+#controls button span { color: #0b1f44 !important; }
+#controls button:focus span, #controls button:focus-visible span { color: #fff !important; }
+""",
+    "desktop09": """
+body { background: radial-gradient(90% 60% at 70% 0%, #2f86e055, transparent 70%), radial-gradient(160% 40% at 30% 70%, transparent 48%, #7fd0ff2e 50%, transparent 53%), radial-gradient(150% 45% at 60% 95%, transparent 47%, #ffffff22 49%, transparent 52%), linear-gradient(180deg, #11457f, #0a2547 70%, #071b36) fixed; background-attachment: fixed; }
+header.top { background: linear-gradient(180deg, #ffffff22, #ffffff0a 40%, #0000) , #0a1e3acc !important; backdrop-filter: blur(14px); border-right: 1px solid #ffffff40; box-shadow: inset -1px 0 0 #0006; }
+nav a.active { background: linear-gradient(180deg, #ffffff40, #ffffff14 50%, #ffffff08 51%, #ffffff1c); box-shadow: inset 0 0 0 1px #ffffff55; color: #fff; }
+nav a.active::before { display: none; } nav a:hover { background: #ffffff1a; }
+.card, .stat, .health { background: linear-gradient(180deg, #ffffff26, #ffffff0d 35%, #ffffff08); border: 1px solid #ffffff55; border-radius: 8px; box-shadow: inset 0 1px 0 #ffffff66, inset 0 0 0 1px #0003, 0 10px 28px #0006; backdrop-filter: blur(12px); }
+.btn { background: linear-gradient(180deg, #f2f2f2, #ebebeb 50%, #dddddd 51%, #cfcfcf); color: #000; border: 1px solid #707070; border-radius: 3px; text-shadow: none; }
+.btn .ic { color: #1c3f66; }
+.btn:hover { background: linear-gradient(180deg, #eaf6fd, #d9f0fc 50%, #bee6fd 51%, #a7d9f5); border-color: #3c7fb1; }
+.btn.primary { background: linear-gradient(180deg, #8fd8ff, #3fa9f0 50%, #1d84d6 51%, #3fa0e8); border-color: #0e4f8c; color: #fff; text-shadow: 0 1px 1px #0005; }
+.btn.primary .ic { color: #fff; }
+.btn.danger { background: linear-gradient(180deg, #f3a59c, #e05a4c 50%, #c42b1c 51%, #d8493a); border-color: #7a1a10; color: #fff; }
+input[type=text], input[type=number], input[type=password], input[type=url], input[type=search], select, textarea { background: #ffffffee; color: #000; border: 1px solid #abadb3; border-top-color: #707070; border-radius: 2px; }
+input:focus, select:focus, textarea:focus { border-color: #3c7fb1; box-shadow: 0 0 0 1px #5cc8ff; }
+input::placeholder, textarea::placeholder { color: #6d7a88; }
+select option { background: #fff; color: #000; }
+.mbar { background: #0a1e3acc !important; backdrop-filter: blur(14px); }
+#banner, #controls, .np, .volrow, #guide, #castpick .box, #subpick .box, #vizpick .box { background: linear-gradient(180deg, #ffffff2e, #ffffff10 30%, #0a254799) !important; border: 1px solid #ffffff66 !important; border-radius: 8px !important; box-shadow: inset 0 1px 0 #ffffff77, 0 12px 36px #000a !important; backdrop-filter: blur(16px); }
+.gi.sel { background: linear-gradient(180deg, #ffffff40, #ffffff18 50%, #ffffff0c 51%, #ffffff22) !important; box-shadow: inset 0 0 0 1px #ffffff88; }
 """,
     "aero": """
 body { background: linear-gradient(180deg, #8fd3ff 0%, #dff3ff 45%, #f4fff0 100%) fixed; }
@@ -1154,6 +1370,7 @@ h1 { color: #fff; text-shadow: 1px 1px 0 #000; }
 #banner, #guide, .np, #castpick .box, #subpick .box, #vizpick .box, #controls { background: #c0c0c0 !important; color: #000 !important; border: 0 !important; box-shadow: inset -1px -1px 0 #000, inset 1px 1px 0 #fff, inset -2px -2px 0 #808080, inset 2px 2px 0 #dfdfdf, 6px 6px 0 #0006 !important; }
 #guide header { background: linear-gradient(90deg, #000080, #1084d0) !important; color: #fff !important; }
 #guide header span, #guide header .hint { color: #fff !important; }
+#guide header button, #guide header button span { color: #000 !important; }
 .gi.sel { background: #000080 !important; color: #fff !important; } .gi.sel small, .gi.sel .n, .gi.sel .nx small:first-child { color: #dfe7ff !important; }
 .gi.sel .tag { background: #fff !important; color: #000080 !important; }
 #controls button:focus, #controls button:focus-visible { transform: none !important; box-shadow: inset 1px 1px 0 #000, inset -1px -1px 0 #fff !important; }

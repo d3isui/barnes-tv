@@ -87,7 +87,8 @@ ffmpeg that already comes with Jellyfin.
 
 <p align="center"><img src="docs/screenshots/themes.jpg" alt="Eight of the built-in themes" width="860"><br>
 <img src="docs/screenshots/themes-new.jpg" alt="Six more themes: Streamline, Newsroom, Saturday Morning, TV Listings, Neon Diner and Desktop '95" width="860"><br>
-<sub><b>Themes</b>: the same guide in 14 of the 19 built-in looks. Or build your own.</sub></p>
+<img src="docs/screenshots/themes-desktop.jpg" alt="Desktop '01 and Desktop '09" width="860"><br>
+<sub><b>Themes</b>: the same guide in 16 of the 21 built-in looks. Or build your own.</sub></p>
 
 **Admin page**
 

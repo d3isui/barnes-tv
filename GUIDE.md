@@ -1192,12 +1192,12 @@ determined adult on your network: anyone who finds the Jellyfin playlist address
 
 ### Themes
 
-There are 19 built-in station themes: Barnes Classic, Retro Cable, Groovy '70s, Sleek Futuristic, Art Deco, Corporate
+There are 21 built-in station themes: Barnes Classic, Retro Cable, Groovy '70s, Sleek Futuristic, Art Deco, Corporate
 Memphis, Synthwave, Teletext, Tokyo Broadcast, Frutiger Aero, Green Phosphor, Atomic Age, 8-Bit Arcade, Streamline,
-Newsroom, Saturday Morning, TV Listings, Neon Diner and Desktop '95. Each one restyles the guide channel, the weather
+Newsroom, Saturday Morning, TV Listings, Neon Diner, Desktop '95, Desktop '01 and Desktop '09. Each one restyles the guide channel, the weather
 channel, the "Up Next" and standby cards, the "Up next" banner, the admin page, the TV page and the phone remote.
 
-The newest six:
+Newer ones:
 
 | Theme | The look |
 | --- | --- |
@@ -1207,8 +1207,14 @@ The newest six:
 | **TV Listings** | The weekly TV magazine: cream newsprint, black rules and a bold serif (light theme) |
 | **Neon Diner** | Late night at the diner: pink and mint neon, a checkerboard floor and script lettering |
 | **Desktop '95** | A mid-'90s computer: teal wallpaper, grey bevelled windows and navy title bars (light theme) |
+| **Desktop '01** | The early-2000s desktop: a rolling green hill under a bright blue sky, rounded blue title bars, cream windows and a big green button (light theme) |
+| **Desktop '09** | The late-2000s desktop: deep blue wallpaper with swooshes of light, see-through glass panels and title bars, glossy buttons and a red close button |
 
 <p align="center"><img src="docs/screenshots/themes-new.jpg" alt="The guide channel in Streamline, Newsroom, Saturday Morning, TV Listings, Neon Diner and Desktop '95" width="860"></p>
+
+<p align="center"><img src="docs/screenshots/themes-desktop.jpg" alt="Desktop '01 (top) and Desktop '09 (bottom): the guide channel and an Up Next card" width="860"><br>
+<img src="docs/screenshots/themes-desktop-admin.jpg" alt="The admin page in Desktop '01 and Desktop '09" width="860"><br>
+<sub><b>Desktop '01</b> and <b>Desktop '09</b>: the guide, an "Up Next" card and the admin page.</sub></p>
 
 Open **Appearance** in the admin page. Click a theme to preview it: the admin page restyles itself immediately, and
 you see a guide channel frame and an "Up Next" card in that theme. Click **Save** to apply it. A running guide
