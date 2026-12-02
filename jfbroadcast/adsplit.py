@@ -314,12 +314,11 @@ class AdSplitter:
     # ---- scanning
     def _source(self, item):
         st = self.app.store.settings
-        jf = self.app.sched.jellyfin()
         if st.get("media_access") == "direct":
             path = map_path(item.get("path") or "", st.get("path_mappings"))
             if path and os.path.isfile(path):
                 return path, None
-        return jf.stream_url(item["id"]), f"Authorization: {jf.auth_header}\r\n"
+        return self.app.media.stream(item)
 
     def scan(self, item, progress=None):
         src, headers = self._source(item)

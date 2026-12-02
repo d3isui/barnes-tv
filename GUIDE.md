@@ -9,7 +9,8 @@ then [Building a channel](#building-a-channel). For a quick overview of what the
   - [What you need](#what-you-need)
   - [Install and start](#install-and-start)
   - [Start automatically with Windows](#start-automatically-with-windows)
-  - [Connect to Jellyfin](#connect-to-jellyfin)
+  - [Connect your media servers](#connect-your-media-servers)
+  - [Watch in Jellyfin, Emby or Plex](#watch-in-jellyfin-emby-or-plex)
   - [Find your way around the admin page](#find-your-way-around-the-admin-page)
 - [Building a channel](#building-a-channel)
   - [The channel list](#the-channel-list)
@@ -119,9 +120,29 @@ If you skip this, Windows Firewall will ask the first time instead.
 - The task runs as the SYSTEM account. If you use direct media access with network shares, use UNC paths
   (`\\server\share`), not mapped drive letters.
 
-### Connect to Jellyfin
+### Connect your media servers
 
-The **Connect to Jellyfin** page in the app shows these addresses with copy buttons.
+Your shows can come from **Jellyfin**, **Emby** and **Plex**: one of them, or several at once. Open **Settings → Media
+servers** and fill in the ones you use, then click **Test connection** and **Save settings**:
+
+| Server | What to enter |
+| --- | --- |
+| **Jellyfin** | Its address (e.g. `http://192.168.1.10:8096`) and an API key from **Dashboard → API Keys → +**. Optionally a user whose library access and parental controls to follow. |
+| **Emby** | Its address (e.g. `http://192.168.1.10:8096`) and an API key from **Settings → Advanced → API Keys → New API Key**. Optionally a user. |
+| **Plex** | Its address (e.g. `http://192.168.1.10:32400`) and your **Plex token**: in Plex Web open any movie or episode, then **⋯ → Get Info → View XML**; the address that opens ends in `X-Plex-Token=…`, and the token is what comes after the `=`. |
+
+With more than one connected, the source picker on a channel's Scheduling tab has a server menu, and each source shows
+which server it's from, so one channel can mix shows from all of them. The menu on the left lists the connected
+servers.
+
+<p align="center"><img src="docs/screenshots/admin-media-servers.png" alt="Settings: Jellyfin, Emby and Plex, all connected" width="760"></p>
+
+### Watch in Jellyfin, Emby or Plex
+
+This is the other direction: your channels showing up as live TV inside those apps. The **Connect apps** page shows
+these addresses with copy buttons and the steps for each app.
+
+**Jellyfin:**
 
 1. In Jellyfin, go to **Dashboard → Live TV → Tuner Devices → +** and choose **M3U Tuner**. Enter
    `http://<broadcast-server>:8420/iptv/channels.m3u`.
@@ -129,8 +150,15 @@ The **Connect to Jellyfin** page in the app shows these addresses with copy butt
    `http://<broadcast-server>:8420/iptv/xmltv.xml`. *Optional:* set "Movie categories" to `Movie`.
 3. Click **Refresh Guide Data**. Your channels, logos and listings now appear under **Live TV** in every Jellyfin app.
 
-If Jellyfin runs on the same machine, `<broadcast-server>` can be `localhost`. If it doesn't, use the machine's LAN
-IP. You can pin that address under **Settings → Address Jellyfin uses to reach this app**.
+**Emby:** **Settings → Live TV → TV Sources → +**, choose **M3U Tuner** and enter the M3U address above; then under
+**Guide Data → +** choose **XmlTV** and enter the XMLTV address. (Emby's Live TV may need Emby Premiere.)
+
+**Plex:** **Settings → Live TV & DVR → Set Up Plex DVR** (needs Plex Pass). If Plex doesn't find the tuner, choose to
+enter its address by hand: `http://<broadcast-server>:8420`. On the guide step, choose to use an XMLTV guide and enter
+the XMLTV address.
+
+If the app runs on the same machine, `<broadcast-server>` can be `localhost`. If it doesn't, use the machine's LAN
+IP. You can pin that address under **Settings → Address Jellyfin uses to reach this app** (Emby and Plex use it too).
 
 ### Find your way around the admin page
 
@@ -140,7 +168,7 @@ The admin page is at `http://<broadcast-server>:8420`. The menu down the left si
 - **Guide**: a grid of what's on across all channels.
 - **Bumpers**: the [bumper library](#the-bumper-library) and the default bumper music.
 - **Profiles**: [who's watching](#profiles): everyone's profile, Kids profiles and the Guest profile.
-- **Connect to Jellyfin**: the tuner and guide addresses, the TV app, the phone remote (with a QR code) and
+- **Connect apps**: how to add your channels to Jellyfin, Emby and Plex, the TV app, the phone remote (with a QR code) and
   [other ways to watch](#in-jellyfin-and-other-apps).
 - **Appearance**: [themes, fonts and branding](#making-it-yours).
 - **Settings**: see the [Settings reference](#settings-reference).
@@ -255,7 +283,11 @@ first to preview changes.
 **Programming**
 
 - **What plays on this channel**: mix and match libraries, genres, collections, single series, playlists, tags or
-  studios/networks. Pick a type, optionally type to filter, choose an item and click **Add**.
+  studios/networks. Pick a type, optionally type to filter, choose an item and click **Add**. With more than one
+  [media server](#connect-your-media-servers) connected, first pick the server; each source then shows where it's from
+  (**Plex · collection**, **Emby · series**…), and a channel can mix them freely.
+
+<p align="center"><img src="docs/screenshots/mixed-sources.png" alt="One channel with a Plex collection, an Emby show and a Jellyfin library" width="760"></p>
 - **Never play**: anything matching these is removed, for example the Horror genre on a kids channel.
 - **Item types**: movies, episodes, music videos and home videos. **Include specials (season 0)** is off by default.
 - **Shortest item** and **Longest item** in minutes (0 = any), for example a movie channel with "shortest 60".
@@ -783,6 +815,11 @@ On a channel's **Appearance** tab, the **Subtitles** card has:
 - **Subtitle language**, **size**, **font** (for plain-text subtitles), and **look**: white with a black outline, or
   on a dark box.
 
+Jellyfin and Emby hand over every subtitle track as a file. Plex hands over subtitle *files* (an `.srt` next to the
+video), and picture subtitles inside the video (PGS, VobSub) work as usual, but Plex can't send a *text* subtitle track
+that's inside the video file. For those, this server pulls the track out of the video with ffmpeg in the background the
+first time it's needed (reading the whole file), so they show from the next time that video plays.
+
 By default only shows and movies get subtitles, not commercials or filler. Styled anime (ASS) subtitles keep their
 own fonts and colours; Japanese, Chinese and Korean subtitles automatically use a font that has those characters.
 
@@ -818,9 +855,9 @@ language. The channel's Log also notes the subtitle decision for every show.
 
 ### In Jellyfin and other apps
 
-- **Jellyfin Live TV**: once [connected](#connect-to-jellyfin), the channels show up under **Live TV** in every
-  Jellyfin app (TV, phone, browser) with a full program guide.
-- **Plex, Emby or Channels DVR**: add `http://<broadcast-server>:8420` as an HDHomeRun tuner.
+- **Jellyfin or Emby Live TV**: once [connected](#watch-in-jellyfin-emby-or-plex), the channels show up under
+  **Live TV** in every Jellyfin or Emby app (TV, phone, browser) with a full program guide.
+- **Plex or Channels DVR**: add `http://<broadcast-server>:8420` as an HDHomeRun tuner, with the XMLTV guide.
 - **Any IPTV player** (VLC, TiviMate, Kodi): open the M3U playlist `http://<broadcast-server>:8420/iptv/channels.m3u`
   and, if it supports one, the XMLTV guide `http://<broadcast-server>:8420/iptv/xmltv.xml`.
 - **A single channel**: **Copy stream URL** on the channel list gives its direct address.
@@ -912,7 +949,7 @@ minutes after you tune in or last press a button. Screen off isn't available whi
 
 ### Phone remote
 
-Open `http://<broadcast-server>:8420/remote` on your phone. The **Connect to Jellyfin** page in the admin has a QR
+Open `http://<broadcast-server>:8420/remote` on your phone. The **Connect apps** page in the admin has a QR
 code for it, so you can just scan it with the camera. Then pick a TV.
 
 - **Controls:** big channel and volume rockers, a volume slider, mute, a number pad, the guide (tap a show to tune),
@@ -1240,11 +1277,13 @@ Barnes default** removes your logos and name. Uploaded files live in `data/brand
 
 ## Settings reference
 
-**Jellyfin server**
+**Media servers**
 
-- **Jellyfin URL** and **API key**, with **Test connection**.
-- **Browse library as user**: which Jellyfin user's view of the library to use (for example, to respect that user's
-  library access).
+- **Jellyfin**: **URL** and **API key**, with **Test connection**, and **Browse library as user**: which Jellyfin
+  user's view of the library to use (for example, to respect that user's library access).
+- **Emby**: the same three, for Emby.
+- **Plex**: **URL** and **Plex token**, with **Test connection** (it lists the libraries it can see).
+- Leave a server's fields empty to not use it. See [Connect your media servers](#connect-your-media-servers).
 
 **Station**
 
@@ -1508,6 +1547,9 @@ viewer tunes in ──► session: one ffmpeg per program (seeks to the right sp
 - Hardware encoders depend on your drivers and ffmpeg build. If one fails, switch back to CPU.
 - Screen off isn't available while casting to a Chromecast.
 - Future radar and severe weather alerts are US-only.
+- Plex: text subtitle tracks inside a video show from the second time it plays (see [Subtitles](#subtitles)). Music
+  videos stored as extras in Plex music libraries aren't offered as sources; put them in a movie or "other videos"
+  library. Libraries are read as the account the Plex token belongs to.
 - Profiles hide channels on the TV page, the phone remote and the TV app. The guide *channel* is one picture shared by
   everyone, so it still lists every channel. Jellyfin, Plex and IPTV apps don't use profiles.
 - Profiles keep channels out of sight; they aren't security against someone on your network who knows the stream

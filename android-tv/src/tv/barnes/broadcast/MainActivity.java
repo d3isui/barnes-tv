@@ -206,7 +206,7 @@ public class MainActivity extends Activity {
         lp.leftMargin = dp(12);
         row.addView(go, lp);
         box.addView(row, gap(8));
-        box.addView(text("The address is shown in the admin page under Connect to Jellyfin.", 14, 0xFF94A3D6, false), gap(10));
+        box.addView(text("The address is shown in the admin page under Connect apps.", 14, 0xFF94A3D6, false), gap(10));
         setContentView(scroll);
         again.requestFocus();
         startScan();

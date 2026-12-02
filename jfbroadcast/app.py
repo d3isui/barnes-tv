@@ -47,6 +47,9 @@ class App:
         self.port = port
         youtube.init(self.store.data_dir, lambda: self.store.settings)
         self.sched = ScheduleManager(self.store)
+        from .mediaservers import MediaHub
+        self.media = MediaHub(self.store, self.ffmpeg_path)      # Jellyfin, Emby and Plex
+        self.sched.media = self.media
         self.sessions = Sessions(self)
         self.hls = HLSManager(self)
         self.cast = CastManager(self)
@@ -319,11 +322,10 @@ class App:
             self.stop_evt.wait(1800)
 
     def fetch_image(self, item_id, h):
-        """Poster art for an item: YouTube thumbnails from YouTube, everything else from Jellyfin."""
+        """Poster art for an item: YouTube thumbnails from YouTube, everything else from its media server."""
         if youtube.is_youtube(item_id):
             return youtube.thumbnail_bytes(item_id, h)
-        jf = self.sched.jellyfin()
-        return jf.fetch_bytes(jf.image_url(item_id, "Primary", h))
+        return self.media.image_bytes(item_id, h)
 
     def start_maintenance(self):
         loudness.init(self.store.data_dir / "cache" / "music-loudness.json", self.ffmpeg_path)
@@ -341,8 +343,7 @@ class App:
         time.sleep(3)
         threading.Thread(target=self._music_scan, daemon=True, name="music-scan").start()
         while not self.stop_evt.is_set():
-            st = self.store.settings
-            if st.get("jellyfin_api_key"):
+            if self.media.any():
                 for ch in self.store.channels():
                     if ch.get("type") in ("guide", "weather") or not ch.get("enabled", True):
                         continue

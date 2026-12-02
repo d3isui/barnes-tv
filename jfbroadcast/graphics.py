@@ -5,6 +5,7 @@ import logging
 import re
 import threading
 import time
+from .mediaservers import fs_name
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -487,7 +488,7 @@ class ImageCache:
         key = (item_id, max_h)
         if key in self.mem:
             return self.mem[key]
-        p = self.folder / f"{item_id}-{max_h}.jpg"
+        p = self.folder / f"{fs_name(item_id)}-{max_h}.jpg"
         if p.exists():
             try:
                 im = Image.open(p).convert("RGB")

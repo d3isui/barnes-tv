@@ -5,14 +5,14 @@
 
 # Barnes Television Broadcasting Service 📺
 
-**Turn your Jellyfin library into 24/7 cable TV.**
+**Turn your Jellyfin, Emby or Plex library into 24/7 cable TV.**
 
-Barnes Television Broadcasting Service (BTBS) runs next to Jellyfin and turns your movies and shows into real,
-always-on TV channels: Saturday morning cartoons, a sitcom channel, Japanese TV, a movie channel, whatever you like.
+Barnes Television Broadcasting Service (BTBS) runs next to Jellyfin, Emby or Plex (or all three at once) and turns your
+movies and shows into real, always-on TV channels: Saturday morning cartoons, a sitcom channel, Japanese TV, a movie channel, whatever you like.
 Every channel has a real schedule, so when you tune in you land in the middle of whatever is "on", complete with
 commercial breaks, station bumpers, a channel logo in the corner and a scrolling guide channel like the old cable boxes.
 
-Watch in **Jellyfin's Live TV** on any Jellyfin app, in a **browser**, on a **Chromecast** with your phone as the
+Watch in **Jellyfin's, Emby's or Plex's Live TV**, in a **browser**, on a **Chromecast** with your phone as the
 remote, or with the **Google TV / Android TV app** and your TV remote. It runs on **Windows and Linux** and can use the
 ffmpeg that already comes with Jellyfin.
 
@@ -25,6 +25,7 @@ ffmpeg that already comes with Jellyfin.
 **📅 Real TV scheduling**
 - Unlimited channels built from any mix of libraries, genres, collections, shows, playlists, tags or networks, with
   anything you want left out.
+- **Jellyfin, Emby and Plex**: connect one or all three, and mix shows from all of them on the same channel.
 - **YouTube too**: add a video, a playlist or a whole YouTube channel to any channel. It streams straight from
   YouTube, with no downloads and no YouTube ads.
 - Shuffle, classic reruns, in order or pure random, and the same show never airs twice in a row.
@@ -52,7 +53,7 @@ ffmpeg that already comes with Jellyfin.
 - 24 music visualizers (spectrum bars, VU meters, MilkDrop-style trails, synthwave, fire…), switchable on each TV, with auto-cycle.
 
 **📡 Watch anywhere**
-- Jellyfin Live TV with a full program guide (M3U + XMLTV), or HDHomeRun emulation for Plex, Emby and Channels DVR.
+- Jellyfin and Emby Live TV with a full program guide (M3U + XMLTV), or HDHomeRun emulation for Plex and Channels DVR.
 - A browser TV with channel surfing, a guide and static between channels.
 - Chromecast casting with a phone remote, and a TV app for Google TV / Android TV.
 - **Profiles** with a "Who's watching?" screen: pictures, PINs or passwords, hidden channels, Kids profiles and a Guest profile.
@@ -104,18 +105,19 @@ ffmpeg that already comes with Jellyfin.
 
 ## Quick start
 
-You need **Python 3.10+**, a **Jellyfin API key** (Jellyfin: **Dashboard → API Keys → +**) and ffmpeg, which is
-found automatically (Jellyfin's own copy is used if it's there).
+You need **Python 3.10+**, a **Jellyfin or Emby API key** or a **Plex token** (see
+[Connect your media servers](GUIDE.md#connect-your-media-servers)) and ffmpeg, which is found automatically
+(Jellyfin's own copy is used if it's there).
 
-1. Get the project onto your Jellyfin machine (download the ZIP from GitHub, or `git clone`).
+1. Get the project onto your media server's machine (download the ZIP from GitHub, or `git clone`).
 2. Start it: double-click **`start.bat`** on Windows, or run **`./start.sh`** on Linux. The first run sets everything
    up.
-3. Open **http://localhost:8420**, go to **Settings**, enter your Jellyfin URL and API key, and click **Test
-   connection** and **Save settings**.
-4. In Jellyfin, add the M3U tuner and XMLTV guide shown on the app's **Connect to Jellyfin** page, then click
-   **Refresh Guide Data**.
-5. Back in the app, click **+ New channel**, pick what plays, and save. Tune in from Jellyfin's Live TV or at
-   `http://localhost:8420/tv`.
+3. Open **http://localhost:8420**, go to **Settings → Media servers**, enter your Jellyfin, Emby and/or Plex address
+   and key, and click **Test connection** and **Save settings**.
+4. Optional: add your channels to Jellyfin's, Emby's or Plex's Live TV with the steps on the app's **Connect apps**
+   page.
+5. Back in the app, click **+ New channel**, pick what plays, and save. Tune in at `http://localhost:8420/tv`, from
+   the TV app, or from your media server's Live TV.
 
 Want it to start with Windows, survive power cuts, or reach your other devices through the firewall? The
 **[User Guide](GUIDE.md#getting-started)** walks through all of it.
@@ -124,7 +126,7 @@ Want it to start with Windows, survive power cuts, or reach your other devices t
 
 | I want to… | Read |
 |---|---|
-| Install it and connect it to Jellyfin | [Getting started](GUIDE.md#getting-started) |
+| Install it and connect Jellyfin, Emby or Plex | [Getting started](GUIDE.md#getting-started) |
 | Build channels: sources, order, start times | [Building a channel](GUIDE.md#building-a-channel) |
 | Put a show on at set times, or run a marathon | [Time slots](GUIDE.md#time-slots) · [Marathons](GUIDE.md#marathons) |
 | Add YouTube videos, playlists or channels | [YouTube](GUIDE.md#youtube) |

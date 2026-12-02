@@ -49,7 +49,9 @@ function drawHealth() {
   const enc = STATUS.encoder || {};
   const encName = { libx264: "CPU (x264)", h264_nvenc: "NVIDIA", h264_qsv: "Intel Quick Sync", h264_vaapi: "VAAPI", h264_amf: "AMD AMF",
     h264_videotoolbox: "Apple", h264_v4l2m2m: "V4L2" }[enc.using] || enc.using || "";
-  el.innerHTML = `<div class="hl" title="Jellyfin"><span class="dot ${STATUS.configured ? "on" : "warn"}"></span><b>${STATUS.configured ? "Jellyfin connected" : "Jellyfin not set up"}</b></div>
+  const srv = STATUS.servers || [];
+  el.innerHTML = (srv.length ? srv.map((x) => `<div class="hl" title="Media server"><span class="dot on"></span><b>${esc(x.label)} connected</b></div>`).join("")
+    : `<div class="hl" title="Media servers"><span class="dot warn"></span><b>No media server set up</b></div>`) + `
     <div class="hl" title="Channels streaming right now"><span class="dot ${live ? "live" : ""}"></span><b>${live ? `${live} channel${live > 1 ? "s" : ""} streaming` : "Nothing streaming"}</b></div>
     ${encName ? `<div class="hl" title="Video encoder${enc.problem ? ": " + esc(enc.problem) : ""}"><span class="dot ${enc.problem ? "warn" : "on"}"></span><b>${esc(encName)}</b></div>` : ""}
     ${STATUS.update && STATUS.update.available ? `<a class="hl upnote" href="#/settings/updates">${ic("download")}<b>Version ${esc(STATUS.update.latest)} is ready</b></a>` : ""}`;
@@ -256,7 +258,7 @@ async function showChannels() {
   if (st && !st.configured) {
     view.innerHTML = `<div class="card empty"><img class="brandart" src="/brand/wordmark.png?v=${BRAND.version}" alt="${esc(BRAND.name)}" style="width:min(460px,80%);margin:0 auto 18px;display:block">
       <h1>Welcome to ${esc(BRAND.name)}</h1>
-      <p>First, connect to your Jellyfin server.</p><a class="btn primary" href="#/settings">Open Settings</a></div>`;
+      <p>First, connect your Jellyfin, Emby or Plex server.</p><a class="btn primary" href="#/settings">Open Settings</a></div>`;
     return;
   }
   let chans = [];
@@ -411,6 +413,7 @@ function sourcePicker(id, title, help) {
   return `<div class="wide"><h3>${title}</h3>${help ? `<p class="sub" style="margin-top:-4px">${help}</p>` : ""}
     <div class="chips" id="${id}-chips"></div>
     <div class="searchbox" style="margin-top:8px">
+      <select id="${id}-srv" class="srvpick" aria-label="Media server" style="display:none"></select>
       <select id="${id}-type">${SOURCE_TYPES.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>
       <input type="text" id="${id}-q" placeholder="Filter…" style="width:140px">
       <select id="${id}-list" class="big"><option value="">Choose…</option></select>
@@ -424,8 +427,17 @@ function sourcePicker(id, title, help) {
     </div>
     <div class="sub" id="${id}-ytnote" style="display:none;margin-top:4px"></div></div>`;
 }
+const SERVER_LABEL = { jellyfin: "Jellyfin", emby: "Emby", plex: "Plex" };
+// a source's server label on its chip, when more than one server is connected (or it's from one that isn't any more)
+const srvTag = (s) => {
+  const k = s.server || "jellyfin", conn = (STATUS?.servers || []).map((x) => x.kind);
+  return conn.length > 1 || !conn.includes(k) ? `${SERVER_LABEL[k] || k} · ` : "";
+};
 function wireSourcePicker(id, list, onChange = () => { }) {
-  const chips = $(`#${id}-chips`), type = $(`#${id}-type`), q = $(`#${id}-q`), sel = $(`#${id}-list`);
+  const chips = $(`#${id}-chips`), type = $(`#${id}-type`), q = $(`#${id}-q`), sel = $(`#${id}-list`), srv = $(`#${id}-srv`);
+  const servers = (STATUS?.servers || []).map((x) => x.kind);
+  srv.innerHTML = (servers.length ? servers : ["jellyfin"]).map((k) => `<option value="${k}">${SERVER_LABEL[k]}</option>`).join("");
+  const srvMode = () => { srv.style.display = servers.length > 1 && type.value !== "youtube" ? "" : "none"; };
   const yt = $(`#${id}-yt`), ytnote = $(`#${id}-ytnote`), ytopts = $(`#${id}-ytopts`);
   const ytn = $(`#${id}-ytn`), ytmin = $(`#${id}-ytmin`), ytmax = $(`#${id}-ytmax`);
   let ytEdit = -1;           // index of the YouTube source being changed (clicked chip), or -1 when adding
@@ -438,7 +450,7 @@ function wireSourcePicker(id, list, onChange = () => { }) {
   const draw = () => {
     chips.innerHTML = list.length ? list.map((s, i) => s.type === "youtube"
       ? `<span class="chip yt ${ytEdit === i ? "editing" : ""}" title="${esc(s.id)} (click to change)" data-yt="${i}"><b>▶ YouTube</b>${esc(s.name)}${ytMeta(s)}<button type="button" data-i="${i}">×</button></span>`
-      : `<span class="chip"><b>${esc(s.type)}</b>${esc(s.name)}<button type="button" data-i="${i}">×</button></span>`).join("")
+      : `<span class="chip"><b>${esc(srvTag(s))}${esc(s.type)}</b>${esc(s.name)}<button type="button" data-i="${i}">×</button></span>`).join("")
       : '<span class="sub">None</span>';
     $$("[data-yt]", chips).forEach((c) => (c.onclick = (e) => {
       if (e.target.closest("button")) return;
@@ -459,16 +471,18 @@ function wireSourcePicker(id, list, onChange = () => { }) {
     return on;
   };
   const load = async () => {
+    srvMode();
     if (ytMode()) return;
-    const key = type.value + "|" + q.value;
+    const key = srv.value + "|" + type.value + "|" + q.value;
     sel.innerHTML = "<option>Loading…</option>";
     try {
-      cache[key] = cache[key] || (await api("GET", `jellyfin/sources?type=${type.value}&q=${encodeURIComponent(q.value)}`));
+      cache[key] = cache[key] || (await api("GET", `media/sources?server=${srv.value}&type=${type.value}&q=${encodeURIComponent(q.value)}`));
       sel.innerHTML = `<option value="">Choose ${type.selectedOptions[0].text.toLowerCase()}… (${cache[key].length})</option>` +
         cache[key].map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
     } catch (e) { sel.innerHTML = `<option value="">${esc(e.message)}</option>`; }
   };
   type.onchange = load;
+  srv.onchange = load;
   let deb; q.oninput = () => { clearTimeout(deb); deb = setTimeout(load, 350); };
   const addYouTube = async () => {
     const url = yt.value.trim();
@@ -499,14 +513,19 @@ function wireSourcePicker(id, list, onChange = () => { }) {
     if (type.value === "youtube") return addYouTube();
     if (!sel.value) return;
     const name = sel.selectedOptions[0].text;
-    if (!list.some((s) => s.type === type.value && s.id === sel.value)) list.push({ type: type.value, id: sel.value, name });
+    const server = servers.length ? srv.value : "jellyfin";
+    if (!list.some((s) => s.type === type.value && s.id === sel.value && (s.server || "jellyfin") === server)) {
+      const src = { type: type.value, id: sel.value, name };
+      if (server !== "jellyfin") src.server = server;          // Jellyfin sources stay as they always were
+      list.push(src);
+    }
     draw(); onChange();
   };
   draw(); load();
 }
 
 async function showChannel(id) {
-  const [ch, TH] = await Promise.all([api("GET", "channels/" + id), loadThemes()]);
+  const [ch, TH] = await Promise.all([api("GET", "channels/" + id), loadThemes(), STATUS ? null : loadStatus()]);   // status: which media servers
   const stationTheme = TH.current || "barnes";
   const chTheme = () => TH.themes.find((t) => t.id === ($("#theme")?.value || stationTheme)) || TH.themes[0];
   const weather = ch.type === "weather";
@@ -995,7 +1014,7 @@ async function showChannel(id) {
       const tracks = (r.tracks || []).map((t) => `${esc(t.title || t.lang || "?")} <span class="badge">${esc(t.lang || "no language")}</span> <span class="badge">${esc(t.codec)}${t.text ? "" : " · picture"}${t.forced ? " · forced" : ""}${t.external ? " · separate file" : ""}</span>`);
       $("#sub_result").innerHTML = `<b>${r.ok ? "✅" : "⚠️"} ${esc(r.title || "")}</b>: ${esc(r.reason)}` +
         (r.audio ? `<br>Audio language: ${esc(r.audio)}` : "") +
-        (tracks.length ? `<br>Subtitle tracks ${r.youtube ? "YouTube has" : "Jellyfin reports"}:<br>• ${tracks.join("<br>• ")}` : "") +
+        (tracks.length ? `<br>Subtitle tracks ${r.youtube ? "YouTube has" : "the media server reports"}:<br>• ${tracks.join("<br>• ")}` : "") +
         (r.libass === false ? "<br>⚠️ This ffmpeg can't draw text subtitles (no libass). Point Settings → ffmpeg path at Jellyfin's ffmpeg." : "");
     } catch (e) { $("#sub_result").textContent = e.message; }
   };
@@ -1222,7 +1241,7 @@ async function showChannel(id) {
       });
       for (const [n, at] of maraTakesOver(s)) w.push(`Takes over the “${n}” time slot (${fmtDay(at / 1000)} ${fmtTime(at / 1000)}).`);
       const inf = SLOTINFO[s.id];
-      if (inf && s.sources.length && !inf.items && !dirty) w.push("Nothing found in Jellyfin for this yet.");
+      if (inf && s.sources.length && !inf.items && !dirty) w.push("Nothing found on the media server for this yet.");
       return w;
     }
     if (!s.sources.length) w.push("Pick what plays in this slot.");
@@ -1241,7 +1260,7 @@ async function showChannel(id) {
       if (hit) w.push(`The “${slotName(m)}” marathon takes over this slot on ${fmtDay(hit[1] / 1000)}.`);
     }
     const inf = SLOTINFO[s.id];
-    if (inf && s.sources.length && !inf.items && !dirty) w.push("Nothing found in Jellyfin for this yet.");
+    if (inf && s.sources.length && !inf.items && !dirty) w.push("Nothing found on the media server for this yet.");
     return w;
   }
   function drawSlots() {
@@ -1326,7 +1345,7 @@ async function showChannel(id) {
     if (!src) { sel.innerHTML = '<option value="">The first episode</option>'; note.textContent = "Pick the show first."; return; }
     note.textContent = "Loading episodes…";
     try {
-      const eps = await api("GET", `jellyfin/episodes?type=${encodeURIComponent(src.type)}&id=${encodeURIComponent(src.id)}`);
+      const eps = await api("GET", `media/episodes?type=${encodeURIComponent(src.type)}&id=${encodeURIComponent(src.id)}&name=${encodeURIComponent(src.name || "")}&server=${src.server || "jellyfin"}`);
       if (!$("#sl_first")) return;
       sel.innerHTML = '<option value="">The first episode</option>' + eps.map((e) => `<option value="${esc(e.id)}" ${e.id === s.start_id ? "selected" : ""}>${esc(e.label)} (${e.minutes} min)</option>`).join("");
       const mins = eps.reduce((a, e) => a + e.minutes, 0);
@@ -2195,13 +2214,28 @@ async function showSettings(arg) {
     ["h264_videotoolbox", "Apple VideoToolbox — Mac"]];
   const maps = (s.path_mappings || []).map((m) => `${m.from} => ${m.to}`).join("\n");
   view.innerHTML = `<h1>Settings</h1><div class="stack">
-  <div class="card"><h2>Jellyfin server</h2><div class="form">
+  <div class="card" id="servers"><h2>Media servers</h2>
+    <p class="sub" style="margin-top:0">Connect one or more. Each channel source says which server it comes from, so a channel can mix shows from Jellyfin, Emby and Plex.</p>
+    <h3>Jellyfin</h3><div class="form">
     <label class="f">Jellyfin URL<input type="url" id="jellyfin_url" value="${esc(s.jellyfin_url)}" placeholder="http://192.168.1.10:8096"></label>
     <label class="f">API key<input type="password" id="jellyfin_api_key" value="${esc(s.jellyfin_api_key)}" placeholder="Dashboard → API Keys → +"></label>
     <label class="f">Browse library as user<select id="jellyfin_user_id"><option value="">First administrator</option>
       ${s.jellyfin_user_id ? `<option value="${esc(s.jellyfin_user_id)}" selected>${esc(s.jellyfin_user_id)}</option>` : ""}</select></label>
-    <div class="row wide"><button class="btn" id="test">Test connection</button><span id="testres" class="sub"></span></div>
-  </div><p class="sub">Create the key in Jellyfin: <b>Dashboard → API Keys → +</b>. Picking a user applies that user's parental controls and library access to every channel.</p></div>
+    <div class="row wide"><button class="btn" id="test" data-test="jellyfin">Test connection</button><span id="testres" class="sub"></span></div>
+  </div><p class="sub">Create the key in Jellyfin: <b>Dashboard → API Keys → +</b>. Picking a user applies that user's parental controls and library access to every channel.</p>
+    <h3>Emby</h3><div class="form">
+    <label class="f">Emby URL<input type="url" id="emby_url" value="${esc(s.emby_url || "")}" placeholder="http://192.168.1.10:8096"></label>
+    <label class="f">API key<input type="password" id="emby_api_key" value="${esc(s.emby_api_key || "")}" placeholder="Settings → Advanced → API Keys"></label>
+    <label class="f">Browse library as user<select id="emby_user_id"><option value="">First administrator</option>
+      ${s.emby_user_id ? `<option value="${esc(s.emby_user_id)}" selected>${esc(s.emby_user_id)}</option>` : ""}</select></label>
+    <div class="row wide"><button class="btn" data-test="emby">Test connection</button><span id="testres_emby" class="sub"></span></div>
+  </div><p class="sub">Create the key in Emby: <b>Settings → Advanced → API Keys → New API Key</b>.</p>
+    <h3>Plex</h3><div class="form">
+    <label class="f">Plex URL<input type="url" id="plex_url" value="${esc(s.plex_url || "")}" placeholder="http://192.168.1.10:32400"></label>
+    <label class="f">Plex token<input type="password" id="plex_token" value="${esc(s.plex_token || "")}" placeholder="X-Plex-Token"></label>
+    <div class="row wide"><button class="btn" data-test="plex">Test connection</button><span id="testres_plex" class="sub"></span></div>
+  </div><p class="sub">The token: in Plex Web, open any movie or episode, then <b>⋯ → Get Info → View XML</b>. The address that opens ends in
+    <code>X-Plex-Token=…</code>; copy what comes after the <code>=</code>. Libraries are read as the account that token belongs to.</p></div>
 
   <div class="card"><h2>Station</h2><div class="form">
     <p class="sub wide" style="margin:0">Station name and logos: <a href="#/appearance">Appearance → Branding</a>.</p>
@@ -2233,9 +2267,9 @@ async function showSettings(arg) {
     computer keeps that computer's encoder.</div>` : ""}<p class="sub">Each channel that someone is watching uses one encoder. A modern CPU handles a few 720p channels; use your GPU for more.</p></div>
 
   <div class="card"><h2>Media access &amp; tools</h2><div class="form">
-    <label class="f">How to read media<select id="media_access"><option value="stream">Stream from Jellyfin (works anywhere)</option>
+    <label class="f">How to read media<select id="media_access"><option value="stream">Stream from the media server (works anywhere)</option>
       <option value="direct" ${s.media_access === "direct" ? "selected" : ""}>Read files directly (same machine / shared drive — faster)</option></select></label>
-    <label class="f wide">Path mappings for direct mode, one per line: <code>Jellyfin path =&gt; local path</code>
+    <label class="f wide">Path mappings for direct mode, one per line: <code>media server path =&gt; local path</code>
       <textarea id="path_mappings" rows="3" placeholder="/media => \\\\NAS\\media">${esc(maps)}</textarea></label>
     <label class="f">ffmpeg path<input type="text" id="ffmpeg_path" value="${esc(s.ffmpeg_path)}" placeholder="auto"></label>
     <label class="f">Font<input type="text" id="font_path" value="${esc(s.font_path)}" placeholder="auto"></label>
@@ -2297,7 +2331,7 @@ async function showSettings(arg) {
       <button class="btn" id="bk_save">Save a backup on this server</button>
       <input type="file" id="bk_file" accept=".zip,application/zip" style="display:none"><button class="btn" id="bk_upload">⬆ Restore from a file…</button>
       <label class="check"><input type="checkbox" id="bk_secrets" checked> Include passwords and keys</label></div>
-    <p class="sub" id="bk_secrets_note">The Jellyfin API key, admin password, map key and YouTube sign-in are in the file: keep it somewhere safe.</p>
+    <p class="sub" id="bk_secrets_note">The media server keys, admin password, map key and YouTube sign-in are in the file: keep it somewhere safe.</p>
     <h3>Automatic backups</h3>
     <div class="form">
       <label class="f">Back up automatically<select id="backup_auto">${[["daily", "Every day"], ["weekly", "Every week"], ["off", "Off"]]
@@ -2336,7 +2370,7 @@ async function showSettings(arg) {
       : `None found yet. TVs will load streams from <code>${esc(d.base_url)}</code> — that address must be reachable from the TV.`;
   }).catch(() => { });
 
-  const ids = ["jellyfin_url", "jellyfin_api_key", "jellyfin_user_id", "public_url", "admin_password", "schedule_days", "epg_hours",
+  const ids = ["jellyfin_url", "jellyfin_api_key", "jellyfin_user_id", "emby_url", "emby_api_key", "emby_user_id", "plex_url", "plex_token", "public_url", "admin_password", "schedule_days", "epg_hours",
     "library_refresh_hours", "idle_timeout_seconds", "resolution", "framerate", "video_encoder", "encoder_preset", "video_bitrate_kbps",
     "audio_bitrate_kbps", "vaapi_device", "deinterlace", "tonemap_hdr", "media_access", "ffmpeg_path", "font_path", "font_bold_path", "cjk_font_path",
     "cast_hosts", "cast_hls_format", "cast_watchdog", "map_api_key", "lock_enabled", "lock_unlock_minutes", "lock_hide_in_jellyfin",
@@ -2352,16 +2386,22 @@ async function showSettings(arg) {
       .map(([from, to]) => ({ from, to }));
     return d;
   };
-  const test = async () => {
-    $("#testres").textContent = "Testing…";
+  const test = async (kind = "jellyfin") => {
+    const out = $(kind === "jellyfin" ? "#testres" : "#testres_" + kind);
+    out.textContent = "Testing…";
     try {
-      const r = await api("POST", "settings/test", collect());
-      $("#testres").innerHTML = `✅ Connected to <b>${esc(r.server)}</b> (Jellyfin ${esc(r.version)}${r.os ? ", " + esc(r.os) : ""})`;
-      const sel = $("#jellyfin_user_id"), cur = sel.value;
-      sel.innerHTML = '<option value="">First administrator</option>' + r.users.map((u) => `<option value="${u.id}" ${u.id === cur ? "selected" : ""}>${esc(u.name)}${u.admin ? " (admin)" : ""}</option>`).join("");
-    } catch (e) { $("#testres").textContent = "❌ " + e.message; }
+      const r = await api("POST", "settings/test", { ...collect(), server: kind });
+      const label = { jellyfin: "Jellyfin", emby: "Emby", plex: "Plex" }[kind];
+      out.innerHTML = `✅ Connected to <b>${esc(r.server || label)}</b> (${label} ${esc(r.version || "")}${r.os ? ", " + esc(r.os) : ""})` +
+        (r.libraries ? `: ${r.libraries.length} libraries (${esc(r.libraries.join(", "))})` : "") + ". Save to use it.";
+      const sel = $(`#${kind}_user_id`);
+      if (sel) {
+        const cur = sel.value;
+        sel.innerHTML = '<option value="">First administrator</option>' + r.users.map((u) => `<option value="${u.id}" ${u.id === cur ? "selected" : ""}>${esc(u.name)}${u.admin ? " (admin)" : ""}</option>`).join("");
+      }
+    } catch (e) { out.textContent = "❌ " + e.message; }
   };
-  $("#test").onclick = test;
+  $$("[data-test]").forEach((b) => (b.onclick = () => test(b.dataset.test)));
   $("#restart_server").onclick = () => restartServer();
   const upAuto = () => $$(".up_auto").forEach((el) => (el.style.display = $("#update_mode").value === "auto" ? "" : "none"));
   $("#update_mode").addEventListener("change", upAuto); upAuto();
@@ -2556,8 +2596,10 @@ function wireEncoders(enc) {
 
 // --------------------------------------------------------------------------- sharing channels (export / import)
 function exportDialog(ch) {
-  const jf = (ch.sources || []).concat(ch.exclude || [], ch.filler_sources || [], ...(ch.slots || []).map((s) => s.sources || []))
-    .filter((x) => x.type !== "youtube").length;
+  const ms = (ch.sources || []).concat(ch.exclude || [], ch.filler_sources || [], ...(ch.slots || []).map((s) => s.sources || []))
+    .filter((x) => x.type !== "youtube");
+  const jf = ms.length;
+  const names = [...new Set(ms.map((x) => SERVER_LABEL[x.server || "jellyfin"]))].join(" and ");
   const wrap = document.createElement("div");
   wrap.className = "modal-wrap";
   wrap.innerHTML = `<div class="card modal" style="width:min(560px,94vw)"><h2>Export ${esc(ch.number)} ${esc(ch.name)}</h2>
@@ -2566,8 +2608,8 @@ function exportDialog(ch) {
       <li><b>Included:</b> everything on the Appearance and Scheduling tabs: name, number, logo, theme, clock, banners, music-channel and
         subtitle settings, sources, order, start times, balancing, time slots and marathons.</li>
       <li><b>Not included:</b> commercial breaks, bumpers, and music folders on this computer.</li>
-      ${jf ? `<li style="color:var(--accent)"><b>${jf} source${jf === 1 ? " comes" : "s come"} from Jellyfin.</b> Those point at items on <i>your</i> Jellyfin server,
-        so they only work for someone using the same Jellyfin server. YouTube sources work for anyone.</li>` : `<li>Every source is from YouTube, so it works on anyone's server.</li>`}
+      ${jf ? `<li style="color:var(--accent)"><b>${jf} source${jf === 1 ? " comes" : "s come"} from ${esc(names)}.</b> Those point at items on <i>your</i> server,
+        so they only work for someone connected to the same ${esc(names)} server. YouTube sources work for anyone.</li>` : `<li>Every source is from YouTube, so it works on anyone's server.</li>`}
     </ul>
     <div class="row"><span class="spacer"></span><button class="btn" id="ex_cancel">Cancel</button><button class="btn primary" id="ex_go">⬇ Download</button></div></div>`;
   document.body.appendChild(wrap);
@@ -2585,19 +2627,19 @@ async function importDialog(file) {
   const wrap = document.createElement("div");
   wrap.className = "modal-wrap";
   const bits = [info.youtube ? `${info.youtube} YouTube source${info.youtube === 1 ? "" : "s"}` : "",
-    info.jellyfin ? `${info.jellyfin} Jellyfin source${info.jellyfin === 1 ? "" : "s"}` : "",
+    info.jellyfin ? `${info.jellyfin} ${(info.servers || ["Jellyfin"]).join(" / ")} source${info.jellyfin === 1 ? "" : "s"}` : "",
     info.slots ? `${info.slots} time slot${info.slots === 1 ? "" : "s"}` : "", info.marathons ? `${info.marathons} marathon${info.marathons === 1 ? "" : "s"}` : "",
     info.theme ? `theme: ${info.theme}` : "", info.logo ? "with its logo" : "", info.music ? "🎵 music channel" : "", info.kids ? "🧸 kids channel" : ""].filter(Boolean);
   wrap.innerHTML = `<div class="card modal" style="width:min(600px,94vw)"><h2>Import “${esc(info.name)}”</h2>
     <p class="sub">${esc(bits.join(" · "))}${info.exported ? `<br>Exported ${esc(fmtWhen(info.exported))}${info.app_version ? ` with version ${esc(info.app_version)}` : ""}` : ""}</p>
     ${!info.jellyfin ? `<p>✅ Every source is from YouTube, so this channel works on this server as it is.</p>` : info.same_jellyfin
-      ? `<p>✅ This channel uses Jellyfin, and it comes from the same Jellyfin server as this one${info.our_jellyfin ? ` (${esc(info.our_jellyfin)})` : ""}, so everything works.</p>`
-      : `<div class="warnbox"><b>⚠ This channel uses Jellyfin</b> (in its ${esc(info.jellyfin_in.join(", "))}).
-        Jellyfin sources point at items on the Jellyfin server it was exported from${info.their_jellyfin ? ` (“${esc(info.their_jellyfin)}”)` : ""},
-        so they won't find anything unless you use that same Jellyfin server. ${info.youtube ? "The YouTube sources work anywhere." : "It has no YouTube sources, so it would be empty here."}</div>
+      ? `<p>✅ This channel uses ${esc((info.servers || ["Jellyfin"]).join(" and "))}, and it comes from the same server${(info.servers || []).length > 1 ? "s" : ""} as this one${info.our_jellyfin ? ` (${esc(info.our_jellyfin)})` : ""}, so everything works.</p>`
+      : `<div class="warnbox"><b>⚠ This channel uses ${esc((info.servers || ["Jellyfin"]).join(" and "))}</b> (in its ${esc(info.jellyfin_in.join(", "))}).
+        Those sources point at items on the server it was exported from${info.their_jellyfin ? ` (${esc(info.their_jellyfin)})` : ""},
+        so they won't find anything unless this server is connected to that same one. ${info.youtube ? "The YouTube sources work anywhere." : "It has no YouTube sources, so it would be empty here."}</div>
       <div class="stack" style="gap:6px;margin-top:10px">
         <label class="check"><input type="radio" name="imp_what" value="yt" ${info.youtube ? "checked" : "disabled"}> Import only the YouTube parts${info.youtube ? " (recommended)" : ""}</label>
-        <label class="check"><input type="radio" name="imp_what" value="all" ${info.youtube ? "" : "checked"}> Import everything (fix the Jellyfin sources afterwards in the channel editor)</label></div>`}
+        <label class="check"><input type="radio" name="imp_what" value="all" ${info.youtube ? "" : "checked"}> Import everything (fix those sources afterwards in the channel editor)</label></div>`}
     <div class="form" style="margin-top:12px"><label class="f">Channel number<input type="number" id="imp_num" min="1" step="1" value="${esc(info.number_free)}"></label></div>
     ${info.number_taken ? `<p class="sub">Channel ${esc(info.number)} is already taken here, so it gets ${esc(info.number_free)} unless you choose another.</p>` : ""}
     <p class="sub">Commercials and bumpers aren't part of a shared channel; set them up on the Commercials and Bumpers tabs if you like.</p>
@@ -2660,7 +2702,7 @@ function wireBackups() {
   const load = () => api("GET", "backups").then(drawList).catch((e) => ($("#bk_list").textContent = e.message));
   load();
   $("#bk_secrets").onchange = () => ($("#bk_secrets_note").textContent = $("#bk_secrets").checked
-    ? "The Jellyfin API key, admin password, map key and YouTube sign-in are in the file: keep it somewhere safe."
+    ? "The media server keys, admin password, map key and YouTube sign-in are in the file: keep it somewhere safe."
     : "Passwords and keys are left out. Restoring it keeps the ones the server already has.");
   $("#bk_download").onclick = async () => {
     const b = $("#bk_download"); b.disabled = true; b.textContent = "Preparing…";
@@ -2692,8 +2734,8 @@ function restoreDialog(b, uploaded) {
     <p><b>${esc(fmtWhen(b.created))}</b>${b.station ? ` · ${esc(b.station)}` : ""}<br><span class="sub">${esc(bkSummary(b))}</span></p>
     <ul class="sub" style="padding-left:18px;line-height:1.6">
       <li>Replaces this server's settings, channels, bumpers, themes, profiles, logos, branding and fonts with the ones in the backup.</li>
-      <li>${b.secrets === false ? "The backup has no passwords or keys, so this server keeps its own Jellyfin key, admin password, map key and YouTube sign-in."
-        : "The Jellyfin API key, admin password, map key and YouTube sign-in come from the backup too."}</li>
+      <li>${b.secrets === false ? "The backup has no passwords or keys, so this server keeps its own media server keys, admin password, map key and YouTube sign-in."
+        : "The media server keys, admin password, map key and YouTube sign-in come from the backup too."}</li>
       <li>A backup of how things are right now is saved first, so you can go back.</li>
       <li>The server restarts (about 10 seconds); everyone watching sees a short interruption.</li>
       ${newer ? `<li style="color:var(--red)">This backup was made with a newer version (${esc(b.version)}). Update this server first if anything looks wrong.</li>` : ""}
@@ -2719,16 +2761,27 @@ async function showConnect() {
   const st = await loadStatus();
   const base = st?.base_url || location.origin;
   const c = (label, url) => `<div class="f" style="margin:8px 0"><span class="sub">${label}</span><div class="copy"><code>${esc(url)}</code><button class="btn small" data-copy="${esc(url)}">Copy</button></div></div>`;
-  view.innerHTML = `<h1>Connect to Jellyfin</h1><div class="stack">
-  <div class="card"><h2>1. Add the tuner</h2><ol class="steps">
+  view.innerHTML = `<h1>Connect apps</h1>
+  <p class="sub" style="margin-top:-8px">Watch your channels in Jellyfin, Emby or Plex: each one adds this server as a TV tuner, with the guide.
+    (That's separate from where the shows come from, under Settings → Media servers.) If the app runs on another machine, make sure
+    <code>${esc(base)}</code> is reachable from it (set the address under Settings if the auto-detected one is wrong).</p><div class="stack">
+  <div class="card"><h2>Jellyfin</h2><ol class="steps">
     <li>In Jellyfin open <b>Dashboard → Live TV</b>.</li>
     <li>Under <b>Tuner Devices</b> click <b>+</b>, choose <b>M3U Tuner</b> and paste:${c("M3U playlist", base + "/iptv/channels.m3u")}</li>
-    <li>Leave “Allow hardware transcoding” off if you like — the streams are already H.264/AAC. Save.</li></ol></div>
-  <div class="card"><h2>2. Add the guide data</h2><ol class="steps">
+    <li>Leave “Allow hardware transcoding” off if you like — the streams are already H.264/AAC. Save.</li>
     <li>Under <b>TV Guide Data Providers</b> click <b>+</b>, choose <b>XMLTV</b> and paste:${c("XMLTV guide", base + "/iptv/xmltv.xml")}</li>
     <li>Optional: in the XMLTV settings, set <b>Movie categories</b> to <code>Movie</code> so films show up as movies.</li>
     <li>Save, then click <b>Refresh Guide Data</b> (or run the “Refresh Guide” scheduled task).</li></ol>
-    <p class="sub">Channels and logos appear in Jellyfin's <b>Live TV</b> section in every app — TV, phone, browser. If Jellyfin runs on another machine, make sure this address is reachable from it (set it under Settings if the auto-detected one is wrong).</p></div>
+    <p class="sub">Channels and logos appear in Jellyfin's <b>Live TV</b> section in every app — TV, phone, browser.</p></div>
+  <div class="card"><h2>Emby</h2><ol class="steps">
+    <li>In Emby open <b>Settings → Live TV</b> (Emby's Live TV may need Emby Premiere).</li>
+    <li>Under <b>TV Sources</b> click <b>+</b>, choose <b>M3U Tuner</b> and paste the M3U playlist above. Save.</li>
+    <li>Under <b>Guide Data</b> click <b>+</b>, choose <b>XmlTV</b> and paste the XMLTV guide address above. Save, then <b>Refresh Guide Data</b>.</li></ol></div>
+  <div class="card"><h2>Plex</h2><ol class="steps">
+    <li>In Plex Web open <b>Settings → Live TV &amp; DVR → Set Up Plex DVR</b> (a Plex Pass is needed).</li>
+    <li>Plex looks for a tuner; if it doesn't find this one, choose <b>Don't see your HDHomeRun device? Enter its network address manually</b> and enter:${c("Tuner address", base)}</li>
+    <li>On the guide step, choose <b>Have an XMLTV guide on your server? Click here to use that instead</b> and enter:${c("XMLTV guide", base + "/iptv/xmltv.xml")}</li>
+    <li>Match the channels (they line up by number) and finish.</li></ol></div>
   <div class="card"><h2>📺 On the TV itself (Google TV / Android TV app)</h2>
     <div class="row" style="align-items:flex-start;gap:28px">
       <div class="stack" style="align-items:center;gap:6px"><div class="qr" data-qr="${esc(base + "/app")}"></div><b>TV app</b></div>
@@ -2747,6 +2800,7 @@ async function showConnect() {
     ${c("Watch in a browser (channel surfing + guide)", base + "/tv")}
     ${c("Phone remote for casting", base + "/remote")}
     ${c("HDHomeRun emulation (Plex, Emby, Channels DVR)", base)}
+    ${c("M3U playlist", base + "/iptv/channels.m3u")}
     <p class="sub">Any IPTV player (VLC, TiviMate, Kodi) can also open the M3U playlist directly.</p></div></div>`;
   $$("[data-copy]").forEach((b) => (b.onclick = () => copy(b.dataset.copy)));
   $$("[data-qr]").forEach((el) => {

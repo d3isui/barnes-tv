@@ -65,6 +65,11 @@ DEFAULT_SETTINGS = {
     "backup_auto": "daily",          # automatic backups: off | daily | weekly (kept in data/backups)
     "backup_keep": 7,                # how many automatic backups to keep
     "backup_folder": "",             # also copy each automatic backup here (another drive, a NAS share...)
+    "emby_url": "",                  # Emby, alongside Jellyfin (http://host:8096)
+    "emby_api_key": "",
+    "emby_user_id": "",
+    "plex_url": "",                  # Plex Media Server (http://host:32400)
+    "plex_token": "",                # its X-Plex-Token
     "update_mode": "notify",         # updates: notify (show them, install with a click) | auto | off
     "update_hour": 4,                # auto: install at this hour (local time), once nobody is watching
     "update_repo": "",               # where updates come from (GitHub owner/repo); empty = the project's own

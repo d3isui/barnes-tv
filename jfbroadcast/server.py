@@ -38,6 +38,10 @@ def entry_json(e):
             "type": it.get("type"), "rating": it.get("rating", ""), "year": it.get("year"), "slot": e.get("slot")}
 
 
+def ch_uses_youtube(ch):
+    return any((src or {}).get("type") == "youtube" for src in ch.get("sources") or [])
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = f"BarnesTV/{__version__}"
     protocol_version = "HTTP/1.1"
@@ -261,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/logos/([^/]+?)\.png", path)
             if m:
                 return self.logo(m.group(1))
-            m = re.fullmatch(r"/img/([0-9a-fA-F-]+|yt-[A-Za-z0-9_-]{11})\.jpg", path)
+            m = re.fullmatch(r"/img/([0-9a-fA-F-]+|(?:emby|plex):[A-Za-z0-9_-]{1,64}|yt-[A-Za-z0-9_-]{11})\.jpg", path)
             if m:
                 return self.image(m.group(1), int(qs.get("h", 360)))
         if path.startswith("/api/"):
@@ -437,7 +441,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def image(self, item_id, h):
         h = max(60, min(h, 1080))
-        p = self.app.store.data_dir / "images" / f"{item_id}-{h}.jpg"
+        from .mediaservers import fs_name
+        p = self.app.store.data_dir / "images" / f"{fs_name(item_id)}-{h}.jpg"
         if not p.exists():
             try:
                 data = self.app.fetch_image(item_id, h)
@@ -488,14 +493,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "status" and method == "GET":
             st = store.settings
             return self.json({"version": __version__, "brand": branding.public(), "started": app.started, "ffmpeg": app.ffmpeg_info(), "fonts": app.font_paths(),
-                              "base_url": self.base, "configured": bool(st.get("jellyfin_api_key")),
+                              "base_url": self.base, "configured": app.media.any(), "servers": app.media.servers(),
                               "sessions": app.sessions.status(), "time": time.time(),
                               "encoder": dict(zip(("using", "problem"), app.encoder_check()),
                                               wanted=st.get("video_encoder") or "libx264"),
                               "update": {"available": bool(app.updater.available()),
                                          "latest": (app.updater.available() or {}).get("version"),
                                          "busy": app.updater.busy}})
-        m = re.fullmatch(r"commercials/([A-Za-z0-9_-]+)/(rescan|mode|thumb\.jpg)", path)
+        m = re.fullmatch(r"commercials/([A-Za-z0-9_:-]+)/(rescan|mode|thumb\.jpg)", path)
         if m:
             return self.commercial_api(method, m.group(1), m.group(2), qs)
         if path == "update" and method == "GET":
@@ -550,8 +555,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "settings":
             if method == "GET":
                 st = store.settings
-                if st.get("jellyfin_api_key"):
-                    st["jellyfin_api_key"] = MASK
+                for k in ("jellyfin_api_key", "emby_api_key", "plex_token"):
+                    if st.get(k):
+                        st[k] = MASK
                 if st.get("admin_password"):
                     st["admin_password"] = MASK
                 if st.get("map_api_key"):
@@ -561,7 +567,7 @@ class Handler(BaseHTTPRequestHandler):
                     st.pop(k, None)
                 return self.json(st)
             patch = self.body_json()
-            for k in ("jellyfin_api_key", "admin_password", "map_api_key"):
+            for k in ("jellyfin_api_key", "emby_api_key", "plex_token", "admin_password", "map_api_key"):
                 if patch.get(k) == MASK:
                     patch.pop(k)
             for k in ("lock_code_hash", "lock_salt", "tuner_key", "lock_has_code"):
@@ -591,29 +597,33 @@ class Handler(BaseHTTPRequestHandler):
             from . import hwenc
             return self.json({"results": hwenc.find_working(app.ffmpeg_path(), store.settings),
                               "nodes": hwenc.render_nodes()})
-        if path == "settings/test" and method == "POST":
+        if path == "settings/test" and method == "POST":         # test a media server with what's typed in (not saved yet)
+            from .mediaservers import Emby, Plex
             data = self.body_json()
             st = store.settings
-            key = data.get("jellyfin_api_key") or ""
+            kind = data.get("server") or "jellyfin"
+            secret = "plex_token" if kind == "plex" else f"{kind}_api_key"
+            key = data.get(secret) or ""
             if not key or key == MASK:
-                key = st.get("jellyfin_api_key")
-            jf = Jellyfin(data.get("jellyfin_url") or st["jellyfin_url"], key, data.get("jellyfin_user_id") or "")
-            info = jf.system_info()
-            users = [{"id": u["Id"], "name": u["Name"], "admin": (u.get("Policy") or {}).get("IsAdministrator")}
-                     for u in jf.users()]
-            return self.json({"ok": True, "server": info.get("ServerName"), "version": info.get("Version"),
-                              "os": info.get("OperatingSystem") or info.get("OperatingSystemDisplayName"),
-                              "users": users})
-        if path == "jellyfin/sources":
-            return self.json(sched.jellyfin().list_sources(qs.get("type", "library"), qs.get("q", "")))
+                key = st.get(secret)
+            url = data.get(f"{kind}_url") or st.get(f"{kind}_url")
+            if kind == "plex":
+                cli = Plex(url, key, timeout=15)
+            else:
+                cli = (Emby if kind == "emby" else Jellyfin)(url, key, data.get(f"{kind}_user_id") or "", timeout=15)
+            return self.json(dict(cli.test(), ok=True, kind=kind))
+        if path in ("jellyfin/sources", "media/sources"):
+            return self.json(app.media.source_client({"server": qs.get("server") or "jellyfin"})
+                             .list_sources(qs.get("type", "library"), qs.get("q", "")))
+        if path == "media/servers":
+            return self.json(app.media.servers())
         if path.startswith("youtube/"):
             return self.youtube_api(method, path[len("youtube/"):], qs)
-        if path == "jellyfin/episodes":       # what a source holds, in order (marathon "start with" picker)
-            from .jellyfin import normalize_item
+        if path in ("jellyfin/episodes", "media/episodes"):     # what a source holds, in order (marathon "start with")
             from .scheduler import _ep_label, sort_key
-            raw = sched.jellyfin().resolve_source({"type": qs.get("type", "series"), "id": qs.get("id", "")},
-                                                  ["Movie", "Episode", "MusicVideo", "Video"])
-            its = [normalize_item(r) for r in raw]
+            its = [it for it, _ in app.media.resolve({"type": qs.get("type", "series"), "id": qs.get("id", ""),
+                                                      "name": qs.get("name") or "", "server": qs.get("server") or "jellyfin"},
+                                                     ["Movie", "Episode", "MusicVideo", "Video"])]
             its = [i for i in its if i["duration"] >= 5 and i["location"] != "Virtual"]
             if qs.get("type") != "playlist":
                 its.sort(key=sort_key)
@@ -1061,7 +1071,7 @@ class Handler(BaseHTTPRequestHandler):
             now = time.time()
             progs = epg.weather_entries(self.app, ch, now, now + 7200)
             out["now"], out["next"] = entry_json(progs[0]), entry_json(progs[1]) if len(progs) > 1 else None
-        elif deep and ch.get("type") != "guide" and self.app.store.settings.get("jellyfin_api_key"):
+        elif deep and ch.get("type") != "guide" and (self.app.media.any() or ch_uses_youtube(ch)):
             try:
                 now = time.time()
                 progs = epg.merged_programs(self.app.sched.entries_between(ch, now - 6 * 3600, now + 12 * 3600, wait=False))
@@ -1239,7 +1249,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(404, "not one of the commercial compilations")
         if action == "thumb.jpg" and method == "GET":
             t = max(0.0, float(qs.get("t", 0) or 0))
-            p = app.store.data_dir / "cache" / "adsplit" / "thumbs" / f"{iid}-{t:.2f}.jpg"
+            from .mediaservers import fs_name
+            p = app.store.data_dir / "cache" / "adsplit" / "thumbs" / f"{fs_name(iid)}-{t:.2f}.jpg"
             if not p.exists():
                 src, headers = app.adsplit._source(item)
                 cmd = [app.ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-nostdin"]
@@ -1420,7 +1431,7 @@ and Android asks you to confirm.</p>
             img = pv.guide_preview(T, Ft, Fd, app.fonts(), b.W, b.H, branding.name(),
                                    (ch.get("clock") or {}).get("format", "12h"), header=app.header_logo(ch))
             return self.send(200, pv.jpeg(img, None), "image/jpeg")
-        if app.store.settings.get("jellyfin_api_key"):
+        if app.media.any() or ch_uses_youtube(ch):
             try:
                 _, e = app.sched.entry_at(ch, now)
                 if e and e["k"] in ("program", "filler"):

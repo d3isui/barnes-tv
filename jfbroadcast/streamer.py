@@ -15,6 +15,7 @@ import re
 import subprocess
 import threading
 import time
+from .mediaservers import fs_name
 from collections import deque
 from pathlib import Path
 
@@ -421,7 +422,7 @@ class ChannelSession(BaseSession):
             info["subs"] = []
             return info
         try:
-            d = self.app.sched.jellyfin().item_details(iid) or {}
+            d = self.app.media.details(iid) or {}
             streams = d.get("MediaStreams") or []
             if not streams and d.get("MediaSources"):
                 streams = d["MediaSources"][0].get("MediaStreams") or []
@@ -445,7 +446,7 @@ class ChannelSession(BaseSession):
                              "default": bool(s.get("IsDefault")), "external": bool(s.get("IsExternal")),
                              "text": bool(s.get("IsTextSubtitleStream")) or (s.get("Codec") or "").lower() in TEXT_SUBS,
                              "rel": next((n for n, e in enumerate(embedded) if e is s), None),
-                             "title": s.get("DisplayTitle") or s.get("Title") or ""}
+                             "title": s.get("DisplayTitle") or s.get("Title") or "", "key": s.get("PlexKey") or ""}
                             for s in streams if s.get("Type") == "Subtitle"]
             video = next((s for s in streams if s.get("Type") == "Video"), {})
             vr = f"{video.get('VideoRange', '')} {video.get('VideoRangeType', '')}".upper()
@@ -666,7 +667,7 @@ class ChannelSession(BaseSession):
         if not self.app.ffmpeg_has_filter("subtitles"):
             return None, "text subtitles need an ffmpeg with libass (Jellyfin's own ffmpeg has it)"
         folder = self.app.store.data_dir / "cache" / "subs"
-        path = folder / f"{item['id']}-{how}-{t['lang']}{'-' + tlang if tlang else ''}.srt"
+        path = folder / f"{fs_name(item['id'])}-{how}-{t['lang']}{'-' + tlang if tlang else ''}.srt"
         label = (f"{self._yt_name(t)} → {_LANG_NAMES.get(tlang, tlang)} (auto-translated)" if tlang
                  else f"{self._yt_name(t)} ({self.YT_KIND[how]})")
         try:
@@ -749,13 +750,11 @@ class ChannelSession(BaseSession):
     def _fetch_subtitle(self, item, info, s):
         ass = s["codec"] in ("ass", "ssa")
         folder = self.app.store.data_dir / "cache" / "subs"
-        path = folder / f"{item['id']}-{s['index']}.{'ass' if ass else 'srt'}"
+        path = folder / f"{fs_name(item['id'])}-{s['index']}.{'ass' if ass else 'srt'}"
         if path.exists() and path.stat().st_size > 0:
             return str(path)
         try:
-            jf = self.app.sched.jellyfin()
-            data = jf.fetch_bytes(jf.subtitle_url(item["id"], info.get("source_id"), s["index"], "ass" if ass else "srt"),
-                                  timeout=30)
+            data = self.app.media.subtitle_bytes(item, info, s, "ass" if ass else "srt")
             if not data.strip():
                 raise ValueError("empty subtitle file")
             folder.mkdir(parents=True, exist_ok=True)
@@ -774,13 +773,12 @@ class ChannelSession(BaseSession):
 
     def _source_media(self, item, info):
         st = self.app.store.settings
-        jf = self.app.sched.jellyfin()
         if st.get("media_access") == "direct":
             path = map_path(info.get("path") or item.get("path") or "", st.get("path_mappings"))
             if path and os.path.isfile(path):
                 return path, None
-            self.logf(f"direct path not found, streaming from Jellyfin instead: {path}")
-        return jf.stream_url(item["id"]), f"Authorization: {jf.auth_header}\r\n"
+            self.logf(f"direct path not found, streaming from the media server instead: {path}")
+        return self.app.media.stream(item)
 
     def _weather_swap(self, bumper, entry, now):
         """A weather bumper whose weather isn't happening (or with no forecast to quote): play another one of the

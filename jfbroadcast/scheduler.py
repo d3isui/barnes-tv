@@ -14,7 +14,7 @@ import time
 
 from .config import SCHEDULE_KEYS, _atomic_write
 from . import youtube
-from .jellyfin import Jellyfin, JellyfinError, normalize_item
+from .jellyfin import Jellyfin, JellyfinError
 from .timeslots import all_occurrences, clean_slots
 
 log = logging.getLogger("scheduler")
@@ -181,6 +181,8 @@ class Pool:
 class ScheduleManager:
     def __init__(self, store):
         self.store = store
+        from .mediaservers import MediaHub
+        self.media = MediaHub(store)           # App replaces this with its own (which knows where ffmpeg is)
         self.locks = {}
         self.pools = {}
         self.states = {}
@@ -226,11 +228,10 @@ class ScheduleManager:
                         it["order"] = n * 100000 + it.get("pos", 0)
                         out.append(it)
                 continue
-            for raw in jf.resolve_source(src, types):
-                if raw["Id"] in seen:
+            for it, _raw in self.media.resolve(src, types):        # from Jellyfin, Emby or Plex (src["server"])
+                if it["id"] in seen:
                     continue
-                seen.add(raw["Id"])
-                it = normalize_item(raw)
+                seen.add(it["id"])
                 if it["type"] not in types or it["duration"] < 5 or it["location"] == "Virtual":
                     continue
                 out.append(it)

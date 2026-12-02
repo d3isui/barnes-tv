@@ -17,10 +17,14 @@ PLAYABLE = {"Movie", "Episode", "MusicVideo", "Video"}
 
 
 class JellyfinError(Exception):
+    """Any media server problem (Jellyfin, Emby or Plex): can't reach it, refused, not set up..."""
     pass
 
 
 class Jellyfin:
+    kind, label, prefix = "jellyfin", "Jellyfin", ""     # prefix: what this server's item ids start with in pools
+    items_path = "/Items"
+
     def __init__(self, url, api_key, user_id="", timeout=30):
         self.url = (url or "").rstrip("/")
         self.key = api_key or ""
@@ -33,23 +37,29 @@ class Jellyfin:
         return (f'MediaBrowser Client="{_safe(branding.short())} Broadcast", Device="{_safe(branding.short())} Broadcast Server", '
                 f'DeviceId="jellyfin-broadcast", Version="{__version__}", Token="{self.key}"')
 
+    def headers(self):
+        return {"Authorization": self.auth_header, "Accept": "application/json"}
+
+    def header_lines(self):
+        """The auth headers for ffmpeg's -headers."""
+        return "".join(f"{k}: {v}\r\n" for k, v in self.headers().items() if k != "Accept")
+
     def _request(self, path, params=None, method="GET"):
         if not self.url:
-            raise JellyfinError("Jellyfin URL is not set")
+            raise JellyfinError(f"{self.label} isn't set up (Settings → Media servers)")
         q = {k: v for k, v in (params or {}).items() if v not in (None, "", [])}
         url = f"{self.url}{path}"
         if q:
             url += "?" + urllib.parse.urlencode(q, doseq=False)
-        req = urllib.request.Request(url, method=method, headers={
-            "Authorization": self.auth_header, "Accept": "application/json"})
+        req = urllib.request.Request(url, method=method, headers=self.headers())
         try:
             with net.urlopen(req, timeout=self.timeout) as r:
                 body = r.read()
                 return json.loads(body) if body else None
         except urllib.error.HTTPError as e:
-            raise JellyfinError(f"{e.code} {e.reason} for {path}") from e
+            raise JellyfinError(f"{self.label}: {e.code} {e.reason} for {path}") from e
         except urllib.error.URLError as e:
-            raise JellyfinError(f"Cannot reach Jellyfin at {self.url}: {e.reason}") from e
+            raise JellyfinError(f"Cannot reach {self.label} at {self.url}: {e.reason}") from e
 
     def get(self, path, **params):
         return self._request(path, params)
@@ -68,26 +78,29 @@ class Jellyfin:
             admin = [u for u in users if (u.get("Policy") or {}).get("IsAdministrator")]
             pick = (admin or users or [None])[0]
             if not pick:
-                raise JellyfinError("No Jellyfin users found")
+                raise JellyfinError(f"No {self.label} users found")
             self._user_id = pick["Id"]
         return self._user_id
 
     # ---------- browsing ----------
     def items(self, **params):
         """Paged /Items query; returns every matching item."""
-        params.setdefault("userId", self.user_id)
+        self._user_param(params)
         params.setdefault("Fields", ITEM_FIELDS)
         params.setdefault("EnableUserData", "false")
         params.setdefault("EnableImageTypes", "Primary,Thumb,Backdrop")
         params.setdefault("ImageTypeLimit", 1)
         out, start, page = [], 0, 1000
         while True:
-            res = self.get("/Items", StartIndex=start, Limit=page, **params) or {}
+            res = self.get(self.items_path, StartIndex=start, Limit=page, **params) or {}
             batch = res.get("Items", [])
             out += batch
             start += len(batch)
             if not batch or start >= res.get("TotalRecordCount", 0):
                 return out
+
+    def _user_param(self, params):
+        params.setdefault("userId", self.user_id)
 
     def libraries(self):
         try:
@@ -191,9 +204,40 @@ class Jellyfin:
         return f"{self.url}/Items/{item_id}/Images/{kind}?maxHeight={max_height}&quality=85"
 
     def fetch_bytes(self, url, timeout=15):
-        req = urllib.request.Request(url, headers={"Authorization": self.auth_header})
+        req = urllib.request.Request(url, headers={k: v for k, v in self.headers().items() if k != "Accept"})
         with net.urlopen(req, timeout=timeout) as r:
             return r.read()
+
+    # ---------- the common interface the rest of the app uses (see mediaservers.py) ----------
+    def normalize(self, raw):
+        it = normalize_item(raw)
+        if self.prefix:
+            it["id"] = self.prefix + it["id"]
+            it["image_id"] = self.prefix + it["image_id"]
+            if it.get("series_id"):
+                it["series_id"] = self.prefix + it["series_id"]
+        return it
+
+    def stream(self, raw_id, item=None):
+        """(address ffmpeg reads the original file from, its HTTP headers)"""
+        return self.stream_url(raw_id), self.header_lines()
+
+    def subtitle_bytes(self, raw_id, info, sub, fmt):
+        return self.fetch_bytes(self.subtitle_url(raw_id, info.get("source_id"), sub["index"], fmt), timeout=30)
+
+    def image_bytes(self, raw_id, h):
+        return self.fetch_bytes(self.image_url(raw_id, "Primary", h))
+
+    def identity(self):
+        """(server id, server name): tells two servers apart (channel sharing)."""
+        info = self.system_info() or {}
+        return info.get("Id"), info.get("ServerName")
+
+    def test(self):
+        info = self.system_info() or {}
+        users = [{"id": u["Id"], "name": u["Name"], "admin": (u.get("Policy") or {}).get("IsAdministrator")} for u in self.users()]
+        return {"server": info.get("ServerName"), "version": info.get("Version"),
+                "os": info.get("OperatingSystem") or info.get("OperatingSystemDisplayName"), "users": users}
 
 
 def normalize_item(it):
