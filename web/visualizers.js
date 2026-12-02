@@ -41,8 +41,120 @@
       srcNode.connect(anM);
       srcNode.connect(split); split.connect(anL, 0); split.connect(anR, 1);
       audioOk = true;
+      startTap();
     } catch (e) { audioOk = false; }
     return audioOk;
+  }
+
+  /* The tap: every sample of the channel's sound, kept for a couple of seconds. On TV boxes the analyser above only
+     gets new sound in bursts (every 250 ms on some), which no amount of smoothing makes musical. But the box plays
+     every sample, a burst ahead of the speaker, so with all of them in hand the page can analyse the exact slice
+     that's coming out of the speaker right now, 60 times a second. (A ScriptProcessor, because the newer
+     AudioWorklet is only allowed on https pages, and the TV app talks to the server over the home network.) */
+  const RB = 1 << 17, RM = RB - 1, ringL = new Float32Array(RB), ringR = new Float32Array(RB);
+  let tap = null, tapOn = false, wr = 0, tapLast = 0, burst = 0, cal = null, calTry = null, calAt = 0, lagMs = 0, pad = 0;
+  const calBuf = new Float32Array(2048);
+  function startTap() {
+    if (tap || !actx.createScriptProcessor) return;
+    try {
+      tap = actx.createScriptProcessor(2048, 2, 1);
+      tap.channelCount = 2; tap.channelCountMode = "explicit"; tap.channelInterpretation = "speakers";
+      tap.onaudioprocess = (e) => {
+        const ib = e.inputBuffer, l = ib.getChannelData(0), r = ib.numberOfChannels > 1 ? ib.getChannelData(1) : l, n = l.length;
+        const p = wr & RM;
+        if (p + n <= RB) { ringL.set(l, p); ringR.set(r, p); }
+        else { const k = RB - p; ringL.set(l.subarray(0, k), p); ringL.set(l.subarray(k), 0); ringR.set(r.subarray(0, k), p); ringR.set(r.subarray(k), 0); }
+        wr += n;
+        const now = performance.now();
+        if (now - tapLast > 30 && tapLast) burst = burst ? burst * 0.8 + Math.min(1000, now - tapLast) * 0.2 : now - tapLast;
+        tapLast = now;
+        e.outputBuffer.getChannelData(0).fill(0);
+      };
+      tapConnect(true);
+    } catch (e) { tap = null; }
+  }
+  function tapConnect(on) {
+    if (!tap || on === tapOn) return;
+    try {
+      if (on) { srcNode.connect(tap); tap.connect(actx.destination); }
+      else { srcNode.disconnect(tap); tap.disconnect(); }
+      tapOn = on; cal = calTry = null;        // the ring has a gap now: line it up again
+    } catch { }
+  }
+  // line the ring up with the context's clock: find the analyser's newest samples (taken at a known moment) in it
+  const mono = (j) => (ringL[j & RM] + ringR[j & RM]) * 0.5;
+  function calibrate(now) {
+    if (!calTry && now - calAt > (cal === null ? 250 : 3000)) {
+      anM.getFloatTimeDomainData(calBuf);
+      let e = 0; for (let i = 1984; i < 2048; i++) e += calBuf[i] * calBuf[i];
+      calAt = now;
+      if (e > 1e-5) calTry = { d: calBuf.slice(1984), end: Math.round(actx.currentTime * actx.sampleRate), at: now };
+    }
+    if (!calTry) return;
+    const d = calTry.d, lo = Math.max(wr - RB + 64, wr - actx.sampleRate * 1.5);
+    for (let end = wr; end >= lo; end--) {
+      if (Math.abs(mono(end - 1) - d[63]) > 2e-5) continue;
+      let ok = true;
+      for (let k = 2; k <= 64 && ok; k++) ok = Math.abs(mono(end - k) - d[64 - k]) <= 2e-5;
+      if (ok) { cal = end - calTry.end; calTry = null; return; }
+    }
+    if (now - calTry.at > 1200) calTry = null;          // not found (yet): try again with a fresh sample
+  }
+  // the context's sample frame that's coming out of the speaker right now
+  function heardFrame() {
+    const sr = actx.sampleRate;
+    if (actx.getOutputTimestamp) {
+      const ts = actx.getOutputTimestamp();
+      if (ts && ts.contextTime > 0 && ts.performanceTime > 0) return (ts.contextTime + Math.min(0.5, Math.max(0, performance.now() - ts.performanceTime) / 1000)) * sr;
+    }
+    return Math.max(0, actx.currentTime - (actx.outputLatency || 0) - (actx.baseLatency || 0)) * sr;
+  }
+  // a 2048-point FFT, done the way the browser's analyser does it (Blackman window, magnitude / N, dB)
+  const FN = 2048, fre = new Float32Array(FN), fim = new Float32Array(FN), win = new Float32Array(FN), mag = new Float32Array(FN / 2);
+  const rev = new Uint16Array(FN), cosT = new Float32Array(FN / 2), sinT = new Float32Array(FN / 2), tdm = new Float32Array(FN);
+  for (let i = 0; i < FN; i++) {
+    win[i] = 0.42 - 0.5 * Math.cos(TAU * i / FN) + 0.08 * Math.cos(2 * TAU * i / FN);
+    let r = 0; for (let b = 1, x = i; b < FN; b <<= 1, x >>= 1) r = (r << 1) | (x & 1); rev[i] = r;
+  }
+  for (let i = 0; i < FN / 2; i++) { cosT[i] = Math.cos(TAU * i / FN); sinT[i] = -Math.sin(TAU * i / FN); }
+  function fftBytes(out) {
+    for (let i = 0; i < FN; i++) { fre[rev[i]] = tdm[i] * win[i]; fim[rev[i]] = 0; }
+    for (let size = 2; size <= FN; size <<= 1) {
+      const half = size >> 1, step = FN / size;
+      for (let st = 0; st < FN; st += size) for (let j = 0, t = 0; j < half; j++, t += step) {
+        const a = st + j, b = a + half, wr2 = cosT[t], wi = sinT[t];
+        const xr = fre[b] * wr2 - fim[b] * wi, xi = fre[b] * wi + fim[b] * wr2;
+        fre[b] = fre[a] - xr; fim[b] = fim[a] - xi; fre[a] += xr; fim[a] += xi;
+      }
+    }
+    const sm = 0.5, lo = anM.minDecibels, span = anM.maxDecibels - lo;
+    for (let k = 0; k < FN / 2; k++) {
+      const m = Math.sqrt(fre[k] * fre[k] + fim[k] * fim[k]) / FN;
+      mag[k] = sm * mag[k] + (1 - sm) * m;
+      const db = 20 * Math.log10(mag[k] + 1e-12);
+      out[k] = Math.max(0, Math.min(255, (db - lo) / span * 255));
+    }
+  }
+  // read the slice that's being heard into the analyser buffers; false when the tap can't (yet)
+  function readTap(now) {
+    if (!tapOn || wr < FN * 2) return false;
+    calibrate(now);
+    if (cal === null) return false;
+    // stay at least one burst behind the newest sound, or the slice would catch up with it and wait for the next
+    // burst (jumpy again): only matters if the box under-reports how far behind its speaker is
+    const sr = actx.sampleRate, raw = (wr - (heardFrame() + cal)) / sr * 1000, need = burst * 1.1 + 12;
+    pad += ((raw < need ? need - raw : 0) - pad) * (raw < need ? 0.08 : 0.01);
+    let end = Math.round(heardFrame() + cal - pad / 1000 * sr);
+    lagMs = (wr - end) / sr * 1000;
+    end = Math.min(wr, Math.max(wr - RB + FN + 1, end));
+    for (let i = 0; i < FN; i++) {
+      const j = (end - FN + i) & RM, l = ringL[j], r = ringR[j], m = (l + r) * 0.5;
+      tdm[i] = m;
+      wbuf[i] = Math.max(0, Math.min(255, 128 + m * 128));
+      lbuf[i] = Math.max(0, Math.min(255, 128 + l * 128)); rbuf[i] = Math.max(0, Math.min(255, 128 + r * 128));
+    }
+    fftBytes(fbuf);
+    return true;
   }
 
   /* On TV boxes the browser hands the analyser new sound in chunks (every 50-150 ms, the size of the box's audio
@@ -55,8 +167,11 @@
   let sig = -1, snapAt = 0, snapGap = 16, gotSound = -1e9;
   // the loudness of the last few seconds, so quiet and loud songs (and any volume setting) both move the picture fully
   const agc = { spec: 0.5, wave: 0.3, bass: [0.3, 0.5], mid: [0.25, 0.4], treb: [0.15, 0.3], level: [0.25, 0.4], flux: 0.02, fluxDev: 0.02 };
-  function readSnapshot() {
-    if (audioOk) {
+  let tapUsed = false;
+  function readSnapshot(now) {
+    tapUsed = audioOk && readTap(now);
+    if (tapUsed) { /* filled by the tap */ }
+    else if (audioOk) {
       anM.getByteFrequencyData(fbuf); anM.getByteTimeDomainData(wbuf);
       anL.getByteTimeDomainData(lbuf); anR.getByteTimeDomainData(rbuf);
     } else {                       // no audio access yet: a gentle stand-in signal so the picture isn't dead
@@ -79,7 +194,7 @@
   }
   function analyse(now) {
     A.dt = Math.min(0.1, (now - lastT) / 1000 || 0.016); lastT = now; A.t = (now - t0) / 1000; frameNo++;
-    const h = readSnapshot();
+    const h = readSnapshot(now);
     let hit = false;
     if (h !== sig) {
       sig = h;
@@ -697,7 +812,7 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
   };
   const ALL = () => (glSupported() ? GPU : []).concat(CLASSIC);
   let scale = 1, prevNow = 0, best = 0, winN = 0, winSum = 0, winAt = 0, tried = 0, lockUntil = 0;
-  let statN = 0, statSum = 0, statAt = 0, statFirst = true;
+  let statN = 0, statSum = 0, statAt = 0, statFirst = true, workSum = 0;
   const minScale = () => (cur && cur.gl ? 0.4 : 0.55);
   function baseSize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -727,9 +842,9 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
     if (now - winAt >= 1500 && winN >= 20) {
       const avg = winSum / winN; winN = 0; winSum = 0; winAt = now;
       if (!best || avg < best) best = Math.max(8, avg);
-      const pace = Math.max(best, 16), slow = avg > Math.max(pace * 1.3, 21);
+      const pace = Math.min(20.5, Math.max(best, 16)), slow = avg > pace * 1.3;
       if (tried) {
-        if (avg > tried * 0.9) { scale = Math.min(1, scale / 0.8); lockUntil = now + 30000; size(true); }
+        if (avg > tried * 0.9) { scale = Math.min(1, scale / 0.8); lockUntil = now + 120000; size(true); }
         tried = 0;
       } else if (slow && scale > minScale() && now > lockUntil) {
         tried = avg; scale = Math.max(minScale(), scale * 0.8); size(true);
@@ -741,12 +856,14 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
       statFirst = false;
       const tc = cur && cur.gl ? glCanvas : canvas;
       opts.onStats({ id: curId, name: cur && cur.name, gpu: !!(cur && cur.gl), fps: Math.round(1000 / (statSum / statN)), w: tc.width, h: tc.height,
-        listening: audioOk, hearing: audioOk && now - gotSound < 3000, chunk: Math.round(snapGap) });
-      statAt = now; statN = 0; statSum = 0;
+        listening: audioOk, hearing: audioOk && now - gotSound < 3000, chunk: Math.round(snapGap),
+        tap: tapUsed, burst: Math.round(burst), lag: Math.round(lagMs), work: +(workSum / Math.max(1, statN)).toFixed(1) });
+      statAt = now; statN = 0; statSum = 0; workSum = 0;
     }
   }
   function frame(now) {
     raf = requestAnimationFrame(frame);
+    const w0 = performance.now();
     analyse(now);
     adapt(now);
     if (opts.cycle && opts.every > 0 && A.t - cycleT > opts.every) next();
@@ -754,6 +871,7 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
       if (cur.gl) GLX.draw(cur, glCanvas.width, glCanvas.height);
       else cur.draw(cur.st);
     } catch (e) { console.error(e); next(); }
+    workSum += performance.now() - w0;
   }
   function show(gpu) {
     if (glCanvas) glCanvas.style.display = gpu ? "block" : "none";
@@ -797,6 +915,7 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
       Object.assign(opts, o);
       canvas = cv; g = cv.getContext("2d", { alpha: false });
       const ok = connect(video);
+      if (srcNode) tapConnect(true);
       opts.cycle = which === "cycle";
       if (!raf) { t0 = lastT = prevNow = winAt = performance.now(); A.t = 0; scale = opts.low ? 0.8 : 1; winN = winSum = tried = 0; statAt = performance.now(); statFirst = true; }
       if (opts.cycle ? !cur : curId !== which) pick(opts.cycle ? (curId || ALL()[0].id) : which);
@@ -804,11 +923,12 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
       if (!raf) raf = requestAnimationFrame(frame);
       return ok;
     },
-    stop() { cancelAnimationFrame(raf); raf = 0; if (glCanvas) glCanvas.style.display = "none"; if (canvas) canvas.style.visibility = ""; },
+    stop() { cancelAnimationFrame(raf); raf = 0; tapConnect(false); if (glCanvas) glCanvas.style.display = "none"; if (canvas) canvas.style.visibility = ""; },
     running: () => !!raf,
     current: () => curId,
     next, resize: () => size(true),
     listening: () => audioOk,
+    _dbg: () => ({ tap: tapUsed, cal, lag: Math.round(lagMs), burst: Math.round(burst), beat: A.beatAmt, bass: A.bass }),
     // listening, but nothing's come through for a few seconds (muted, or the sound is off)
     hearing: () => audioOk && performance.now() - gotSound < 3000,
     // after a tap / key press: wake the sound up and start listening

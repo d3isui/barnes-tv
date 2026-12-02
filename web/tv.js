@@ -751,9 +751,10 @@ function vizApply() {
     VIZ.start($("#viz"), video, vizCfg.id, { every: vizCfg.every, low: APP,
       onSwitch: (v) => { if (vizCfg.id === "cycle") note(v.name, 2000); },
       // how smoothly it runs on this screen, in the TV's log on the server (handy when a TV box struggles)
-      onStats: (s) => clog("visualizer", `${s.name}: ${s.fps} fps at ${s.w}x${s.h} (${s.gpu ? "graphics chip" : "2D"}); ` +
+      onStats: (s) => clog("visualizer", `${s.name}: ${s.fps} fps at ${s.w}x${s.h} (${s.gpu ? "graphics chip" : `2D, ${s.work} ms of drawing a frame`}); ` +
         (!s.listening ? "NOT listening to the sound yet (needs a key press)" : !s.hearing ? "listening, but no sound is coming through (muted?)"
-          : `hearing the music, new sound every ${s.chunk} ms`)) });
+          : s.tap ? `following the music sample by sample (sound arrives every ${s.burst} ms, showing what the speaker plays ${s.lag} ms after it arrives)`
+          : `only getting snapshots of the sound every ${s.chunk} ms (the sample-by-sample mode didn't start)`)) });
     if (!was) { vizSong = ""; vizSongCheck(); setTimeout(vizEarCheck, 4000); }
   } else if (window.VIZ && VIZ.running()) {
     VIZ.stop();
