@@ -1346,9 +1346,13 @@ change **Settings → Jellyfin URL** to the old computer's address (for example 
 
 ## Updates
 
-The server keeps itself up to date from the project's releases on GitHub. **Settings → Updates** shows the version
-you're running, the newest release with its notes, and when it last checked (every six hours). When a new version is
+The server keeps itself up to date from the project on GitHub. **Settings → Updates** shows the version you're
+running, the newest version with what's new in it, and when it last checked (every six hours). When a new version is
 out, the menu on the left shows **Version … is ready**.
+
+**Which versions:** *Every new version* (the default) follows the project's `main` branch: each version pushed there is
+offered, and the notes are its change descriptions. The download is exactly the commit that was checked.
+*Published releases only* waits for a release to be published on GitHub, for a slower, hand-picked pace.
 
 | When there's a new version | What happens |
 | --- | --- |
@@ -1374,7 +1378,8 @@ update can be rolled back.
 **A git checkout** (a copy made with `git clone`) is updated with `git pull --ff-only` instead, unless you've changed
 files yourself; then you're asked to update it yourself.
 
-**Get updates from** is for a fork: put its GitHub `owner/repo` there. Updates come from its latest release.
+**Get updates from** is for a fork: put its GitHub `owner/repo` there. Updates come from its `main` branch (or its
+latest release, with *Published releases only*).
 
 ### The TV app
 

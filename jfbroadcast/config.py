@@ -68,6 +68,8 @@ DEFAULT_SETTINGS = {
     "update_mode": "notify",         # updates: notify (show them, install with a click) | auto | off
     "update_hour": 4,                # auto: install at this hour (local time), once nobody is watching
     "update_repo": "",               # where updates come from (GitHub owner/repo); empty = the project's own
+    "update_source": "branch",       # branch: every version pushed to update_branch | releases: published releases only
+    "update_branch": "main",
     "tvapp_rebuild": True,           # rebuild web/app/BarnesTV.apk after an update brings a newer TV app (if possible)
     "tvapp_prompt": True,            # the TV app offers to install a newer APK from this server
 }

@@ -2314,7 +2314,9 @@ async function showSettings(arg) {
         .map(([v, l]) => `<option value="${v}" ${(s.update_mode || "notify") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="f up_auto">Install at<select id="update_hour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${+(s.update_hour ?? 4) === h ? "selected" : ""}>${
         new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</option>`).join("")}</select></label>
-      <label class="f wide">Get updates from (GitHub owner/repo; leave empty for the official releases)<input type="text" id="update_repo" value="${esc(s.update_repo || "")}" placeholder="d3isui/barnes-tv"></label>
+      <label class="f">Which versions<select id="update_source">${[["branch", "Every new version (the main branch)"], ["releases", "Published releases only"]]
+        .map(([v, l]) => `<option value="${v}" ${(s.update_source || "branch") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="f wide">Get updates from (GitHub owner/repo; leave empty for the official project)<input type="text" id="update_repo" value="${esc(s.update_repo || "")}" placeholder="d3isui/barnes-tv"></label>
     </div>
     <p class="sub up_auto">Updates install at that hour once nobody is watching, then the server restarts (about 10 seconds). A backup of your settings is made first,
       and <b>Roll back</b> puts the previous version back.</p>
@@ -2339,7 +2341,7 @@ async function showSettings(arg) {
     "audio_bitrate_kbps", "vaapi_device", "deinterlace", "tonemap_hdr", "media_access", "ffmpeg_path", "font_path", "font_bold_path", "cjk_font_path",
     "cast_hosts", "cast_hls_format", "cast_watchdog", "map_api_key", "lock_enabled", "lock_unlock_minutes", "lock_hide_in_jellyfin",
     "skip_mode", "skip_limit", "skip_hours", "skip_per_profile", "backup_auto", "backup_keep", "backup_folder",
-    "update_mode", "update_hour", "update_repo", "tvapp_prompt", "tvapp_rebuild"];
+    "update_mode", "update_hour", "update_repo", "update_source", "tvapp_prompt", "tvapp_rebuild"];
   const nums = new Set(["update_hour", "backup_keep", "skip_limit", "skip_hours", "lock_unlock_minutes", "schedule_days", "epg_hours", "library_refresh_hours", "idle_timeout_seconds", "framerate", "video_bitrate_kbps", "audio_bitrate_kbps"]);
   const skipFields = () => $$(".skiplim").forEach((el) => (el.style.display = $("#skip_mode").value === "limited" ? "" : "none"));
   $("#skip_mode").onchange = skipFields; skipFields();
@@ -2423,13 +2425,13 @@ async function drawUpdates(u) {
   try { u = u || await api("GET", "update"); } catch (e) { $("#up_state").textContent = e.message; return; }
   const lt = u.latest;
   let h = `<div class="kv"><span>This server</span><b>Version ${esc(u.version)}</b>
-    <span>Newest release</span><b>${lt ? `Version ${esc(lt.version)}${lt.published ? ` <span class="sub">(${esc(new Date(lt.published).toLocaleDateString())})</span>` : ""}` : "—"}</b>
+    <span>Newest version</span><b>${lt ? `Version ${esc(lt.version)}${lt.published ? ` <span class="sub">(${esc(new Date(lt.published).toLocaleDateString())})</span>` : ""}` : "—"}</b>
     <span>Last checked</span><span>${u.checked ? fmtWhen(u.checked) : "never"}</span></div>`;
   if (u.error) h += `<p style="color:var(--red)">⚠ ${esc(u.error)}</p>`;
   if (u.busy) h += `<p><span class="spin"></span> ${esc(u.progress || (u.busy[0].toUpperCase() + u.busy.slice(1) + "…"))}</p>`;
   else if (u.available) h += `<div class="card" style="margin-top:12px;background:var(--panel2);box-shadow:none">
       <h3 style="margin-top:0">What's new in ${esc(lt.version)}</h3><div class="sub" style="max-height:260px;overflow:auto">${notesHtml(lt.notes) || "No notes."}</div>
-      ${lt.page ? `<p class="sub"><a href="${esc(lt.page)}" target="_blank" rel="noopener">Read it on GitHub</a></p>` : ""}</div>`;
+      ${lt.page ? `<p class="sub"><a href="${esc(lt.page)}" target="_blank" rel="noopener">${lt.sha ? "See the changes on GitHub" : "Read it on GitHub"}</a></p>` : ""}</div>`;
   else if (lt) h += `<p>✅ You're on the newest version.</p>`;
   h += `<div class="row" style="margin-top:12px;gap:8px">
     ${u.available && !u.busy ? `<button class="btn primary" id="up_install">${ic("download")} Install ${esc(lt.version)} now</button>` : ""}

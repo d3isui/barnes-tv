@@ -27,6 +27,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -278,6 +279,21 @@ def apply_pending(data_dir):
         f.unlink(missing_ok=True)
 
 
+def _reflow(lines):
+    """Commit messages are wrapped at ~80 columns: join each paragraph / bullet back into one line."""
+    out = []
+    for line in lines:
+        t = line.strip()
+        if not t:
+            if out and out[-1] != "":
+                out.append("")
+        elif re.match(r"^([-*•]|\d+\.)\s", t) or not out or out[-1] == "":
+            out.append(t)
+        else:
+            out[-1] += " " + t
+    return "\n".join(out).strip()
+
+
 # ------------------------------------------------------------------------------------------------ the updater
 class Updater:
     def __init__(self, app):
@@ -336,21 +352,21 @@ class Updater:
             return self.status()
         self.busy = "checking"
         try:
-            with _get(f"{self.api_base()}/repos/{self.repo()}/releases/latest", timeout=20) as r:
-                rel = json.loads(r.read().decode("utf-8"))
-            ver = (rel.get("tag_name") or rel.get("name") or "").lstrip("vV")
-            if not re.match(r"^\d+\.\d+", ver):
-                raise ValueError(f"the latest release has no version number ({rel.get('tag_name')!r})")
-            self.state["latest"] = {"version": ver, "tag": rel.get("tag_name"), "name": rel.get("name") or ver,
-                                    "notes": (rel.get("body") or "")[:20000], "published": rel.get("published_at"),
-                                    "zip": rel.get("zipball_url"), "page": rel.get("html_url")}
+            if self.source() == "releases":
+                self.state["latest"] = self._latest_release()
+            else:
+                self.state["latest"] = self._latest_on_branch()
+            ver = self.state["latest"]["version"]
             self.state["error"] = ""
             if newer(ver, __version__) and not quiet:
                 log.info("version %s is available (this is %s)", ver, __version__)
         except Exception as e:
             msg = getattr(e, "reason", None) or str(e)
             if getattr(e, "code", None) == 404:
-                msg = f"no releases found at github.com/{self.repo()}"
+                msg = (f"no releases found at github.com/{self.repo()}" if self.source() == "releases"
+                       else f"github.com/{self.repo()} has no branch called {self.branch()}")
+            elif getattr(e, "code", None) == 403:
+                msg = "GitHub is limiting how often this address can ask; try again in an hour"
             self.state["error"] = f"Couldn't check for updates: {msg}"
             log.warning("%s", self.state["error"])
         finally:
@@ -358,6 +374,54 @@ class Updater:
             self.busy = ""
             self._save()
         return self.status()
+
+    def source(self):
+        """Where versions come from: "branch" (every version pushed to the branch, the default) or "releases"."""
+        return "releases" if self.settings.get("update_source") == "releases" else "branch"
+
+    def branch(self):
+        b = (self.settings.get("update_branch") or "main").strip()
+        return b if re.fullmatch(r"[\w./-]+", b) else "main"
+
+    def _latest_release(self):
+        with _get(f"{self.api_base()}/repos/{self.repo()}/releases/latest", timeout=20) as r:
+            rel = json.loads(r.read().decode("utf-8"))
+        ver = (rel.get("tag_name") or rel.get("name") or "").lstrip("vV")
+        if not re.match(r"^\d+\.\d+", ver):
+            raise ValueError(f"the latest release has no version number ({rel.get('tag_name')!r})")
+        return {"version": ver, "tag": rel.get("tag_name"), "name": rel.get("name") or ver,
+                "notes": (rel.get("body") or "")[:20000], "published": rel.get("published_at"),
+                "zip": rel.get("zipball_url"), "page": rel.get("html_url")}
+
+    def _latest_on_branch(self):
+        """The version at the newest commit of the branch: its jfbroadcast/__init__.py, pinned to that commit (the
+        download is that exact commit), with notes from the commit messages of every version since this one."""
+        api, repo, br = self.api_base(), self.repo(), self.branch()
+        with _get(f"{api}/repos/{repo}/commits?sha={urllib.parse.quote(br)}&per_page=40", timeout=20) as r:
+            commits = json.loads(r.read().decode("utf-8"))
+        if not commits:
+            raise ValueError(f"no commits on {br}")
+        head = commits[0]
+        sha = head["sha"]
+        with _get(f"{api}/repos/{repo}/contents/jfbroadcast/__init__.py?ref={sha}", timeout=20,
+                  accept="application/vnd.github.raw") as r:
+            m = re.search(r'__version__\s*=\s*"([^"]+)"', r.read().decode("utf-8", "replace"))
+        if not m:
+            raise ValueError("couldn't read the version on " + br)
+        ver = m.group(1)
+        notes = []
+        for c in commits:
+            msg = ((c.get("commit") or {}).get("message") or "").strip()
+            first, _, rest = msg.partition("\n")
+            mv = re.match(r"^v?(\d+\.\d+(?:\.\d+)?)\s*[:\-–]\s*(.*)$", first)
+            if not mv or not newer(mv.group(1), __version__) or newer(mv.group(1), ver):
+                continue
+            body = _reflow([line for line in rest.strip().splitlines()
+                            if not re.match(r"^(Co-Authored-By|Claude-Session|Signed-off-by):", line, re.I)])
+            notes.append(f"### {mv.group(1)}: {mv.group(2)}" + (f"\n{body}" if body else ""))
+        when = ((head.get("commit") or {}).get("committer") or {}).get("date")
+        return {"version": ver, "sha": sha, "name": ver, "notes": "\n\n".join(notes)[:20000], "published": when,
+                "zip": f"{api}/repos/{repo}/zipball/{sha}", "page": f"https://github.com/{repo}/commits/{br}"}
 
     def available(self):
         lt = self.state.get("latest") or {}
@@ -373,7 +437,7 @@ class Updater:
             "version": __version__, "latest": lt or None, "available": bool(self.available()),
             "checked": self.state.get("checked"), "error": self.state.get("error") or "",
             "mode": self.settings.get("update_mode") or "notify", "hour": int(self.settings.get("update_hour", 4)),
-            "repo": self.repo(), "busy": self.busy, "progress": self.progress,
+            "repo": self.repo(), "source": self.source(), "branch": self.branch(), "busy": self.busy, "progress": self.progress,
             "last_install": self.state.get("last_install"), "rollback": rb, "git": self.git_checkout(),
             "tvapp": {"apk": {"code": apk[0], "name": apk[1]} if apk else None,
                       "source": {"code": src[0], "name": src[1]} if src else None,
