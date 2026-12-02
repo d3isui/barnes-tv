@@ -355,10 +355,15 @@
     /* ---------- v1.34 refresh */
     #banner { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: clamp(12px, 2vw, 28px); padding: clamp(12px, 2vh, 20px) clamp(14px, 2vw, 26px);
       border-radius: 20px; border-color: color-mix(in srgb, var(--line) 70%, transparent); box-shadow: 0 20px 60px #000c; transition: transform .35s cubic-bezier(.2,.7,.2,1), opacity .3s; }
-    #banner .bl { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding-right: clamp(12px, 2vw, 26px);
-      border-right: 1px solid color-mix(in srgb, var(--tvtext) 14%, transparent); }
-    #banner .bl .num { min-width: 0; line-height: 1; font-variant-numeric: tabular-nums; }
-    #banner .bl img { height: clamp(28px, 6vh, 64px); max-width: 15vh; }
+    /* the channel number and its logo side by side; the logo sits on a soft plate so dark or busy logos still read */
+    #banner .bl { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: clamp(10px, 1.3vw, 20px);
+      padding-right: clamp(12px, 2vw, 26px); border-right: 1px solid color-mix(in srgb, var(--tvtext) 14%, transparent); }
+    #banner .bl .num { min-width: 0; line-height: 1; font-variant-numeric: tabular-nums; font-size: clamp(28px, 6.4vh, 64px); }
+    #banner .bl .logo { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: clamp(46px, 9.5vh, 104px); padding: clamp(4px, .7vh, 8px) clamp(6px, .9vw, 12px);
+      border-radius: 14px; background: radial-gradient(120% 100% at 50% 0%, color-mix(in srgb, var(--tvtext) 13%, transparent), color-mix(in srgb, var(--tvtext) 4%, transparent));
+      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--tvtext) 18%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--tvtext) 8%, transparent); }
+    #banner .bl .logo:empty { display: none; }
+    #banner .bl img { display: block; height: 100%; max-height: 100%; width: auto; max-width: 24vh; object-fit: contain; filter: drop-shadow(0 2px 6px #0009); }
     #banner .ch { display: flex; align-items: center; gap: 10px; color: var(--sub); font-size: clamp(12px, 2.1vh, 20px); font-weight: 600; white-space: nowrap; overflow: hidden; }
     #banner .ch .tag { background: var(--yellow); color: var(--on-accent, #111); border-radius: 6px; padding: 1px 8px; font-size: .78em; font-weight: 800; letter-spacing: .1em; flex: none; }
     #banner .t { font-size: clamp(19px, 4vh, 40px); font-weight: 800; line-height: 1.15; margin-top: 2px; letter-spacing: -.01em; }
@@ -375,7 +380,10 @@
     @media (max-width: 520px) {
       #banner { grid-template-columns: auto minmax(0, 1fr); }
       #banner .br { display: none; }
-      #banner .bl { padding-right: 10px; }
+      #banner .bl { padding-right: 10px; gap: 8px; }
+      #banner .bl .logo { height: 44px; padding: 4px 6px; border-radius: 10px; }
+      #banner .bl img { max-width: 64px; }
+      #banner .bl .num { font-size: 26px; }
     }
     #vol #volicon { display: grid; } #vol #volicon .ic { width: 24px; height: 24px; }
     #vol { border-radius: 99px; padding: 10px 20px; box-shadow: 0 10px 30px #0009; }

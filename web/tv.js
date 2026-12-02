@@ -465,7 +465,7 @@ function drawBanner(ch, keepTimer) {
   const n = ch.now, nx = ch.next, now = Date.now() / 1000;
   const pct = n ? Math.min(100, Math.max(0, ((now - n.start) / (n.end - n.start)) * 100)) : 0;
   const guideCh = ch.type === "guide";
-  $("#banner").innerHTML = `<div class="bl"><div class="num">${esc(ch.number)}</div><img src="${ch.logo_url}" alt=""></div>
+  $("#banner").innerHTML = `<div class="bl"><div class="num">${esc(ch.number)}</div><div class="logo">${ch.logo_url ? `<img src="${ch.logo_url}" alt="${esc(ch.name)} logo" onerror="this.parentNode.remove()">` : ""}</div></div>
     <div style="min-width:0">
       <div class="ch">${n || guideCh ? '<span class="tag">NOW</span>' : ""}<span style="overflow:hidden;text-overflow:ellipsis">${esc(ch.name)}</span></div>
       <div class="t">${esc(guideCh ? "Program Guide" : n ? n.title : "Off the air")}</div>
