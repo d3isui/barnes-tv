@@ -18,7 +18,7 @@
   const A = { t: 0, dt: 0.016, freq: new Float32Array(1024), wave: new Float32Array(1024), L: new Float32Array(512),
     R: new Float32Array(512), bass: 0, mid: 0, treb: 0, level: 0, beat: false, beatAmt: 0, vuL: 0, vuR: 0,
     travel: 0, spin: 0 };       // travel / spin: distance and turn accumulated at a music-driven speed (smooth motion)
-  let avgBass = 0, beatCool = 0;
+  let beatCool = 0;
 
   // ---------------------------------------------------------------- audio
   function connect(video) {
@@ -31,9 +31,11 @@
     if (actx.state !== "running") return false;
     try {
       srcNode = actx.createMediaElementSource(video);
-      anM = actx.createAnalyser(); anM.fftSize = 2048; anM.smoothingTimeConstant = 0.72;
-      anL = actx.createAnalyser(); anL.fftSize = 1024; anL.smoothingTimeConstant = 0.5;
-      anR = actx.createAnalyser(); anR.fftSize = 1024; anR.smoothingTimeConstant = 0.5;
+      // light smoothing here: the motion is smoothed per frame below, where it can't lag behind the music
+      anM = actx.createAnalyser(); anM.fftSize = 2048; anM.smoothingTimeConstant = 0.5;
+      anM.minDecibels = -88; anM.maxDecibels = -24;           // a little more range between quiet and loud
+      anL = actx.createAnalyser(); anL.fftSize = 1024; anL.smoothingTimeConstant = 0;
+      anR = actx.createAnalyser(); anR.fftSize = 1024; anR.smoothingTimeConstant = 0;
       const split = actx.createChannelSplitter(2);
       srcNode.connect(actx.destination);
       srcNode.connect(anM);
@@ -42,48 +44,123 @@
     } catch (e) { audioOk = false; }
     return audioOk;
   }
-  function analyse(now) {
-    A.dt = Math.min(0.1, (now - lastT) / 1000 || 0.016); lastT = now; A.t = (now - t0) / 1000;
+
+  /* On TV boxes the browser hands the analyser new sound in chunks (every 50-150 ms, the size of the box's audio
+     buffer), so reading it every frame gives the same picture 4-10 times and then a jump. Each new chunk is a
+     target the picture glides to over the time the next one takes to come, so the motion stays smooth at 60 fps. */
+  const N = 1024;
+  const fFrom = new Float32Array(N), fTo = new Float32Array(N), wFrom = new Float32Array(N), wTo = new Float32Array(N);
+  const lFrom = new Float32Array(512), lTo = new Float32Array(512), rFrom = new Float32Array(512), rTo = new Float32Array(512);
+  const lowPrev = new Float32Array(16);
+  let sig = -1, snapAt = 0, snapGap = 16, gotSound = -1e9;
+  // the loudness of the last few seconds, so quiet and loud songs (and any volume setting) both move the picture fully
+  const agc = { spec: 0.5, wave: 0.3, bass: [0.3, 0.5], mid: [0.25, 0.4], treb: [0.15, 0.3], level: [0.25, 0.4], flux: 0.02, fluxDev: 0.02 };
+  function readSnapshot() {
     if (audioOk) {
       anM.getByteFrequencyData(fbuf); anM.getByteTimeDomainData(wbuf);
       anL.getByteTimeDomainData(lbuf); anR.getByteTimeDomainData(rbuf);
-    } else {                       // no audio access yet: a gentle stand-in signal so the picture still moves
-      for (let i = 0; i < 1024; i++) fbuf[i] = Math.max(0, 140 - i * 0.25 + 60 * Math.sin(A.t * 3 + i * 0.05)) * (0.6 + 0.4 * Math.sin(A.t * 1.7));
-      for (let i = 0; i < 2048; i++) wbuf[i] = lbuf[i] = rbuf[i] = 128 + 60 * Math.sin(i * 0.03 + A.t * 6) * Math.sin(A.t);
+    } else {                       // no audio access yet: a gentle stand-in signal so the picture isn't dead
+      const t = A.t, pulse = Math.pow(Math.max(0, Math.sin(t * Math.PI * 2)), 8);
+      for (let i = 0; i < 1024; i++) fbuf[i] = Math.max(0, 120 - i * 0.2 + 40 * Math.sin(t * 2 + i * 0.05) + (i < 12 ? pulse * 90 : 0)) * (0.7 + 0.3 * Math.sin(t * 0.7));
+      for (let i = 0; i < 2048; i++) wbuf[i] = lbuf[i] = rbuf[i] = 128 + (30 + pulse * 50) * Math.sin(i * 0.03 + t * 6);
     }
-    for (let i = 0; i < 1024; i++) { A.freq[i] = fbuf[i] / 255; A.wave[i] = (wbuf[i * 2] - 128) / 128; }
+    let h = 0;
+    for (let i = 0; i < 2048; i += 5) h = (h * 31 + wbuf[i]) | 0;
+    for (let i = 0; i < 256; i += 3) h = (h * 31 + fbuf[i]) | 0;
+    return h;
+  }
+  // follow a value's recent average and loudest point; returns how hard it's hitting now, 0..1
+  function dyn(st, x, dt) {
+    st[0] += (x - st[0]) * Math.min(1, dt / 2.5);                          // average over ~2.5 s
+    st[1] = Math.max(x, st[1] - (st[1] - st[0]) * Math.min(1, dt / 4));    // loudest, easing back over ~4 s
+    const span = Math.max(0.06, st[1] - st[0] * 0.55);
+    const punch = Math.max(0, Math.min(1, (x - st[0] * 0.55) / span));
+    return punch * punch * (3 - 2 * punch);
+  }
+  function analyse(now) {
+    A.dt = Math.min(0.1, (now - lastT) / 1000 || 0.016); lastT = now; A.t = (now - t0) / 1000; frameNo++;
+    const h = readSnapshot();
+    let hit = false;
+    if (h !== sig) {
+      sig = h;
+      const gap = now - snapAt; snapAt = now;
+      if (gap < 400) snapGap = snapGap * 0.8 + Math.max(8, gap) * 0.2;
+      fFrom.set(A.freq); wFrom.set(A.wave); lFrom.set(A.L); rFrom.set(A.R);
+      // the analyser's level, made louder for quiet songs and low volume settings (within reason)
+      let mx = 0, wm = 0;
+      for (let i = 2; i < 400; i++) if (fbuf[i] > mx) mx = fbuf[i];
+      for (let i = 0; i < 2048; i += 2) { const d = Math.abs(wbuf[i] - 128); if (d > wm) wm = d; }
+      mx /= 255; wm /= 128;
+      agc.spec = mx > agc.spec ? agc.spec + (mx - agc.spec) * 0.3 : agc.spec + (mx - agc.spec) * Math.min(1, gap / 6000);
+      agc.wave = wm > agc.wave ? agc.wave + (wm - agc.wave) * 0.3 : agc.wave + (wm - agc.wave) * Math.min(1, gap / 6000);
+      const gs = Math.min(1.5, 0.92 / Math.max(0.35, agc.spec)), gw = Math.min(5, 0.8 / Math.max(0.08, agc.wave));
+      for (let i = 0; i < N; i++) {
+        fTo[i] = Math.min(1, fbuf[i] / 255 * gs);
+        wTo[i] = Math.max(-1, Math.min(1, (wbuf[i * 2] - 128) / 128 * gw));
+      }
+      for (let i = 0; i < 512; i++) {
+        lTo[i] = Math.max(-1, Math.min(1, (lbuf[i * 2] - 128) / 128 * gw));
+        rTo[i] = Math.max(-1, Math.min(1, (rbuf[i * 2] - 128) / 128 * gw));
+      }
+      // beats: a jump in the low end (spectral flux) well above what's usual for this song
+      let flux = 0;
+      for (let i = 1; i < 17; i++) { const v = fTo[i]; flux += Math.max(0, v - lowPrev[i - 1]); lowPrev[i - 1] = v; }
+      flux /= 16;
+      const fdt = Math.min(0.5, gap / 1000);
+      const thr = agc.flux + agc.fluxDev * 1.6 + 0.015;
+      if (flux > thr && beatCool <= 0 && fTo[3] > 0.25) { hit = true; beatCool = 0.24; }
+      agc.flux += (flux - agc.flux) * Math.min(1, fdt * 1.5);
+      agc.fluxDev += (Math.abs(flux - agc.flux) - agc.fluxDev) * Math.min(1, fdt * 1.5);
+      if (audioOk && mx > 0.05) gotSound = now;
+    } else if (now - snapAt > 1000) {
+      fFrom.set(fTo); wFrom.set(wTo);              // no new sound for a while (paused): settle
+    }
+    // glide from the last picture to the newest sound over the time a chunk takes (no gliding when they come every frame)
+    const k = snapGap > 24 ? Math.min(1, (now - snapAt) / snapGap) : 1, k1 = 1 - k;
+    for (let i = 0; i < N; i++) { A.freq[i] = fFrom[i] * k1 + fTo[i] * k; A.wave[i] = wFrom[i] * k1 + wTo[i] * k; }
     let sl = 0, sr = 0;
     for (let i = 0; i < 512; i++) {
-      A.L[i] = (lbuf[i * 2] - 128) / 128; A.R[i] = (rbuf[i * 2] - 128) / 128;
+      A.L[i] = lFrom[i] * k1 + lTo[i] * k; A.R[i] = rFrom[i] * k1 + rTo[i] * k;
       sl += A.L[i] * A.L[i]; sr += A.R[i] * A.R[i];
     }
-    A.vuL = A.vuL * 0.8 + Math.min(1, Math.sqrt(sl / 512) * 2.2) * 0.2;
-    A.vuR = A.vuR * 0.8 + Math.min(1, Math.sqrt(sr / 512) * 2.2) * 0.2;
+    const vu = Math.min(1, A.dt * 12);
+    A.vuL += (Math.min(1, Math.sqrt(sl / 512) * 1.8) - A.vuL) * vu;
+    A.vuR += (Math.min(1, Math.sqrt(sr / 512) * 1.8) - A.vuR) * vu;
     const avg = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += A.freq[i]; return s / (b - a); };
-    A.bass = avg(1, 10); A.mid = avg(10, 120); A.treb = avg(120, 480); A.level = (A.bass + A.mid + A.treb) / 3;
-    avgBass = avgBass * 0.94 + A.bass * 0.06;
+    const rb = avg(1, 10), rm = avg(10, 120), rt = avg(120, 480), rl = (rb + rm + rt) / 3;
+    // bass / mid / treb / level: how hard each is hitting compared with the last few seconds, 0..1, so the picture
+    // pumps with the music instead of sitting at one brightness
+    A.bass = dyn(agc.bass, rb, A.dt); A.mid = dyn(agc.mid, rm, A.dt); A.treb = dyn(agc.treb, rt, A.dt); A.level = dyn(agc.level, rl, A.dt);
+    A.raw = rl;
     beatCool -= A.dt;
-    A.beat = A.bass > avgBass * 1.25 + 0.04 && A.bass > 0.3 && beatCool <= 0;
-    if (A.beat) beatCool = 0.22;
-    A.beatAmt = A.beat ? 1 : A.beatAmt * Math.pow(0.0015, A.dt);
-    A.travel += A.dt * (0.25 + A.level * 1.6 + A.beatAmt * 0.6);
-    A.spin += A.dt * (0.15 + A.mid * 0.8);
+    A.beat = hit;
+    A.beatAmt = hit ? 1 : A.beatAmt * Math.pow(0.004, A.dt);
+    // travel / spin: motion speed set by the music: barely moving in a quiet passage, rushing on the loud parts
+    A.travel += A.dt * (0.12 + A.level * 0.9 + A.bass * 0.9 + A.beatAmt * 1.4);
+    A.spin += A.dt * (0.08 + A.mid * 0.7 + A.beatAmt * 0.5);
   }
-  // n bands spread like hearing (log scale), 0..1. The array is reused: use it before the next call with the same n.
-  const bandCache = {}, bandOut = {};
+  // n bands spread like hearing (log scale), 0..1, moving like a real analyser's: up fast, falling back smoothly.
+  // The array is reused (and the same for every call in one frame): use it before the next frame.
+  const bandCache = {}, bandOut = {}, bandAt = {};
+  let frameNo = 0;
   function bands(n, lo = 30, hi = 16000) {
     const key = n + ":" + lo + ":" + hi;
+    const out = bandOut[key] || (bandOut[key] = new Float32Array(n));
+    if (bandAt[key] === frameNo) return out;
+    bandAt[key] = frameNo;
     let edges = bandCache[key];
     if (!edges) {
       const ny = (actx ? actx.sampleRate : 48000) / 2;
       edges = []; for (let i = 0; i <= n; i++) edges.push(Math.max(1, Math.round(lo * Math.pow(hi / lo, i / n) / ny * 1024)));
       bandCache[key] = edges;
     }
-    const out = bandOut[key] || (bandOut[key] = new Float32Array(n));
+    const up = 1 - Math.exp(-A.dt * 32), fall = A.dt * 1.5;
     for (let i = 0; i < n; i++) {
       const a = edges[i], b = Math.max(a + 1, edges[i + 1]);
       let m = 0; for (let k = a; k < b && k < 1024; k++) m = Math.max(m, A.freq[k]);
-      out[i] = Math.min(1, m * (0.85 + i / n * 0.5));      // lift the treble a little, like a real analyser
+      // lift the treble a little, like a real analyser, and add some contrast so the hits stand out from the bed
+      const v = Math.pow(Math.min(1, m * (0.85 + i / n * 0.5)), 1.4);
+      out[i] = v > out[i] ? out[i] + (v - out[i]) * up : Math.max(v, out[i] - fall);
     }
     return out;
   }
@@ -225,22 +302,22 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
   // spectrum (x 0..1, low to high), wave(x) the waveform; with fb, prev(p) is the last frame.
   const GPU = [
     { id: "ambience", name: "Nebula", frag: `vec3 viz(vec2 uv,vec2 p){
-      vec2 q=p*.9*rot(Q*.04);float t=T*.04;
+      vec2 q=p*(.95-B*.18-K*.06)*rot(Q*.08);float t=D*.07;
       vec2 w=vec2(fbm(q*1.3+vec2(t,-t)),fbm(q*1.3+vec2(-t*1.3,t*.7)+3.1));
-      float n=fbm(q*1.6+w*2.2+vec2(0.,D*.05)),n2=fbm(q*3.+w*3.-T*.03);
-      vec3 a=pal(n+T*.015,vec3(.5),vec3(.5),vec3(1.),vec3(0.,.15,.35));
-      vec3 c=a*pow(n,2.2)*(1.5+L*2.6)+vec3(.45,.2,.9)*pow(n2,3.)*(.6+H*2.2);
-      float r=length(p);c+=vec3(1.,.6,.9)*(.06+B*.3+K*.25)/(r*r*6.+.5);
+      float n=fbm(q*1.6+w*(2.+M*1.2)+vec2(0.,D*.06)),n2=fbm(q*3.+w*3.-D*.05);
+      vec3 a=pal(n+T*.012+K*.06,vec3(.5),vec3(.5),vec3(1.),vec3(0.,.15,.35));
+      vec3 c=a*pow(n,2.2)*(.9+L*2.4+K*1.2)+vec3(.45,.2,.9)*pow(n2,3.)*(.3+H*3.);
+      float r=length(p);c+=vec3(1.,.6,.9)*(.04+B*.55+K*.5)/(r*r*(8.-B*4.)+.5);
       return c+vec3(.8,.9,1.)*stars(uv,.004)*(.6+H);}` },
     { id: "aurora", name: "Aurora", frag: `vec3 viz(vec2 uv,vec2 p){
       vec3 c=mix(vec3(.01,.02,.06),vec3(.02,.05,.13),uv.y)+vec3(.8,.9,1.)*stars(uv,.005)*smoothstep(.3,.9,uv.y);
       for(int i=0;i<3;i++){float fi=float(i),x=uv.x*(1.1+fi*.3)+fi*.37;
-        float base=.5+fi*.09+.1*sin(x*3.1+T*.22+fi)+.05*sin(x*7.3-T*.37);
-        float e=spec(fract(x*.45+fi*.21))*.9+L*.3,d=uv.y-base;
+        float base=.48+fi*.09+.1*sin(x*3.1+D*.35+fi)+.05*sin(x*7.3-D*.6)-B*.05;
+        float e=spec(fract(x*.45+fi*.21))*1.1+L*.35+K*.25,d=uv.y-base;
         float cur=d>0.?exp(-d*(4.5-e*2.5)):exp(d*70.);
-        cur*=.55+.45*noise(vec2(x*28.,T*.5+fi*7.));
+        cur*=.5+.5*noise(vec2(x*28.,D*.8+fi*7.));
         vec3 col=mix(vec3(.1,1.,.55),vec3(.6,.25,1.),clamp(d*2.5+fi*.3+H*.8,0.,1.));
-        c+=col*cur*(.35+e*1.3);}
+        c+=col*cur*(.2+e*1.5);}
       float m=.2+.07*noise(vec2(uv.x*5.,1.))+.03*noise(vec2(uv.x*19.,2.));
       return uv.y<m?vec3(.004,.008,.016)+c*.06:c;}` },
     { id: "tunnel", name: "Hyperspace", frag: `vec3 viz(vec2 uv,vec2 p){
@@ -249,39 +326,39 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
       float ring=pow(.5+.5*cos(z*TAU),8.),lines=pow(.5+.5*cos(u*TAU*24.),40.)*.6;
       vec3 col=hue(fract(z*.04+T*.03))*.8+.2;
       vec3 c=col*(ring*(.35+e*1.9)+lines*(.25+e))*smoothstep(0.,.6,r)*1.25;
-      return (c+vec3(.6,.8,1.)*(.12+B*.8+K*.6)*exp(-r*6.))*(.65+L*.8);}` },
+      return (c*(1.+K*.8)+vec3(.6,.8,1.)*(.08+B*1.2+K*.9)*exp(-r*(7.-B*3.)))*(.5+L*1.);}` },
     { id: "alchemy", name: "Kaleidoscope", fb: true, frag: `vec3 viz(vec2 uv,vec2 p){
-      vec3 pr=prev(p*rot(.012+M*.02)*(.975-B*.02))*.93-.006;
+      vec3 pr=prev(p*rot(.008+M*.03+K*.03)*(.985-B*.05-K*.03))*.93-.006;
       float a=atan(p.y,p.x),r=length(p),seg=TAU/8.;a=mod(a+Q*.2,seg);a=abs(a-seg*.5);
-      vec2 f=vec2(cos(a),sin(a))*r;float d=abs(f.y-.15-wave(f.x*.6)*(.18+L*.25));
-      return max(pr,0.)+hue(fract(T*.05+r*.3))*(.004/(d+.004))*(.4+L*1.5);}` },
+      vec2 f=vec2(cos(a),sin(a))*r;float d=abs(f.y-.12-B*.12-wave(f.x*.6)*(.2+L*.3));
+      return max(pr,0.)+hue(fract(T*.04+r*.3+K*.15))*(.004/(d+.004))*(.25+L*1.6+K);}` },
     { id: "milkdrop", name: "Spiral Waves", fb: true, frag: `vec3 viz(vec2 uv,vec2 p){
       float r=length(p),a=atan(p.y,p.x);
-      vec3 pr=prev(p*rot(.03+M*.04)*(.965-B*.03));pr=pr.gbr*.04+pr*.88-.008;
-      float d=abs(r-(.25+B*.25+wave(a/TAU+.5)*.12*(.5+L)));
-      return max(pr,0.)+hue(fract(T*.07+a/TAU))*(.0016/(d+.002))*(.4+L*1.4);}` },
+      vec3 pr=prev(p*rot(.015+M*.05+K*.03)*(.975-B*.05-K*.03));pr=pr.gbr*.04+pr*.88-.008;
+      float d=abs(r-(.18+B*.35+wave(a/TAU+.5)*.14*(.5+L)));
+      return max(pr,0.)+hue(fract(T*.05+a/TAU+K*.2))*(.0016/(d+.002))*(.25+L*1.6+K);}` },
     { id: "plasma", name: "Liquid Plasma", frag: `vec3 viz(vec2 uv,vec2 p){
-      p*=1.2-B*.2;float t=T*.35+D*.2;
+      p*=1.25-B*.35-K*.1;float t=D*.55;
       vec2 q=p+.35*vec2(sin(p.y*2.+t),cos(p.x*2.3-t*1.1));
       float w=sin(q.x*3.+t)+sin(q.y*3.7-t*1.3)+sin((q.x+q.y)*2.6+t*.7)+sin(length(q*3.)-t*1.8);
-      return pal(w*.12+T*.03,vec3(.5),vec3(.5),vec3(1.),vec3(0.,.33,.67))*(.55+L*1.25)+K*.15;}` },
+      return pal(w*.12+T*.02+Q*.05,vec3(.5),vec3(.5),vec3(1.),vec3(0.,.33,.67))*(.35+L*1.3+K*.4)*(.8+.4*smoothstep(.2,1.,abs(w)*B));}` },
     { id: "synthwave", name: "Synthwave", frag: `vec3 viz(vec2 uv,vec2 p){
       float hz=.42;vec3 c;
       if(uv.y>hz){float y=(uv.y-hz)/(1.-hz);c=mix(vec3(.55,.05,.4),vec3(.05,0.,.15),pow(y,.6));
-        vec2 sp=vec2((uv.x-.5)*R.x/R.y,uv.y-hz-.18);float sr=.22+B*.03,sd=length(sp);
-        if(sd<sr){float st=step(0.,sin((uv.y-hz)*90.-T*2.)+(uv.y-hz-.08)*18.);
+        vec2 sp=vec2((uv.x-.5)*R.x/R.y,uv.y-hz-.18);float sr=.2+B*.06+K*.03,sd=length(sp);
+        if(sd<sr){float st=step(0.,sin((uv.y-hz)*90.-D*3.)+(uv.y-hz-.08)*18.);
           c=mix(c,mix(vec3(1.,.2,.55),vec3(1.,.85,.25),clamp((sp.y+sr)/(sr*2.),0.,1.)),st);}
-        c+=vec3(1.,.3,.6)*.012/(abs(sd-sr)+.05);
-        float mx=abs(uv.x-.5)*2.,mh=hz+.02+spec(fract(uv.x*1.7))*.12*(.3+mx)+.05*mx;
+        c+=vec3(1.,.3,.6)*(.008+B*.02)/(abs(sd-sr)+.05);
+        float mx=abs(uv.x-.5)*2.,mh=hz+.015+spec(fract(uv.x*1.7))*.2*(.3+mx)+.04*mx;
         if(uv.y<mh)c=mix(vec3(.08,0.,.18),vec3(.22,0.,.38),(uv.y-hz)/.2);
         c+=stars(uv,.003)*smoothstep(.6,1.,uv.y);}
       else{float y=(hz-uv.y)/hz,z=1./(y+.03),gx=(uv.x-.5)*z*.8,gz=z*.3+D*1.2;
         float g=max(smoothstep(.44,.5,abs(fract(gx)-.5)),smoothstep(.4,.5,abs(fract(gz)-.5)))*smoothstep(0.,.15,y);
-        c=vec3(.03,0.,.08)+vec3(1.,.15,.6)*g*(.6+L*1.4)+vec3(1.,.2,.6)*.012/(y+.04);}
+        c=vec3(.03,0.,.08)+vec3(1.,.15,.6)*g*(.35+L*1.4+K*.8)+vec3(1.,.2,.6)*(.008+B*.012)/(y+.04);}
       return c;}` },
     { id: "radial", name: "Neon Circle", frag: `vec3 viz(vec2 uv,vec2 p){
       p*=rot(Q*.15);float r=length(p),a=atan(p.y,p.x),x=abs(a)/PI,n=64.,id=floor(x*n),fx=fract(x*n);
-      float h=spec((id+.5)/n),r0=.4+B*.07+K*.03,top=r0+.04+h*.5,w=step(abs(fx-.5),.32);
+      float h=spec((id+.5)/n),r0=.36+B*.1+K*.05,top=r0+.03+h*.55,w=step(abs(fx-.5),.32);
       vec3 col=hue(fract(id/n*.6+T*.04));
       vec3 c=col*w*step(r0,r)*step(r,top)*(1.2+h)+col*.012/(abs(r-top)+.012)*h*step(abs(fx-.5),.45)*.8;
       c+=hue(fract(T*.05+.5))*.004/(abs(r-(r0*.78+wave(a/TAU+.5)*.05*(.5+L*2.)))+.004)*.8;
@@ -296,65 +373,65 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
         c+=col*step(abs(fx-.5),.36)*step(y,h)*.35*exp(-y*4.)*step(.04,uv.x)*step(uv.x,.96);}
       return c+vec3(.4,.6,1.)*.0012/(abs(uv.y-hz)+.003);}` },
     { id: "julia", name: "Fractal Bloom", frag: `vec3 viz(vec2 uv,vec2 p){
-      vec2 z=p*(1.3-B*.15)*rot(Q*.05);float g=T*.07+M*.6;
-      vec2 c0=vec2(-.745,.11)+.06*vec2(cos(g),sin(g*1.3));float it=0.,m=0.;
+      vec2 z=p*(1.35-B*.3-K*.08)*rot(Q*.12);float g=Q*.35;
+      vec2 c0=vec2(-.745,.11)+.06*vec2(cos(g),sin(g*1.3))+vec2(.012,-.02)*B;float it=0.,m=0.;
       for(int i=0;i<48;i++){z=vec2(z.x*z.x-z.y*z.y,2.*z.x*z.y)+c0;m=dot(z,z);if(m>16.)break;it+=1.;}
       float t=(it-log2(log2(max(m,1.0001)))+4.)/48.;
-      return pal(t*2.+T*.05,vec3(.5),vec3(.5),vec3(1.),vec3(0.,.1,.2))*pow(clamp(t,0.,1.),.7)*(.8+L*1.6)*step(it,47.);}` },
+      return pal(t*2.+T*.05,vec3(.5),vec3(.5),vec3(1.),vec3(0.,.1,.2))*pow(clamp(t,0.,1.),.7)*(.55+L*1.6+K*.7)*step(it,47.);}` },
     { id: "galaxy", name: "Galaxy", fb: true, frag: `vec3 viz(vec2 uv,vec2 p){
       float r=length(p),a=atan(p.y,p.x);
-      vec3 pr=prev(p*rot(.02/(r+.25)*(1.+M))*.992)*.955-.003;
-      float arm=pow(.5+.5*cos(a*3.+log(r+.001)*4.-T*.6),6.),e=spec(clamp(r*.8,0.,1.));
+      vec3 pr=prev(p*rot(.012/(r+.25)*(1.+M*2.5+K*2.))*(.994-B*.012))*.955-.003;
+      float arm=pow(.5+.5*cos(a*3.+log(r+.001)*4.-Q*1.6),6.),e=spec(clamp(r*.8,0.,1.));
       vec3 col=mix(vec3(.4,.6,1.),vec3(1.,.5,.8),clamp(r,0.,1.));
-      vec3 c=col*arm*(.07+e*.2)*(1.+L*2.)*smoothstep(1.2,.1,r)+col*noise(p*30.+T)*arm*.06;
-      return max(pr,0.)+c+vec3(1.,.85,.6)*(.006+B*.012+K*.01)/(r*r*30.+.12);}` },
+      vec3 c=col*arm*(.04+e*.3)*(.7+L*2.2+K)*smoothstep(1.2,.1,r)+col*noise(p*30.+D)*arm*.06;
+      return max(pr,0.)+c+vec3(1.,.85,.6)*(.004+B*.03+K*.025)/(r*r*30.+.12);}` },
     { id: "lava", name: "Lava Lamp", frag: `vec3 viz(vec2 uv,vec2 p){
       float f=0.;
       for(int i=0;i<7;i++){float fi=float(i),e=spec(.05+fi*.12);
-        vec2 c=vec2(sin(T*.21*(1.+fi*.17)+fi*2.1)*.55*R.x/R.y,sin(T*.17*(1.+fi*.13)+fi*1.3)*.75);
-        float rad=.16+e*.2+B*.04;f+=rad*rad/(dot(p-c,p-c)+.0001);}
+        float tt=D*.45;vec2 c=vec2(sin(tt*(1.+fi*.17)+fi*2.1)*.55*R.x/R.y,sin(tt*.8*(1.+fi*.13)+fi*1.3)*.75);
+        float rad=.12+e*.3+B*.05+K*.02;f+=rad*rad/(dot(p-c,p-c)+.0001);}
       float edge=smoothstep(.9,1.05,f);
       vec3 bg=mix(vec3(.18,0.,.28),vec3(.02,0.,.08),uv.y),blob=mix(vec3(1.,.38,.1),vec3(1.,.1,.5),clamp(uv.y+sin(T*.2)*.2,0.,1.));
-      return mix(bg,blob*(.85+L),edge)+blob*.25*smoothstep(.4,1.,f)*(1.-edge)+vec3(1.,.9,.8)*.25*smoothstep(1.6,2.8,f)*edge;}` },
+      return mix(bg*(1.+K*.6),blob*(.7+L*.9+K*.3),edge)+blob*.25*smoothstep(.4,1.,f)*(1.-edge)+vec3(1.,.9,.8)*.25*smoothstep(1.6,2.8,f)*edge;}` },
     { id: "cells", name: "Cell Pulse", frag: `vec3 viz(vec2 uv,vec2 p){
-      vec2 q=p*3.+vec2(T*.05,D*.15),g=floor(q),f=fract(q);float d1=8.,d2=8.;vec2 id=vec2(0.);
+      vec2 q=p*(3.-B*.4)+vec2(D*.06,D*.15),g=floor(q),f=fract(q);float d1=8.,d2=8.;vec2 id=vec2(0.);
       for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(float(x),float(y)),h=vec2(hash(g+o),hash(g+o+17.3));
-        float d=length(o+.5+.4*sin(T*.6+6.28*h)-f);if(d<d1){d2=d1;d1=d;id=g+o;}else if(d<d2)d2=d;}
+        float d=length(o+.5+.4*sin(D*.9+6.28*h)-f);if(d<d1){d2=d1;d1=d;id=g+o;}else if(d<d2)d2=d;}
       float hh=hash(id),e=spec(hh);vec3 col=hue(fract(hh*.6+T*.03));
-      return col*e*1.3*smoothstep(.9,0.,d1)+col*smoothstep(.05,0.,d2-d1)*(.4+L*1.5)+vec3(.02,.02,.05);}` },
+      return col*e*e*2.*smoothstep(.9,0.,d1)+col*smoothstep(.05,0.,d2-d1)*(.2+L*1.5+K)+vec3(.02,.02,.05);}` },
     { id: "ocean", name: "Moonlit Sea", frag: `vec3 viz(vec2 uv,vec2 p){
       vec3 c=mix(vec3(.02,.05,.15),vec3(.15,.05,.3),uv.y)+stars(uv,.003)*smoothstep(.6,1.,uv.y)*.7;
-      float md=length(vec2((uv.x-.72)*R.x/R.y,uv.y-.78));c+=vec3(1.,.95,.85)*smoothstep(.09,.085,md)+vec3(.6,.5,.8)*.006/(md+.02);
+      float md=length(vec2((uv.x-.72)*R.x/R.y,uv.y-.78));c+=vec3(1.,.95,.85)*smoothstep(.09,.085,md)+vec3(.6,.5,.8)*(.004+B*.01+K*.006)/(md+.02);
       for(int i=0;i<6;i++){float fi=float(i),e=spec(.05+fi*.14);
-        float h=.55-fi*.08+(.03+e*.1)*sin(uv.x*(5.+fi*2.)+T*(.6+fi*.15)+fi)+.015*sin(uv.x*23.-T*2.+fi);
+        float h=.55-fi*.08+(.015+e*.16)*sin(uv.x*(5.+fi*2.)+D*(.9+fi*.2)+fi)+.015*sin(uv.x*23.-D*2.5+fi);
         c=mix(c,mix(vec3(.1,.6,1.),vec3(0.,.1,.35),fi/5.)*(.45+e),smoothstep(h+.004,h-.004,uv.y));
         c+=vec3(.6,.9,1.)*.0025/(abs(uv.y-h)+.0025)*(.3+e)*(1.-fi/7.);}
       return c;}` },
     { id: "helix", name: "Double Helix", frag: `vec3 viz(vec2 uv,vec2 p){
       vec3 c=vec3(.01,.02,.04)+vec3(0.,.05,.1)*(1.-abs(p.y));float sp=.1,sx=(floor(p.x/sp)+.5)*sp;
       for(int s=0;s<2;s++)for(int k=-1;k<=1;k++){float cx=sx+float(k)*sp,e=spec(fract(cx*.25+.5));
-        float ang=cx*3.+D*2.+float(s)*PI,cy=sin(ang)*(.45+B*.15),dep=.5+.5*cos(ang),rad=.012+.02*dep+e*.03;
+        float ang=cx*3.+D*2.+float(s)*PI,cy=sin(ang)*(.32+B*.3+K*.08),dep=.5+.5*cos(ang),rad=.012+.02*dep+e*.03;
         float d=length(vec2(p.x-cx,p.y-cy));vec3 col=s==0?vec3(.2,.9,1.):vec3(1.,.3,.8);
         c+=col*(smoothstep(rad,rad*.6,d)*(.5+dep)+.004/(d+.01)*(.3+e))*(.5+L);}
-      float cy1=sin(sx*3.+D*2.)*(.45+B*.15);
+      float cy1=sin(sx*3.+D*2.)*(.32+B*.3+K*.08);
       return c+vec3(.5,.6,.9)*smoothstep(.004,0.,abs(p.x-sx))*step(abs(p.y),abs(cy1))*.5*spec(fract(sx*.25+.5));}` },
     { id: "blackhole", name: "Event Horizon", frag: `vec3 viz(vec2 uv,vec2 p){
-      vec2 q=vec2(p.x,p.y*1.7);float r=length(q),a=atan(q.y,q.x),rh=.22+B*.03;
-      float g=a+2.5/(r+.2)-T*.6;
-      float disk=fbm(vec2(cos(g),sin(g))*2.2+vec2(r*5.-T*.4,r*3.))*smoothstep(rh,rh+.05,r)*smoothstep(1.4,.35,r);
+      vec2 q=vec2(p.x,p.y*1.7);float r=length(q),a=atan(q.y,q.x),rh=.2+B*.06+K*.02;
+      float g=a+2.5/(r+.2)-Q*1.4;
+      float disk=fbm(vec2(cos(g),sin(g))*2.2+vec2(r*5.-D*.5,r*3.))*smoothstep(rh,rh+.05,r)*smoothstep(1.4,.35,r);
       vec3 col=mix(vec3(1.,.3,.05),vec3(1.,.93,.8),clamp(smoothstep(.95,.25,r)*(.4+disk),0.,1.));
-      vec3 c=col*pow(disk,1.3)*(2.2+L*2.6)*(.8+spec(clamp((r-rh)*.9,0.,1.))*1.2);
-      c+=vec3(1.,.75,.45)*.012/(abs(r-rh*1.05)+.01)*(.8+B*1.5+K);c*=smoothstep(rh*.95,rh*1.02,r);
+      vec3 c=col*pow(disk,1.3)*(1.4+L*2.8+K*1.2)*(.6+spec(clamp((r-rh)*.9,0.,1.))*1.6);
+      c+=vec3(1.,.75,.45)*.012/(abs(r-rh*1.05)+.01)*(.5+B*2.5+K*1.5);c*=smoothstep(rh*.95,rh*1.02,r);
       return c+stars(uv,.004)*.6*smoothstep(.5,1.,r);}` },
     { id: "city", name: "Equalizer City", frag: `vec3 viz(vec2 uv,vec2 p){
-      vec3 c=mix(vec3(.28,.05,.3),vec3(.02,.02,.08),uv.y)+stars(uv,.003)*smoothstep(.5,1.,uv.y);
+      vec3 c=mix(vec3(.28,.05,.3)*(.7+B*.6+K*.4),vec3(.02,.02,.08),uv.y)+stars(uv,.003)*smoothstep(.5,1.,uv.y);
       c+=vec3(1.,.9,.7)*smoothstep(.07,.065,length(vec2((uv.x-.2)*R.x/R.y,uv.y-.8)));
       for(int l=0;l<2;l++){float fl=1.-float(l),n=24.+fl*12.,x=uv.x+fl*.37+D*.01*(1.+fl),id=floor(x*n),fx=fract(x*n);
-        float e=spec(hash(vec2(id,fl+3.))),h=.18+hash(vec2(id,fl))*.25*(1.-fl*.3)+e*.18*(1.-fl*.4);
+        float e=spec(hash(vec2(id,fl+3.))),h=.14+hash(vec2(id,fl))*.22*(1.-fl*.3)+e*.3*(1.-fl*.4);
         vec2 wg=vec2(fx*6.,uv.y*n*3.);float win=step(.35,fract(wg.x))*step(.35,fract(wg.y));
         float lit=step(hash(floor(wg)+id*7.+fl),.25+H*.8+e*.3);
         vec3 b=(fl<.5?vec3(.03,.02,.07):vec3(.08,.04,.15))+mix(vec3(1.,.8,.4),vec3(.4,.9,1.),hash(vec2(id,9.)))*win*lit*(.6+e)*(1.-fl*.5);
-        b+=hue(fract(id*.13+T*.05))*smoothstep(.004,0.,abs(uv.y-h))*1.5*e;
+        b+=hue(fract(id*.13+T*.05))*smoothstep(.004,0.,abs(uv.y-h))*(.3+2.*e+K);
         c=mix(c,b,step(uv.y,h)*step(.06,fx)*step(fx,.94));}
       return c;}` },
   ].map((v) => Object.assign(v, { gl: true }));
@@ -538,7 +615,7 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
       for (let k = 0; k < 6; k++) {
         g.strokeStyle = hsl(A.t * 30 + k * 60, 100, 55, 0.6); g.beginPath();
         for (let i = 0; i <= 192; i++) {
-          const a = i / 192 * TAU + k / 6 * TAU / 6 + A.t * 0.3, r = R + A.wave[(i * 5 + k * 37) % 1024] * H * 0.18 + A.bass * H * 0.08;
+          const a = i / 192 * TAU + k / 6 * TAU / 6 + A.spin * 0.6, r = R + A.wave[(i * 5 + k * 37) % 1024] * H * 0.18 + A.bass * H * 0.08;
           const x = cx + Math.cos(a * 3) * r * Math.cos(a), y = cy + Math.cos(a * 3) * r * Math.sin(a);
           i ? g.lineTo(x, y) : g.moveTo(x, y);
         }
@@ -590,7 +667,7 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
     } },
     { id: "laser", name: "Laser Show", draw(st) {          // sweeping beams from the bottom corners
       fade(0.3, "0,0,8");
-      st.a = (st.a || 0) + A.dt * (0.5 + A.mid * 2);
+      st.a = (st.a || 0) + A.dt * (0.2 + A.mid * 2.4 + A.beatAmt * 1.5);
       const b = bands(12);
       g.globalCompositeOperation = "lighter"; g.lineWidth = Math.max(2, H / 200);
       for (let i = 0; i < 12; i++) {
@@ -606,7 +683,7 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
       const n = 16, b = bands(n), cx = W / 2, cy = H / 2;
       for (let i = 0; i < n; i++) {
         g.strokeStyle = hsl(i / n * 300 + A.t * 25, 90, 45 + b[i] * 30, 0.9);
-        g.lineWidth = 2 + b[i] * 8; g.beginPath(); g.arc(cx, cy, H * 0.04 + i * H * 0.028 + b[i] * H * 0.03, 0, TAU); g.stroke();
+        g.lineWidth = 2 + b[i] * 8; g.beginPath(); g.arc(cx, cy, H * 0.04 + i * H * 0.028 + b[i] * H * 0.07, 0, TAU); g.stroke();
       }
     } },
   ];
@@ -619,8 +696,9 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
     return glReady;
   };
   const ALL = () => (glSupported() ? GPU : []).concat(CLASSIC);
-  let scale = 1, ema = 16.7, lastAdj = 0, lockUntil = 0, prevNow = 0, adjFrom = 0;
+  let scale = 1, prevNow = 0, best = 0, winN = 0, winSum = 0, winAt = 0, tried = 0, lockUntil = 0;
   let statN = 0, statSum = 0, statAt = 0, statFirst = true;
+  const minScale = () => (cur && cur.gl ? 0.4 : 0.55);
   function baseSize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     let w = innerWidth * dpr, h = innerHeight * dpr;
@@ -638,25 +716,32 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
       if (target === canvas) { W = w; H = h; for (const k in gradCache) delete gradCache[k]; if (!keepState && cur) cur.st = {}; clear(); }
     }
   }
-  // hold a smooth frame rate: lower the resolution when frames take too long, raise it again when there's room
+  /* hold a smooth frame rate: every 1.5 s, compare the average frame time with the screen's own pace (the best
+     we've seen: 16.7 ms at 60 Hz, 20 ms at 50 Hz). Clearly slower: lower the resolution a step. Back at the
+     screen's pace: raise it again. A step down that didn't help (the cost is elsewhere) is undone and not tried
+     again for a while, so the picture never ends up blocky for nothing. */
   function adapt(now) {
     const dt = now - prevNow; prevNow = now;
     if (dt <= 0 || dt > 250) return;
-    ema = ema * 0.92 + dt * 0.08;
-    statN++; statSum += dt;
-    if (now - lastAdj < 1500) return;
-    if (ema > 24 && scale > 0.34 && now > lockUntil) {
-      adjFrom = ema; scale = Math.max(0.34, scale * 0.82); lastAdj = now; size(true);
-    } else if (adjFrom && ema > adjFrom * 0.92 && now - lastAdj < 3200) {
-      // smaller didn't help (the screen itself runs slowly, or the cost is elsewhere): don't keep shrinking
-      scale = Math.min(1, scale / 0.82); lockUntil = now + 20000; adjFrom = 0; lastAdj = now; size(true);
-    } else if (ema < 15 && scale < 1) {
-      adjFrom = 0; scale = Math.min(1, scale * 1.12); lastAdj = now; size(true);
-    } else if (now - lastAdj > 3200) adjFrom = 0;
-    if (opts.onStats && now - statAt > (statFirst ? 6000 : 60000) && statN > 10) {
+    winN++; winSum += dt; statN++; statSum += dt;
+    if (now - winAt >= 1500 && winN >= 20) {
+      const avg = winSum / winN; winN = 0; winSum = 0; winAt = now;
+      if (!best || avg < best) best = Math.max(8, avg);
+      const pace = Math.max(best, 16), slow = avg > Math.max(pace * 1.3, 21);
+      if (tried) {
+        if (avg > tried * 0.9) { scale = Math.min(1, scale / 0.8); lockUntil = now + 30000; size(true); }
+        tried = 0;
+      } else if (slow && scale > minScale() && now > lockUntil) {
+        tried = avg; scale = Math.max(minScale(), scale * 0.8); size(true);
+      } else if (!slow && avg < pace * 1.12 && scale < 1) {
+        scale = Math.min(1, scale * 1.12); size(true);
+      }
+    }
+    if (opts.onStats && now - statAt > (statFirst ? 8000 : 60000) && statN > 10) {
       statFirst = false;
       const tc = cur && cur.gl ? glCanvas : canvas;
-      opts.onStats({ id: curId, name: cur && cur.name, gpu: !!(cur && cur.gl), fps: Math.round(1000 / (statSum / statN)), w: tc.width, h: tc.height });
+      opts.onStats({ id: curId, name: cur && cur.name, gpu: !!(cur && cur.gl), fps: Math.round(1000 / (statSum / statN)), w: tc.width, h: tc.height,
+        listening: audioOk, hearing: audioOk && now - gotSound < 3000, chunk: Math.round(snapGap) });
       statAt = now; statN = 0; statSum = 0;
     }
   }
@@ -693,6 +778,7 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
     }
     cur = { gl: !!v.gl, id: v.id, name: v.name, draw: v.draw, frag: v.frag, fb: v.fb, st: {} }; curId = v.id; cycleT = A.t;
     if (cur.gl) GLX.reset();
+    scale = opts.low ? 0.8 : 1; tried = 0;          // each one finds its own resolution
     show(cur.gl);
     size();
     if (!cur.gl && g) { g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.shadowBlur = 0; clear(); }
@@ -712,7 +798,7 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
       canvas = cv; g = cv.getContext("2d", { alpha: false });
       const ok = connect(video);
       opts.cycle = which === "cycle";
-      if (!raf) { t0 = lastT = prevNow = performance.now(); A.t = 0; scale = opts.low ? 0.7 : 1; ema = 16.7; statAt = performance.now(); statFirst = true; }
+      if (!raf) { t0 = lastT = prevNow = winAt = performance.now(); A.t = 0; scale = opts.low ? 0.8 : 1; winN = winSum = tried = 0; statAt = performance.now(); statFirst = true; }
       if (opts.cycle ? !cur : curId !== which) pick(opts.cycle ? (curId || ALL()[0].id) : which);
       else { show(cur.gl); size(); }
       if (!raf) raf = requestAnimationFrame(frame);
@@ -723,6 +809,8 @@ vec3 post(vec3 c){vec2 q=v-.5;c*=1.-dot(q,q)*.85;c=1.-exp(-max(c,0.)*1.35);retur
     current: () => curId,
     next, resize: () => size(true),
     listening: () => audioOk,
+    // listening, but nothing's come through for a few seconds (muted, or the sound is off)
+    hearing: () => audioOk && performance.now() - gotSound < 3000,
     // after a tap / key press: wake the sound up and start listening
     async tryAudio(video) {
       const AC = window.AudioContext || window.webkitAudioContext;

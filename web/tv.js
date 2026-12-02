@@ -751,12 +751,20 @@ function vizApply() {
     VIZ.start($("#viz"), video, vizCfg.id, { every: vizCfg.every, low: APP,
       onSwitch: (v) => { if (vizCfg.id === "cycle") note(v.name, 2000); },
       // how smoothly it runs on this screen, in the TV's log on the server (handy when a TV box struggles)
-      onStats: (s) => clog("visualizer", `${s.name}: ${s.fps} fps at ${s.w}x${s.h} (${s.gpu ? "graphics chip" : "2D"})`) });
-    if (!was) { vizSong = ""; vizSongCheck(); }
+      onStats: (s) => clog("visualizer", `${s.name}: ${s.fps} fps at ${s.w}x${s.h} (${s.gpu ? "graphics chip" : "2D"}); ` +
+        (!s.listening ? "NOT listening to the sound yet (needs a key press)" : !s.hearing ? "listening, but no sound is coming through (muted?)"
+          : `hearing the music, new sound every ${s.chunk} ms`)) });
+    if (!was) { vizSong = ""; vizSongCheck(); setTimeout(vizEarCheck, 4000); }
   } else if (window.VIZ && VIZ.running()) {
     VIZ.stop();
     if (APP) { setTimeout(nudgeVideo, 300); setTimeout(repaint, 900); }     // the picture is back: make sure it's drawn
   }
+}
+// say so when the visualizer can't hear the music (it would only be making shapes up)
+function vizEarCheck() {
+  if (!document.body.classList.contains("viz") || !window.VIZ) return;
+  if (!VIZ.listening()) vizHud("Press OK so the visualizer can hear the music", "Until then it's only guessing", 6000);
+  else if (video.muted) vizHud("Sound is muted", "The visualizer moves with the sound: unmute to bring it to life", 6000);
 }
 // the browser only lets a page listen to its sound after a tap or a key press
 ["keydown", "click", "touchend"].forEach((ev) => document.addEventListener(ev, () => {
