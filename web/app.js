@@ -333,6 +333,7 @@ function card(c) {
       ${c.enabled ? "" : '<span class="badge off">Off the air</span>'}${live ? `<button class="badge live" data-viewers="${c.id}" data-name="${label}" title="Who's watching?"><span class="dot live" style="width:7px;height:7px;box-shadow:none"></span> ${c.session.viewers} watching</button>` : ""}${pool}</div></div></div>
     <div class="body">
     ${c.session && c.session.speed && c.session.speed < 0.95 ? `<div class="sub" style="color:var(--red)">⚠ Encoding at only ${c.session.speed}× real time, so viewers will buffer. Try a faster preset, 720p, or a GPU encoder in Settings.</div>` : ""}
+    ${c.session && c.session.recovered ? `<div class="sub" style="color:var(--amber)" title="${esc(c.session.recovered.why)}">↻ Stalled and restarted itself ${c.session.recovered.ago < 90 ? "just now" : Math.round(c.session.recovered.ago / 60) + " min ago"}${c.session.recovered.count > 1 ? ` (${c.session.recovered.count}× this hour)` : ""}: ${esc(c.session.recovered.why)}</div>` : ""}
     ${body}
     ${c.pool && c.pool.error ? `<div class="sub" style="color:var(--red)">${esc(c.pool.error)}</div>` : ""}</div>
     <div class="acts"><a class="btn small" href="#/channel/${c.id}" aria-label="Edit ${label}">${ic("edit")} Edit</a>

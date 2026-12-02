@@ -177,7 +177,16 @@ class Builder:
         # turning quiet music up could clip: a limiter catches the peaks
         return f",volume={g:.1f}dB" + (",alimiter=limit=0.95:level=0" if g > 0 else "")
 
+    reconnect_net = False   # set by the app: this ffmpeg can reconnect after a TCP/TLS error (-reconnect_on_network_error)
     input_queue = True      # set by the app: False for ffmpeg builds where -thread_queue_size is output-only (ffmpeg 9)
+
+    def _reconnect(self):
+        """Pick a network input back up when the connection drops: before the end of the file, after a TCP/TLS error
+        (YouTube's servers close long downloads every few minutes) and on a server error."""
+        out = ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "4"]
+        if self.reconnect_net:
+            out += ["-reconnect_on_network_error", "1", "-reconnect_on_http_error", "5xx"]
+        return out
 
     def _in_queue(self, n):
         """-thread_queue_size for the next input, where this ffmpeg still has the input option."""
@@ -433,7 +442,7 @@ class Builder:
             if source.startswith("http"):
                 if headers:
                     cmd += ["-headers", headers]
-                cmd += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "4"]
+                cmd += self._reconnect()
             if offset > 0.5:
                 cmd += ["-ss", f"{offset:.3f}"]
             if initial_burst and re_:
@@ -451,7 +460,7 @@ class Builder:
         if audio_source and source and not preview:
             if audio_headers:
                 cmd += ["-headers", audio_headers]
-            cmd += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "4"]
+            cmd += self._reconnect()
             if offset > 0.5:
                 cmd += ["-ss", f"{offset:.3f}"]
             if initial_burst and re_:

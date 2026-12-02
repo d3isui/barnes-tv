@@ -121,6 +121,21 @@ class App:
             self._ff_opts = cache = (path, out)
         return f"-{option}" in cache[1]
 
+    def ffmpeg_http_option(self, option):
+        """Whether this ffmpeg's http protocol has an option (they're only listed by "-h protocol=http")."""
+        path = self.ffmpeg_path()
+        cache = getattr(self, "_ff_http", None)
+        if not cache or cache[0] != path:
+            import subprocess
+            from .config import NO_WINDOW
+            try:
+                out = subprocess.run([path, "-hide_banner", "-h", "protocol=http"], capture_output=True, text=True,
+                                     timeout=20, creationflags=NO_WINDOW).stdout
+            except Exception:
+                out = ""
+            self._ff_http = cache = (path, out)
+        return f"-{option} " in cache[1]
+
     def ffmpeg_input_queue(self):
         """Whether -thread_queue_size can be given to an input. ffmpeg 6-8 describe it as the demuxer's queue; newer
         builds (ffmpeg 9) only have the muxer's, and refuse it on an input ("cannot be applied to input url")."""
@@ -298,6 +313,7 @@ class App:
         b = Builder(st, self.ffmpeg_path(), self.fonts())
         b.clock_font = self.clock_font
         b.input_queue = self.ffmpeg_input_queue()
+        b.reconnect_net = self.ffmpeg_http_option("reconnect_on_network_error")
         return b
 
     def default_base(self):

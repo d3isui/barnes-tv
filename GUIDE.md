@@ -1529,7 +1529,17 @@ viewer tunes in ──► session: one ffmpeg per program (seeks to the right sp
   - **TV app**: the TV was put to standby while on the channel. Versions of the app before 1.3 kept playing in
     standby, so rebuild and reinstall the app.
   - **A forgotten browser tab** with `/tv` open.
-  Anything that stops reading is let go after 45 seconds by itself.
+  Anything that stops reading is let go after 45 seconds by itself. A device that hangs up while the channel is
+  stalled is noticed within a few seconds, and a TV that reconnects replaces its old connection, so one TV no longer
+  shows up as dozens of viewers after a stall.
+- **A channel buffers, then plays again by itself; "↻ Stalled and restarted itself" on its card**: the program's
+  source stopped sending for 10 seconds, or a YouTube video only trickled in, so the channel started the program
+  again where the schedule is, with fresh YouTube links. That's what restarting the channel by hand did. A program
+  whose source drops out for good partway (for example YouTube links expiring during a very long video) is picked
+  up the same way instead of showing "Please Stand By" for the rest of it. After 4 restarts in 30 minutes it stops
+  trying and says so in the channel's Log, because then the cause isn't a passing hiccup: check **Encoding at only
+  …× real time** on the card (the computer can't keep up), or the YouTube steps below. Messages such as `[tls] Unable
+  to read from socket` in the Log are YouTube's servers closing a long download, which ffmpeg reconnects by itself.
 - **Clock shows the wrong time**: the clock uses the Broadcast machine's time zone.
 - **Something went wrong after a change**: restore last night's automatic backup (**Settings → 🗄 Backup &
   restore**), or the **Before a restore** one if a restore was the change.

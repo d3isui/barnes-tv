@@ -314,9 +314,11 @@ class Handler(BaseHTTPRequestHandler):
             log.info("viewer %s (%s) tuned to %s %s", self.client_address[0], who["label"], ch["number"], ch["name"])
             while True:
                 try:
-                    chunk = q.get(timeout=20)
+                    chunk = q.get(timeout=4)
                 except queue.Empty:
-                    if not session.is_alive():
+                    # nothing to send (the channel is stalled or starting): notice a viewer that hung up meanwhile,
+                    # instead of counting it until the next write fails
+                    if not session.is_alive() or self._client_gone():
                         break
                     continue
                 if chunk is None:
@@ -329,6 +331,18 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             session.broadcast.unsubscribe(q)
             log.info("viewer %s left %s", self.client_address[0], ch["name"])
+
+    def _client_gone(self):
+        """True when the other end has closed the connection (it's readable, and reading gives nothing)."""
+        import select
+        import socket as _socket
+        try:
+            r, _, _ = select.select([self.connection], [], [], 0)
+            if not r:
+                return False
+            return self.connection.recv(1, _socket.MSG_PEEK) == b""
+        except (OSError, ValueError):
+            return True
 
     def client_log(self):
         """The browser TV page reports player errors here so they show up in broadcast.log."""

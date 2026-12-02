@@ -132,6 +132,13 @@ class Broadcast:
         q = queue.Queue(maxsize=2000 if backlog else 800)
         info = dict(who or {}, since=time.time(), bytes=0, last=time.time(), id=f"v{id(q):x}")
         with self.lock:
+            # the same device tuning in again (a player that gave up waiting and reconnected) replaces its old
+            # connection if that one hasn't received anything for a while: otherwise a stall leaves a pile of
+            # "viewers" that are really one TV
+            if info.get("ip"):
+                for old, w in list(self.who.items()):
+                    if w.get("ip") == info["ip"] and w.get("ua") == info.get("ua") and time.time() - w.get("last", 0) > 8:
+                        self._drop(old)
             gops = list(self.gops) if backlog else list(self.gops)[-1:]
             if gops:
                 q.put_nowait(self.psi)
@@ -142,6 +149,20 @@ class Broadcast:
             self.who[q] = info
         q.who = info
         return q
+
+    def _drop(self, q):
+        """(lock held) Let a viewer go: its connection ends when it next looks at its queue."""
+        self.subs.discard(q)
+        self.who.pop(q, None)
+        try:
+            while True:
+                q.get_nowait()
+        except queue.Empty:
+            pass
+        try:
+            q.put_nowait(None)
+        except queue.Full:
+            pass
 
     def unsubscribe(self, q):
         with self.lock:
@@ -163,14 +184,7 @@ class Broadcast:
         with self.lock:
             for q, w in list(self.who.items()):
                 if w.get("id") == vid:
-                    self.subs.discard(q)
-                    self.who.pop(q, None)
-                    try:
-                        while True:
-                            q.get_nowait()
-                    except queue.Empty:
-                        pass
-                    q.put_nowait(None)
+                    self._drop(q)
                     if not self.subs:
                         self.empty_since = time.time()
                     return True
@@ -234,6 +248,7 @@ class Proc:
         self.label = label
         self.started = time.time()
         self.first_byte = None
+        self.waiting_since = time.time()    # when the reader last started waiting on ffmpeg (None: it's waiting on us)
         self.bytes = 0
         self.q = queue.Queue(maxsize=400)   # backpressure: a too-fast ffmpeg simply waits on its pipe
         self.logf = logf
@@ -249,7 +264,9 @@ class Proc:
     def _out(self):
         try:
             while True:
+                self.waiting_since = time.time()
                 data = self.proc.stdout.read(65536)
+                self.waiting_since = None
                 if not data:
                     break
                 if self.first_byte is None:
@@ -395,6 +412,7 @@ class BaseSession(threading.Thread):
         elif now - w[1] >= 20:
             self.speed = round((pcr - w[0]) / (now - w[1]), 2)
             self._speed_w = (pcr, now)
+            self._slow_windows = getattr(self, "_slow_windows", 0) + 1 if self.speed < 0.8 else 0
             if self.speed < 0.95 and time.time() - getattr(self, "_speed_warned", 0) > 120:
                 self._speed_warned = time.time()
                 log.warning("ch %s is only encoding at %.2fx real time - viewers will buffer. Use a faster preset, "
@@ -404,6 +422,9 @@ class BaseSession(threading.Thread):
 class ChannelSession(BaseSession):
     def __init__(self, app, ch):
         super().__init__(app, ch)
+        self.recoveries = []          # when the stall watchdog restarted the program (see _stalled)
+        self._slow_retried = None     # the play started after a restart for slowness (not retried for that again)
+        self.last_recovery = None
         self.reload_evt = threading.Event()
         self.details = {}
         self.no_subs = set()       # items whose subtitles made ffmpeg fail: play them without
@@ -1012,6 +1033,66 @@ class ChannelSession(BaseSession):
             # rise fast (a stall is what viewers notice), settle slowly
             self.lat[k] = max(0.2, min(6.0, took if took > self.lat[k] else 0.8 * self.lat[k] + 0.2 * took))
 
+    STALL_SECONDS = 10        # nothing from ffmpeg for this long, mid-program: the source has stalled
+    SLOW_WINDOWS = 2          # or this many 20 s windows in a row below SLOW_SPEED (a source that only trickles in)
+    SLOW_SPEED = 0.8
+    MAX_RECOVERIES = 4        # per RECOVERY_WINDOW; beyond that it's not a passing hiccup, so stop restarting
+    RECOVERY_WINDOW = 1800
+
+    def _stalled(self, cur, now):
+        """Why the current program needs restarting, or None: its ffmpeg has sent nothing for a while (the source
+        stopped answering), or a YouTube video only trickles in (a bad server; a fresh lookup usually lands on another).
+        Slow playback from a media server is left alone: that's usually the encoder, which a restart doesn't help."""
+        if not cur or cur.kind not in ("program", "filler") or not cur.proc.first_byte or cur.proc.killed:
+            return None
+        e = cur.entry or {}
+        if not e.get("i"):
+            return None
+        if now - cur.proc.first_byte < 20:          # just started: give it time
+            return None
+        if self._emitted(cur) >= cur.duration - 5:       # about to end anyway
+            return None
+        if not self._may_recover(now):
+            return None
+        # ffmpeg has sent nothing for a while although we're ready for more (a full queue holds it back on purpose).
+        # Caught here, before the ~minute of output buffered ahead runs out, viewers mostly don't notice.
+        waiting = cur.proc.waiting_since
+        if waiting and now - waiting > self.STALL_SECONDS and cur.proc.proc.poll() is None:
+            return f"nothing came from the source for {int(now - waiting)} s"
+        slow = getattr(self, "_slow_windows", 0)
+        if slow >= self.SLOW_WINDOWS and youtube.is_youtube(e["i"]) and self._slow_retried != cur:
+            # once per play: if it's just as slow after a fresh lookup, it's the encoder or the connection here
+            self._slow_retried = None
+            return f"the video only arrived at {self.speed:.2f}x real time for {slow * 20} s"
+        return None
+
+    def _may_recover(self, now):
+        """Not too many restarts lately: past that it isn't a passing hiccup, and restarting only makes it worse."""
+        recent = [t for t in self.recoveries if now - t < self.RECOVERY_WINDOW]
+        if len(recent) >= self.MAX_RECOVERIES:
+            if not getattr(self, "_recover_gave_up", False):
+                self._recover_gave_up = True
+                log.warning("ch %s keeps stalling (%d restarts in %d min); leaving it be for now", self.ch.get("number"),
+                            len(recent), self.RECOVERY_WINDOW // 60)
+                self.logf("keeps stalling; not restarting it again for a while")
+            return False
+        self._recover_gave_up = False
+        return True
+
+    def _recover(self, cur, why):
+        now = time.time()
+        self.recoveries = [t for t in self.recoveries if now - t < self.RECOVERY_WINDOW] + [now]
+        self.last_recovery = {"at": now, "why": why, "title": (cur.entry or {}).get("i", {}).get("title")}
+        self._slow_windows = 0
+        self._speed_w = None
+        item = (cur.entry or {}).get("i") or {}
+        self._slow_retried = "slow" in why       # (set to the new play below, in run)
+        if youtube.is_youtube(item):
+            youtube.forget(item)                     # its links may have expired, or the server it was on gone bad
+        log.warning("ch %s stalled (%s); starting %s again where the schedule is now", self.ch.get("number"), why,
+                    item.get("title") or "the program")
+        self.logf(f"stalled ({why}); restarting the program where the schedule is now")
+
     def run(self):
         cur = nxt = None
         last_check = time.time()
@@ -1052,6 +1133,20 @@ class ChannelSession(BaseSession):
                             youtube.prefetch(cur.upcoming["i"], self.app.builder().H)
                     if cur.media_elapsed(now) >= cur.duration - self._lat(cur.upcoming) - 0.5:
                         nxt = self._start_synced(cur.upcoming, cur.ts + cur.duration + GUARD)
+                stalled = self._stalled(cur, now)
+                if stalled:
+                    # the source stopped sending (or crawls): start what's on again from where the schedule is now,
+                    # with fresh addresses, instead of making everyone wait. Same as restarting the channel by hand.
+                    self._recover(cur, stalled)
+                    for p in (cur, nxt):
+                        if p:
+                            p.proc.kill()
+                    nxt = None
+                    self.fixer.boundary()
+                    slow = self._slow_retried
+                    cur = self._start_for_now(cur.ts + self._emitted(cur) + 0.3)
+                    self._slow_retried = cur if slow is True else None
+                    continue
                 try:
                     chunk = cur.proc.q.get(timeout=0.25)
                 except queue.Empty:
@@ -1072,6 +1167,17 @@ class ChannelSession(BaseSession):
                         self.last_error = " | ".join(list(cur.proc.errors)[-3:]) or "ffmpeg exited"
                         log.warning("ch %s: segment failed: %s", self.ch["number"], self.last_error)
                     end = cur.next_at
+                    if cur.kind in ("program", "filler") and (cur.entry or {}).get("i") and cur.proc.first_byte \
+                            and cur.proc.bytes >= 50_000 and short > 30 and not cur.proc.killed \
+                            and now - cur.proc.first_byte > 20 and self._may_recover(now):
+                        # it played a good while, then the source went away (a dropped connection that didn't come
+                        # back, or YouTube links that expired during a very long video): pick it up where the
+                        # schedule is, with fresh links, rather than showing a standby card for the rest of it.
+                        # (A file that's really shorter than its listed length fails straight away on the retry,
+                        # under 50 kB, and is handled below as before.)
+                        self._recover(cur, "the source stopped early")
+                        cur = self._start_for_now(cur.ts + max(elapsed, 0.0) + 0.3)
+                        continue
                     if failed and getattr(cur, "subs", False) and cur.entry and cur.entry.get("i"):
                         # the subtitles were the problem more often than not: carry on without them
                         self.no_subs.add(cur.entry["i"]["id"])
@@ -1436,4 +1542,8 @@ class Sessions:
         for cid, s in list(self.active.items()):
             out[cid] = {"viewers": s.broadcast.count, "watchers": self._watchers(cid, s), "uptime": int(time.time() - s.started_at),
                         "bytes": s.broadcast.total, "error": s.last_error, "speed": getattr(s, "speed", None)}
+            rec = getattr(s, "last_recovery", None)
+            if rec and time.time() - rec["at"] < 3600:
+                out[cid]["recovered"] = dict(rec, ago=int(time.time() - rec["at"]),
+                                             count=len([t for t in s.recoveries if time.time() - t < 3600]))
         return out

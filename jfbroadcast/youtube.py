@@ -380,6 +380,15 @@ def caption_srt(track, tlang=None, headers=None):
     return json3_to_srt(data, rolling=track.get("kind") == "auto")
 
 
+def forget(item_or_id):
+    """Drop a video's looked-up links (at every height), so the next play asks YouTube again: after a stall, the
+    links may have expired or the server they point at gone bad."""
+    vid = video_id(item_or_id) if is_youtube(item_or_id) else str(item_or_id)
+    with _lock:
+        for key in [k for k in _resolved if k[0] == vid]:
+            _resolved.pop(key, None)
+
+
 def cached(item_or_id, height=720):
     """A lookup already done (and not expired), or None. Never asks YouTube."""
     vid = video_id(item_or_id) if is_youtube(item_or_id) else str(item_or_id)
