@@ -2090,6 +2090,9 @@ async function showThemeBuilder(arg) {
         <label class="check"><input type="checkbox" id="tb_upper" ${t.upper ? "checked" : ""}> ALL CAPS titles</label>
         <label class="check"><input type="checkbox" id="tb_genre" ${t.genre_colors ? "checked" : ""}> Colour boxes by genre (Japanese-listings style)</label>
         <label class="check wide"><input type="checkbox" id="tb_light" ${t.light ? "checked" : ""}> Light theme <span class="sub">(dark logo artwork and light panels on the TV page)</span></label>
+        <label class="f">Finish<select id="tb_finish">${[["sheen", "Sheen: lit from above, glossy bars, glows"], ["foil", "Foil: metallic accents"], ["matte", "Matte: depth, no gloss"], ["flat", "Flat: exactly as drawn (retro)"]]
+          .map(([k, l]) => `<option value="${k}" ${(t.finish || "sheen") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="check"><input type="checkbox" id="tb_shadow" ${t.shadow !== false ? "checked" : ""}> Soft shadows under panels</label>
         <label class="f">Page style<select id="tb_pstyle">${Object.entries(PAGE_STYLE_LABELS).map(([k, l]) => `<option value="${k}" ${t.page_style === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label class="f">Page background pattern<select id="tb_ppat">${Object.entries(PAGE_PATTERN_LABELS).map(([k, l]) => `<option value="${k}" ${t.page_pattern === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       </div></div>
@@ -2118,7 +2121,8 @@ async function showThemeBuilder(arg) {
     return { id: isNew ? "" : t.id, base: t.base, name: $("#tb_name").value.trim(), desc: $("#tb_desc").value.trim(), c, fonts,
       cell: $("#tb_cell").value, deco: $("#tb_deco").value, radius: +$("#tb_radius").value, gap: +$("#tb_gap").value,
       glow: $("#tb_glow").checked, body: $("#tb_scan").checked ? "scanlines" : "", upper: $("#tb_upper").checked,
-      genre_colors: $("#tb_genre").checked, light: $("#tb_light").checked, page_style: $("#tb_pstyle").value, page_pattern: $("#tb_ppat").value };
+      genre_colors: $("#tb_genre").checked, light: $("#tb_light").checked, page_style: $("#tb_pstyle").value, page_pattern: $("#tb_ppat").value,
+      finish: $("#tb_finish").value, shadow: $("#tb_shadow").checked };
   };
   let deb, seq = 0, dirty = false;
   const livecss = document.createElement("style"); livecss.id = "tb_livecss"; document.head.appendChild(livecss);
@@ -2150,6 +2154,7 @@ async function showThemeBuilder(arg) {
     $("#tb_cell").value = t.cell; $("#tb_deco").value = t.deco; $("#tb_radius").value = t.radius; $("#tb_gap").value = t.gap;
     $("#tb_glow").checked = t.glow; $("#tb_scan").checked = t.body === "scanlines"; $("#tb_upper").checked = t.upper;
     $("#tb_genre").checked = t.genre_colors; $("#tb_light").checked = t.light; $("#tb_pstyle").value = t.page_style; $("#tb_ppat").value = t.page_pattern;
+    $("#tb_finish").value = t.finish || "sheen"; $("#tb_shadow").checked = t.shadow !== false;
     $("#tb_brand").value = t.c.brand === "text" ? "text" : /^#/.test(t.c.brand || "") ? "tint" : "";
     if (/^#/.test(t.c.brand || "")) $("#tb_brandc").value = t.c.brand;
     $("#tb_base").value = ""; drawCells(); changed();

@@ -276,6 +276,17 @@ THEMES = {
     },
 }
 
+# How each built-in theme is finished: "sheen" (modern: lit from above, glossy time bar, lit edges), "foil" (a metallic
+# sheen in the accent colour), "glass" (frosted), "matte" (flat design, no gloss) or "flat" (retro: exactly as drawn).
+# shadow: panels and cards cast a soft shadow.
+FINISH = {"barnes": ("sheen", True), "retro_cable": ("flat", False), "groovy70s": ("sheen", True), "futuristic": ("sheen", True),
+          "artdeco": ("foil", True), "memphis": ("matte", False), "synthwave": ("sheen", True), "teletext": ("flat", False),
+          "tokyo": ("matte", True), "aero": ("sheen", True), "phosphor": ("flat", False), "atomic": ("matte", True),
+          "arcade": ("flat", False), "streamline": ("sheen", True), "newsroom": ("sheen", True), "saturday": ("matte", False),
+          "newsprint": ("flat", False), "diner": ("sheen", True), "desktop95": ("flat", False), "desktop01": ("sheen", True),
+          "desktop09": ("sheen", True), "horizon2040": ("glass", True)}
+FINISHES = ["sheen", "foil", "matte", "flat"]
+
 GENRE_COLORS = [  # Japanese-EPG style genre tints (tokyo theme)
     (("anim", "anime", "kids", "children", "family"), "#ffe3ee"),
     (("news", "documentary", "history", "biography"), "#e1f5e1"),
@@ -354,6 +365,8 @@ def normalize(data, tid=None):
         "body": "scanlines" if data.get("body") == "scanlines" else "",
         "glow": bool(data.get("glow")), "upper": bool(data.get("upper")), "light": bool(data.get("light")),
         "genre_colors": bool(data.get("genre_colors")),
+        "finish": data.get("finish") if data.get("finish") in FINISHES else FINISH.get(base_id, ("sheen", True))[0],
+        "shadow": bool(data.get("shadow", FINISH.get(base_id, ("sheen", True))[1])),
         "page_style": data.get("page_style") if data.get("page_style") in PAGE_STYLES else "soft",
         "page_pattern": data.get("page_pattern") if data.get("page_pattern") in PAGE_PATTERNS else "none",
     }
@@ -363,6 +376,9 @@ def builtin_spec(tid):
     """A built-in theme in the builder's format (to start a new theme from)."""
     b = THEMES.get(tid) or THEMES[DEFAULT_THEME]
     d = {k: b.get(k) for k in ("cell", "radius", "gap", "deco", "body", "glow", "upper", "light", "genre_colors")}
+    d["finish"], d["shadow"] = FINISH.get(tid, ("sheen", True))
+    if d["finish"] == "glass":
+        d["finish"] = "sheen"
     d.update(base=tid if tid in THEMES else DEFAULT_THEME, name=b["name"] + " (copy)", desc=b["desc"],
              fonts=dict(b["fonts"]), c=dict(b["c"], page=b["c"].get("page", b["c"]["bg"])))
     return normalize(d)
@@ -404,6 +420,10 @@ class Theme:
         self.light = self.spec.get("light", False)
         self.genre_colors = self.spec.get("genre_colors", False)
         self.name = self.spec["name"]
+        f = FINISH.get(self.id, (self.spec.get("finish", "sheen"), self.spec.get("shadow", True)))
+        self.finish, self.shadow = (self.spec.get("finish") or f[0]), bool(self.spec.get("shadow", f[1]))
+        if self.cell == "glass":
+            self.finish = "glass"
 
     def font(self, role):
         return self.fonts.get(role) or "system"
@@ -1178,6 +1198,8 @@ def draw_cell(img, d, box, fill, T, s, current=False):
         return
     try:
         _draw_cell(img, d, box, fill, T, s, current)
+        if T.finish in ("sheen", "foil") and T.cell in _SHEEN_SHAPES:
+            sheen(img, box, T, s, fill, 0.55 if T.finish == "foil" else 1.0)
     except ValueError:      # never let one odd box take the guide channel down
         d.rectangle((x0, y0, max(x0, x1), max(y0, y1)), fill=fill)
 
@@ -1248,6 +1270,88 @@ def _draw_cell(img, d, box, fill, T, s, current=False):
 
 
 _GLASS_CACHE = {}
+_SHEEN_CACHE = {}
+_SHEEN_SHAPES = ("flat", "round", "glow", "cut", "epg", "deco", "outline")
+
+
+def _shape_mask(T, s, w, h):
+    """A cell's shape (as _draw_cell draws it) as an L mask of w x h."""
+    m = Image.new("L", (w, h), 0)
+    md = ImageDraw.Draw(m)
+    r = int(T.radius * s)
+    if T.cell in ("round", "glow", "gloss") and r:
+        md.rounded_rectangle((0, 0, w - 1, h - 1), radius=min(r, h // 2), fill=255)
+    elif T.cell == "cut":
+        c = min(14 * s, w / 3)
+        md.polygon([(c, 0), (w, 0), (w, h - c), (w - c, h), (0, h), (0, c)], fill=255)
+    else:
+        md.rectangle((0, 0, w - 1, h - 1), fill=255)
+    return m
+
+
+def sheen(img, box, T, s, fill, strength=1.0, mask=None):
+    """Light from above on a box already drawn on img (RGBA): a soft highlight down from the top, a crisp lit top edge
+    and a little shade at the bottom, clipped to the box's shape. The finishing touch of the "sheen" themes."""
+    x0, y0, x1, y1 = (int(round(v)) for v in box)
+    w, h = x1 - x0 + 1, y1 - y0 + 1
+    if w < 6 or h < 6:
+        return
+    dark = sum(fill[:3]) < 3 * 140
+    key = (w, h, T.cell, int(T.radius * s), dark, round(strength, 2), mask is not None)
+    ov = None if mask is not None else _SHEEN_CACHE.get(key)
+    if ov is None:
+        top_a = int((40 if dark else 70) * strength)
+        bot_a = int((46 if dark else 26) * strength)
+        a = Image.new("L", (1, 256))
+        for i in range(256):
+            t = i / 255
+            a.putpixel((0, i), int(top_a * max(0.0, 1 - t / 0.55) ** 1.5))
+        hi = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+        hi.putalpha(a.resize((w, h)))
+        b = Image.new("L", (1, 256))
+        for i in range(256):
+            t = i / 255
+            b.putpixel((0, i), int(bot_a * max(0.0, (t - 0.62) / 0.38) ** 1.4))
+        lo = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        lo.putalpha(b.resize((w, h)))
+        ov = Image.alpha_composite(hi, lo)
+        edge = ImageDraw.Draw(ov)
+        lw = max(1, int(s))
+        inset = int(T.radius * s) if T.cell in ("round", "glow") else (int(min(14 * s, w / 3)) if T.cell == "cut" else 0)
+        edge.line((inset, 0, w - 1 - inset, 0), fill=(255, 255, 255, int((60 if dark else 120) * strength)), width=lw)
+        m = mask if mask is not None else _shape_mask(T, s, w, h)
+        if m.size != (w, h):
+            m = m.resize((w, h))
+        ov.putalpha(Image.composite(ov.getchannel("A"), Image.new("L", (w, h), 0), m))
+        if mask is None:
+            if len(_SHEEN_CACHE) > 500:
+                _SHEEN_CACHE.clear()
+            _SHEEN_CACHE[key] = ov
+    img.alpha_composite(ov, (x0, y0))
+
+
+def soft_shadow(img, box, T, s, r=None, strength=1.0):
+    """A soft drop shadow under a panel (drawn on img before the panel)."""
+    x0, y0, x1, y1 = (int(round(v)) for v in box)
+    W, H = img.size
+    m = int(30 * s)
+    gx0, gy0, gx1, gy1 = max(0, x0 - m), max(0, y0 - m), min(W, x1 + m), min(H, y1 + m + int(10 * s))
+    if gx1 <= gx0 or gy1 <= gy0:
+        return
+    r = int(max(T.radius, 10) * s) if r is None else r
+    sh = Image.new("RGBA", (gx1 - gx0, gy1 - gy0), (0, 0, 0, 0))
+    a = int((70 if T.light else 150) * strength)
+    ImageDraw.Draw(sh).rounded_rectangle((x0 - gx0, y0 - gy0 + int(8 * s), x1 - gx0, y1 - gy0 + int(8 * s)), radius=r,
+                                         fill=(0, 0, 0, a))
+    img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(14 * s)), (gx0, gy0))
+
+
+def lit_bar(T, W, h):
+    """The time bar (and other bars) for finished themes: a vertical gradient, metallic for "foil"."""
+    tb = T.c["timebar"]
+    if T.finish == "foil":
+        return gradient(W, h, mix(tb, (255, 255, 255), 0.42), mix(tb, (0, 0, 0), 0.38))
+    return gradient(W, h, mix(tb, (255, 255, 255), 0.2 if T.finish != "glass" else 0.28), mix(tb, (0, 0, 0), 0.26))
 
 
 def _glass_cell(img, d, box, fill, T, s, r):
@@ -1651,7 +1755,77 @@ h1, h2, .brand #station, #banner .num, .gi .n, #guide header > b, .np .ch, #powe
 """
     extra = EXTRA_CSS.get(T.id, "") if not T.spec.get("custom") else (
         PAGE_STYLE_CSS.get(T.spec.get("page_style"), "") + PAGE_PATTERN_CSS.get(T.spec.get("page_pattern"), ""))
-    return "\n".join([fontlib.font_face_css(), root, base, extra])
+    return "\n".join([fontlib.font_face_css(), root, base, polish_css(T), extra])
+
+
+def polish_css(T):
+    """The finishing layer for the admin page, TV page and remote, by the theme's finish: depth (layered shadows and a
+    lit top edge), ambient light in the theme's own colours, glowing accents, hover lift, frosted overlays. "flat"
+    (retro) themes get none of it, "matte" ones depth without gloss or glow. A theme's own CSS comes after and wins."""
+    if T.finish == "flat":
+        return ""
+    light = T.light
+    rim = "inset 0 1px 0 #ffffff" + ("b3" if light else "17")
+    e1 = "0 1px 2px #0000001f, 0 8px 22px -10px #0000004d" if light else "0 1px 2px #00000040, 0 10px 26px -12px #000000b3"
+    e2 = "0 2px 6px #00000026, 0 22px 44px -20px #00000066" if light else "0 3px 8px #00000055, 0 28px 56px -22px #000000d9"
+    css = f"""
+:root {{ --rim: {rim}; --elev1: {e1}; --elev2: {e2}; }}
+header.top {{ box-shadow: 12px 0 44px -24px #000{'4' if light else 'c'}; }}
+.card, .stat {{ box-shadow: var(--rim), var(--elev1); }}
+.chan {{ transition: border-color var(--fast), transform var(--mid) var(--ease), box-shadow var(--mid) var(--ease); }}
+.chan:hover {{ transform: translateY(-3px); box-shadow: var(--rim), var(--elev2), 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); }}
+.chan .logo {{ box-shadow: var(--rim), 0 6px 14px -8px #000{'5' if light else 'c'}; }}
+.modal-wrap {{ backdrop-filter: blur(8px) saturate(120%); -webkit-backdrop-filter: blur(8px) saturate(120%); background: color-mix(in srgb, #000 58%, transparent); }}
+.modal-wrap > .card {{ box-shadow: var(--rim), 0 40px 90px -20px #000{'6' if light else 'e'}; }}
+.toast {{ backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%);
+  background: color-mix(in srgb, var(--panel2) 86%, transparent); box-shadow: var(--rim), 0 20px 50px -10px #000{'5' if light else 'c'}; }}
+h1 {{ font-weight: 800; letter-spacing: -.02em; }}
+.progress {{ box-shadow: inset 0 1px 2px #000{'2' if light else '6'}; }}
+.seg button.on {{ box-shadow: var(--rim), 0 2px 8px -2px #000{'3' if light else '8'}; }}
+@media (prefers-reduced-motion: reduce) {{ .chan:hover {{ transform: none; }} }}
+/* TV page & remote */
+#banner, #guide, #controls, .np, .volrow, #vol, #castpick .box, #subpick .box, #vizpick .box {{
+  box-shadow: var(--rim, inset 0 1px 0 #ffffff17), 0 26px 70px -18px #000d; }}
+#banner, #guide, #controls, #vol {{ backdrop-filter: blur(14px) saturate(130%); -webkit-backdrop-filter: blur(14px) saturate(130%); }}
+"""
+    if T.finish == "matte":
+        return css
+    # sheen / foil / glass: light, gloss and glow
+    acc_glow = "color-mix(in srgb, var(--accent) 55%, transparent)"
+    css += f"""
+body {{ background-image: radial-gradient(1200px 640px at 88% -12%, color-mix(in srgb, var(--blue) {'10' if light else '20'}%, transparent), transparent 62%),
+  radial-gradient(1000px 640px at -8% 112%, color-mix(in srgb, var(--accent) {'6' if light else '10'}%, transparent), transparent 60%); background-attachment: fixed; }}
+.card, .stat {{ background-image: linear-gradient(180deg, color-mix(in srgb, #fff {'40' if light else '4'}%, transparent), transparent 140px); }}
+.btn {{ background-image: linear-gradient(180deg, color-mix(in srgb, #fff {'55' if light else '7'}%, transparent), transparent); box-shadow: var(--rim); }}
+.btn.primary {{ background-image: linear-gradient(180deg, color-mix(in srgb, #fff 24%, transparent), transparent 62%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 50%, transparent), 0 8px 22px -8px {acc_glow}; }}
+.btn.primary:hover {{ box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 55%, transparent), 0 10px 30px -6px color-mix(in srgb, var(--accent) 75%, transparent); }}
+.progress > div {{ background-image: linear-gradient(180deg, color-mix(in srgb, #fff 35%, transparent), transparent 70%); box-shadow: 0 0 12px {acc_glow}; }}
+nav a.active {{ box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); }}
+nav a.active::before {{ box-shadow: 0 0 12px var(--accent); }}
+.stat > .ic {{ box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent), 0 0 22px -4px color-mix(in srgb, var(--accent) 40%, transparent); }}
+.badge.live {{ box-shadow: 0 0 14px -2px color-mix(in srgb, var(--red) 70%, transparent); }}
+input[type=text]:focus, input[type=number]:focus, input[type=password]:focus, input[type=url]:focus, input[type=search]:focus, select:focus, textarea:focus {{
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 20px -4px color-mix(in srgb, var(--accent) 45%, transparent); }}
+.brand .mark {{ filter: drop-shadow(0 0 10px color-mix(in srgb, var(--blue) 55%, transparent)); }}
+/* TV page & remote: lit panels, glowing progress, glowing focus */
+#banner, #guide header, #controls {{ background-image: linear-gradient(180deg, #ffffff{'55' if light else '12'}, transparent 60%); }}
+#banner .bar div, .np .bar div, #vol .bar div {{ background-image: linear-gradient(180deg, #ffffff59, transparent 70%); box-shadow: 0 0 12px color-mix(in srgb, var(--yellow) 60%, transparent); }}
+.gi.sel {{ box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--yellow) 45%, transparent), 0 0 26px -6px color-mix(in srgb, var(--tvhi) 90%, transparent); }}
+#controls button:focus-visible, .rocker button:focus-visible, .pad button:focus-visible {{ outline: none; box-shadow: 0 0 0 2px var(--yellow), 0 0 22px -2px color-mix(in srgb, var(--yellow) 70%, transparent); }}
+#banner .num, .gi .n {{ text-shadow: 0 0 18px color-mix(in srgb, var(--yellow) 45%, transparent); }}
+/* the admin Guide page: lit programme blocks, a glossy time bar */
+.eguide .prog {{ background-image: linear-gradient(180deg, #ffffff{'66' if light else '1f'}, transparent 55%, #00000014); box-shadow: inset 0 1px 0 #ffffff{'99' if light else '24'}; }}
+.eguide .hdr {{ background-image: linear-gradient(180deg, #ffffff2e, transparent 60%, #0000001f); }}
+.eguide {{ box-shadow: var(--rim), var(--elev1); }}
+"""
+    if T.finish == "foil":       # metallic accents
+        css += """
+.stat > .ic { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent), 0 0 22px -4px color-mix(in srgb, var(--accent) 40%, transparent); }
+.btn.primary, nav a.active::before { background-image: linear-gradient(180deg, color-mix(in srgb, var(--accent) 55%, #fff), var(--accent) 55%, color-mix(in srgb, var(--accent) 70%, #000)); }
+h1 { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 45%, #fff), var(--accent) 60%, color-mix(in srgb, var(--accent) 70%, #000)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+"""
+    return css
 
 
 # page looks for custom themes, written only with the theme's own colours (CSS variables)

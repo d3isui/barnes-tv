@@ -345,6 +345,39 @@ def panel(d, box, T, s, fill=None, outline=None, width=2, img=None):
     if T.cell == "glass" and img is not None:
         themes.glass_panel(img, box, T, s)
         return
+    if img is not None and T.shadow and T.cell not in ("chunky", "pixel"):
+        themes.soft_shadow(img, box, T, s)
+    _panel(d, box, T, s, fill, outline, width)
+    target = getattr(d, "_image", None)
+    if target is not None and target.mode == "RGBA" and T.finish in ("sheen", "foil") and T.cell not in ("pixel", "chunky"):
+        r = int(max(T.radius, 8 if T.radius else 0) * s)
+        w, h = int(x1 - x0) + 1, int(y1 - y0) + 1
+        m = Image.new("L", (max(1, w), max(1, h)), 0)
+        ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, h - 1), radius=r, fill=255) if r else \
+            ImageDraw.Draw(m).rectangle((0, 0, w - 1, h - 1), fill=255)
+        fill_c = fill or T.c["spot_bg"]
+        themes.sheen(target, box, T, s, tuple(fill_c[:3]), 0.7 if T.finish == "sheen" else 0.5, mask=m)
+        if T.finish == "foil":            # a metallic rim
+            _foil_rim(target, box, T, s, r)
+
+
+def _foil_rim(img, box, T, s, r):
+    x0, y0, x1, y1 = (int(v) for v in box)
+    w, h = x1 - x0 + 1, y1 - y0 + 1
+    acc = T.c["accent"]
+    g = themes.gradient(w, h, themes.mix(acc, (255, 255, 255), 0.55), themes.mix(acc, (0, 0, 0), 0.3)).convert("RGBA")
+    m = Image.new("L", (w, h), 0)
+    lw = max(2, int(2.5 * s))
+    if r:
+        ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, h - 1), radius=r, outline=255, width=lw)
+    else:
+        ImageDraw.Draw(m).rectangle((0, 0, w - 1, h - 1), outline=255, width=lw)
+    g.putalpha(m)
+    img.alpha_composite(g, (x0, y0))
+
+
+def _panel(d, box, T, s, fill=None, outline=None, width=2):
+    x0, y0, x1, y1 = box
     fill = fill or T.c["spot_bg"]
     outline = outline or T.c["spot_border"]
     r = int(max(T.radius, 8 if T.radius else 0) * s)
@@ -788,11 +821,11 @@ class GuideRenderer:
         cd = ImageDraw.Draw(canvas)
         y = self.top_h
         tb = c["timebar"]
-        if T.spec.get("timebar_gloss"):     # a glassy bar: lighter at the top, a lit edge above and below
-            bar = themes.gradient(W, self.timebar_h, themes.mix(tb, (255, 255, 255), 0.28), themes.mix(tb, (0, 0, 0), 0.3))
-            canvas.paste(bar, (0, y))
-            cd.line((0, y, W, y), fill=themes.mix(c["accent2"], (255, 255, 255), 0.5), width=max(1, int(s)))
-            cd.line((0, y + self.timebar_h - 1, W, y + self.timebar_h - 1), fill=c["accent2"], width=max(1, int(s)))
+        if T.finish in ("sheen", "foil", "glass"):   # a lit bar: lighter at the top, a lit edge above and below
+            canvas.paste(themes.lit_bar(T, W, self.timebar_h), (0, y))
+            edge = c["accent"] if T.finish == "foil" else c["accent2"]
+            cd.line((0, y, W, y), fill=themes.mix(edge, (255, 255, 255), 0.5), width=max(1, int(s)))
+            cd.line((0, y + self.timebar_h - 1, W, y + self.timebar_h - 1), fill=themes.mix(edge, tb, 0.3), width=max(1, int(s)))
         else:
             cd.rectangle((0, y, W, y + self.timebar_h), fill=tb)
         tf = F.get(20 * s, True)
@@ -928,7 +961,8 @@ class GuideRenderer:
             return
         panel(d, (x0, y0, x1, y1), T, s, img=head)
         pad = 22 * s
-        neon = T.cell == "glass"         # glowing badge and progress bar
+        neon = T.cell == "glass" or T.glow            # glowing badge and progress bar
+        shine = T.finish in ("sheen", "foil", "glass")  # a glassy highlight on them
         if not spots:
             td.text((x0 + pad, y0 + pad), _case(T, "Welcome!"), font=D.get(40 * s, True), fill=c["text"])
             return
@@ -979,7 +1013,7 @@ class GuideRenderer:
             if neon:
                 _glow(head, (tx0, y, tx0 + pw, y + ph), pr, c["accent"], s)
             d.rounded_rectangle((tx0, y, tx0 + pw, y + ph), radius=pr, fill=c["accent"])
-            if neon:                       # a glassy highlight on the badge
+            if shine:                      # a glassy highlight on the badge
                 d.rounded_rectangle((tx0 + 3 * s, y + 2 * s, tx0 + pw - 3 * s, y + ph * 0.48), radius=max(1, pr - 3),
                                     fill=themes.mix(c["accent"], (255, 255, 255), 0.35))
             w, top, bot = _text_box(td, lab, lf)
@@ -1015,6 +1049,9 @@ class GuideRenderer:
                 if neon:
                     _glow(head, (tx0, bar_y, fx, bar_y + 8 * s), rr, c["accent"], s)
                 d.rounded_rectangle((tx0, bar_y, fx, bar_y + 8 * s), radius=rr, fill=c["accent"])
+                if shine and fx - tx0 > 4 * s:
+                    d.rounded_rectangle((tx0 + 1, bar_y + 1, fx - 1, bar_y + 3.5 * s), radius=rr,
+                                        fill=themes.mix(c["accent"], (255, 255, 255), 0.4))
 
 
 # ---------------------------------------------------------------- text bumpers (white-on-black cards)

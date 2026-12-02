@@ -1261,6 +1261,23 @@ channel switches to the new look within a few seconds, with no restart.
 changes that channel's Up Next and standby cards, its Up Next banner and its default clock font. On the guide or
 weather channel, it changes the whole channel.
 
+#### Finishes
+
+Every theme has a finish, which sets how polished it looks on air and on the pages:
+
+| Finish | What it does | Themes |
+| --- | --- | --- |
+| **Sheen** | Light from above on programme boxes and panels, a glossy time bar with lit edges, soft shadows, glowing badges, progress bars and buttons, ambient light in the theme's colours behind the pages, cards that lift when you point at them | Barnes Classic, Groovy '70s, Sleek Futuristic, Synthwave, Frutiger Aero, Streamline, Newsroom, Neon Diner, Desktop '01, Desktop '09 |
+| **Foil** | A metallic sheen in the accent colour: gold time bar, gold frames, gold headings and buttons | Art Deco |
+| **Glass** | Frosted glass that shows what's behind it, blurred, with glowing edges | Horizon 2040 |
+| **Matte** | Depth and soft shadows without gloss or glow, for flat-design looks | Corporate Memphis, Tokyo Broadcast, Atomic Age, Saturday Morning |
+| **Flat** | Exactly as drawn, because the era didn't have any of the above | Retro Cable, Teletext, Green Phosphor, 8-Bit Arcade, TV Listings, Desktop '95 |
+
+Animations such as the card lift follow your system's **reduce motion** setting, and see-through panels turn solid
+when it asks for less transparency.
+
+<p align="center"><img src="docs/screenshots/polish-admin.jpg" alt="The admin page in Barnes Classic (sheen) and Art Deco (foil)" width="760"></p>
+
 ### Theme builder
 
 On **Appearance**, click **Create a theme** (or **Copy & customise** on any theme). You can change:
@@ -1272,6 +1289,7 @@ On **Appearance**, click **Create a theme** (or **Copy & customise** on any them
 - **Style**: the shape of the programme boxes (flat, bevelled, rounded, cut corners, art deco double frame, chunky,
   glossy, pixel…), a header decoration from any built-in theme, corner rounding, spacing, neon glow, scanlines, ALL
   CAPS, genre-coloured boxes, light or dark, the logo's colour, and how the admin/TV pages look.
+- **Finish**: how polished it all looks (see below), and **soft shadows** under panels.
 
 The guide and "Up Next" previews redraw a moment after each change, and the admin page restyles itself live. Click
 **Save & use for the station** to put it on air, or **Save** to keep it for later. Your themes appear alongside the
