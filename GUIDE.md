@@ -742,6 +742,36 @@ There's a size slider, and a **Recolour** option that paints a one-colour logo i
 on screen within a few seconds; uploading a corner image doesn't interrupt anyone watching. The **Channel logo** below
 it is what the guide listings, the TV page and app, and Jellyfin's Live TV show for this channel.
 
+#### Header layout
+
+The top of the guide has two parts: the **logo, clock and date**, and the **"Now on" box** that goes through what's on
+each channel. By default the logo, clock and date are centred as one block, a thin line separates them from the box,
+and the box shows a coloured "Now on" badge, the title, the episode, the times, a progress bar and a wide picture from
+the show. Everything is measured by what is actually drawn, so the pieces line up whatever logo, font or theme you use.
+
+<p align="center"><img src="docs/screenshots/guide-header.jpg" alt="The guide header in Barnes Classic and Desktop '01" width="860"></p>
+
+**Header layout**, under the corner logo, changes all of it. The preview above it redraws as you move things, before
+you save:
+
+- **Start from**: one-click layouts: **Centred** (the default), **Classic (left)**, **Big clock**, **Box on the left**
+  and **Clock only**. Then fine-tune from there. **Reset layout** goes back to the default.
+- **Logo, clock & date**: line them up **centred**, **on the left** or **on the right**; the **column width**; the
+  **space between them**; the **clock size**, or no clock; the **date** as "Wednesday, December 2", "Wed, Dec 2",
+  "12/02/26" or not at all, and its size. Each of the three, or all three together, can be moved left, right, up and
+  down.
+- **"Now on" box**: show or hide it, put it **on the left**, the **line** beside it, the **picture** (wide, poster or
+  none) and which side it's on, the label as a **coloured badge** or **plain text**, the **progress bar**, how many
+  seconds each channel stays, the **space around the box**, and moving it.
+
+Double-click any slider to put just that one back to its default.
+
+The wide picture is the movie's or show's backdrop, or the episode's own still: from Jellyfin and Emby the
+**Backdrop** (or **Thumb**) image, from Plex the background art. YouTube videos use their thumbnail. When there's no
+wide picture, the poster is shown in its own shape instead.
+
+<p align="center"><img src="docs/screenshots/guide-header-layouts.jpg" alt="Eight header layouts: centred, classic, big clock, box on the left, clock only, right-aligned with a poster, no picture or date, and the station name as text" width="860"></p>
+
 ---
 
 ## The weather channel

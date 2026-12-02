@@ -434,9 +434,11 @@ def _comp(img, layer):
     img.alpha_composite(layer)
 
 
-def background(T, W, H, s, kind="header"):
-    """Header / slate background with the theme's decoration (RGBA)."""
+def background(T, W, H, s, kind="header", gutter=None):
+    """Header / slate background with the theme's decoration (RGBA). gutter: where (as a fraction of the width) the
+    guide header's gap between the logo + clock and the Now On box is, for decorations that peek out of it."""
     img = gradient(W, H, T.c["head1"], T.c["head2"]).convert("RGBA")
+    img.info["gutter"] = gutter if gutter is not None else 0.34 + 13 * s / max(1, W)
     fn = DECOS.get(T.deco)
     if fn:
         fn(img, T, s, kind)
@@ -480,8 +482,13 @@ def _rainbow70s(img, T, s, kind):
     d = ImageDraw.Draw(L)
     cols = [(242, 177, 52), (224, 98, 42), (176, 64, 30), (110, 52, 24)]
     band = 26 * s
-    cx, cy = (W * 0.47, H * 1.05) if kind == "header" else (W * 0.98, H * 1.02)
-    r0 = (H * 0.55) if kind == "header" else H * 0.45
+    if kind == "header":        # a small rainbow rising from behind the Now On box, clear of the clock and date
+        band = 14 * s
+        cx, cy = W * img.info.get("gutter", 0.35), H * 1.05
+        r0 = H * 0.16
+    else:
+        cx, cy = W * 0.98, H * 1.02
+        r0 = H * 0.45
     for i, c in enumerate(cols):
         r = r0 + (len(cols) - i) * band
         d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c + (235,))
@@ -564,10 +571,12 @@ def _memphis(img, T, s, kind):
     d = ImageDraw.Draw(L)
     lw = max(2, int(3 * s))
     # big blob
-    bx, by = (W * 0.29, H * 0.3) if kind == "header" else (W * 0.78, H * 0.2)
+    gx = img.info.get("gutter", 0.35)
+    # header: the blob and the shapes peek out from behind the Now On box, in the gap next to the clock
+    bx, by = (W * gx - 40 * s, H * 0.5) if kind == "header" else (W * 0.78, H * 0.2)
     d.ellipse((bx, by, bx + 170 * s, by + 170 * s), fill=pal[0] + (255,))
-    zones = [(0.28, 0.43)] if kind == "header" else [(0.0, 1.0)]
-    for _ in range(16 if kind == "header" else 26):
+    zones = [(gx - 8 * s / W, gx + 30 * s / W)] if kind == "header" else [(0.0, 1.0)]
+    for _ in range(9 if kind == "header" else 26):
         z = zones[0]
         x = rnd.uniform(z[0], z[1]) * W
         y = rnd.uniform(0.05, 0.95) * H
@@ -709,8 +718,9 @@ def _starburst(img, T, s, kind):
     d = ImageDraw.Draw(L)
     mus, cor, cream = T.c["accent"], T.c["accent2"], T.c["text"]
     zone = 0.5 if kind == "header" else 1.0
-    # orbit ellipses
-    cx, cy = W * zone * 0.82, H * 0.5
+    gx = img.info.get("gutter", 0.35)
+    # orbit ellipses (header: half behind the Now On box, beside the clock)
+    cx, cy = (W * gx + 30 * s, H * 0.5) if kind == "header" else (W * 0.82, H * 0.5)
     for k in range(3):
         box = (cx - 120 * s, cy - 36 * s, cx + 120 * s, cy + 36 * s)
         el = Image.new("RGBA", img.size, (0, 0, 0, 0))
@@ -718,12 +728,18 @@ def _starburst(img, T, s, kind):
         L.alpha_composite(el.rotate(k * 60, center=(cx, cy)))
     d.ellipse((cx - 10 * s, cy - 10 * s, cx + 10 * s, cy + 10 * s), fill=cor + (220,))
     for _ in range(12 if kind == "header" else 22):
-        x, y = rnd.uniform(0, W * zone), rnd.uniform(0, H)
+        if kind == "header":       # along the top and bottom edges and in the gap, clear of the logo and clock
+            x = rnd.uniform(0, W * gx)
+            y = rnd.choice((rnd.uniform(0, H * 0.09), rnd.uniform(H * 0.92, H)))
+            if rnd.random() < 0.35:
+                x, y = W * gx + rnd.uniform(-6, 6) * s, rnd.uniform(0.1, 0.9) * H
+        else:
+            x, y = rnd.uniform(0, W * zone), rnd.uniform(0, H)
         r = rnd.uniform(6, 20) * s
         c = rnd.choice((mus, cream, cor))
         _star(d, x, y, r, c + (rnd.randint(90, 200),), points=rnd.choice((4, 4, 8)), inner=0.22, rot=rnd.random())
     # boomerangs
-    for _ in range(3):
+    for _ in range(0 if kind == "header" else 3):
         x, y = rnd.uniform(0.05, zone * 0.9) * W, rnd.uniform(0.15, 0.85) * H
         c = rnd.choice((mus, cor)) + (120,)
         d.polygon([(x, y), (x + 40 * s, y - 14 * s), (x + 80 * s, y + 10 * s), (x + 40 * s, y - 2 * s)], fill=c)
@@ -825,8 +841,12 @@ def _halftone(img, T, s, kind):
         _star(d, cx + 3 * s, cy + 3 * s, r, ink, points=5, inner=0.45, rot=rot)
         _star(d, cx, cy, r, col + (255,), points=5, inner=0.45, rot=rot)
     # zig-zag zap
-    zx, zy = (W * 0.235, H * 0.62) if kind == "header" else (W * 0.08, H * 0.2)
-    pts = [(zx + i * 14 * s, zy + (10 * s if i % 2 else 0) + i * 6 * s) for i in range(9)]
+    if kind == "header":        # down the gap between the clock and the Now On box
+        zx, zy = W * img.info.get("gutter", 0.35), H * 0.12
+        pts = [(zx + (7 * s if i % 2 else -7 * s), zy + i * H * 0.095) for i in range(9)]
+    else:
+        zx, zy = W * 0.08, H * 0.2
+        pts = [(zx + i * 14 * s, zy + (10 * s if i % 2 else 0) + i * 6 * s) for i in range(9)]
     d.line(pts, fill=ink, width=max(4, int(9 * s)), joint="curve")
     d.line(pts, fill=T.c["accent"] + (255,), width=max(2, int(5 * s)), joint="curve")
     _comp(img, L)
@@ -966,7 +986,7 @@ def _hillside(img, T, s, kind):
             sd.ellipse((cx + ox - w / 2, cy + oy - h, cx + ox + w / 2, cy + oy + h), fill=(255, 255, 255, 70))
     _comp(img, sky.filter(ImageFilter.GaussianBlur(10 * s)))
     # the hill: a broad, low dome of grass, lit from the top left, with a darker one behind it on the right
-    hill_h = H * (0.13 if kind == "header" else 0.4)        # kept low behind the clock and date
+    hill_h = H * (0.09 if kind == "header" else 0.4)        # kept low, under the clock and date
     top = H - hill_h
     back = Image.new("L", img.size, 0)
     ImageDraw.Draw(back).ellipse((W * 0.45, top + hill_h * 0.25, W * 1.6, H + hill_h * 1.6), fill=255)

@@ -385,3 +385,13 @@ input[type=color]::-moz-color-swatch { border: 0; border-radius: 7px; }
 .health .upnote { color: var(--accent); text-decoration: none; border-top: 1px solid var(--line); padding-top: 7px; margin-top: 1px; }
 .health .upnote b { color: var(--accent); } .health .upnote .ic { width: 14px; height: 14px; flex: none; }
 .health .upnote:hover b { text-decoration: underline; }
+
+/* guide header layout controls */
+.preview.sticky { position: sticky; top: 10px; z-index: 6; box-shadow: 0 10px 28px #0006; }
+.ghgrp { border: 1px solid var(--line); border-radius: 12px; padding: 4px 14px 12px; margin-top: 12px; }
+.ghgrp > summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
+.ghgrp .form { margin-top: 4px; }
+.ghs b { float: right; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ghsub { font-weight: 700; margin-top: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+label.dim { opacity: .45; }
+.ghpresets { flex-wrap: wrap; gap: 6px; }

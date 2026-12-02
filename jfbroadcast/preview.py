@@ -1,8 +1,10 @@
 """Still previews of the guide channel and slates for the theme picker (no Jellyfin needed)."""
+import hashlib
 import io
+import random
 import time
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 from .graphics import GuideRenderer, default_logo, render_slate
 
@@ -24,9 +26,48 @@ SAMPLE = [
 ]
 
 
-class _NoImages:
-    def get(self, *_a, **_k):
-        return None
+class _SampleImages:
+    """Made-up artwork for the sample listings, so the preview shows where the Now On picture goes: a dusk sky over
+    a city skyline, in colours picked from the title."""
+
+    def __init__(self):
+        self.mem = {}
+
+    def get(self, item_id, max_h, wide=False):
+        if not item_id:
+            return None
+        key = (item_id, max_h, wide)
+        if key not in self.mem:
+            self.mem[key] = _sample_art(item_id, int(max_h * (16 / 9 if wide else 2 / 3)), int(max_h))
+        return self.mem[key]
+
+
+def _sample_art(seed, w, h):
+    rnd = random.Random(int(hashlib.md5(seed.encode()).hexdigest()[:8], 16))
+    hue = rnd.random()
+    import colorsys
+    top = tuple(int(v * 255) for v in colorsys.hsv_to_rgb(hue, 0.75, 0.35))
+    low = tuple(int(v * 255) for v in colorsys.hsv_to_rgb((hue + 0.12) % 1, 0.6, 0.85))
+    img = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(img)
+    for y in range(h):
+        t = y / max(1, h - 1)
+        d.line((0, y, w, y), fill=tuple(int(top[i] * (1 - t) + low[i] * t) for i in range(3)))
+    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).ellipse((w * 0.55, h * 0.15, w * 0.85, h * 0.15 + w * 0.3), fill=(255, 230, 180, 150))
+    img = img.convert("RGBA")
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(max(2, w // 30))))
+    d = ImageDraw.Draw(img)
+    x = 0
+    while x < w:                                   # the skyline, windows lit here and there
+        bw, bh = rnd.uniform(0.05, 0.12) * w, rnd.uniform(0.25, 0.7) * h
+        d.rectangle((x, h - bh, x + bw, h), fill=(12, 14, 28, 255))
+        for wy in range(int(h - bh + 6), h - 4, max(4, h // 40)):
+            for wx in range(int(x + 4), int(x + bw - 4), max(4, w // 70)):
+                if rnd.random() < 0.3:
+                    d.rectangle((wx, wy, wx + max(1, w // 180), wy + max(1, h // 120)), fill=(255, 214, 120, 255))
+        x += bw + rnd.uniform(0, 0.02) * w
+    return img.convert("RGB")
 
 
 def _rows(fonts, now):
@@ -39,7 +80,7 @@ def _rows(fonts, now):
         for j in range(8):
             title, sub, mins, genres = progs[j % len(progs)]
             se = sub.split(" · ")
-            item = {"title": title, "type": "Movie" if mins > 90 else "Episode", "genres": genres}
+            item = {"title": title, "type": "Movie" if mins > 90 else "Episode", "genres": genres, "image_id": "sample:" + title}
             if item["type"] == "Episode":
                 item["episode_title"] = se[-1] if len(se) > 1 else ""
                 if se and se[0].startswith("S") and "E" in se[0]:
@@ -64,11 +105,14 @@ def _rows(fonts, now):
     return rows, spots
 
 
-def guide_preview(T, Ft, Fd, system_fonts, W=1280, H=720, station="", clock_fmt="12h", rows=None, spots=None, header=None):
+def guide_preview(T, Ft, Fd, system_fonts, W=1280, H=720, station="", clock_fmt="12h", rows=None, spots=None, header=None,
+                  layout=None, spot_index=1):
     now = time.time()
     if rows is None:
         rows, spots = _rows(system_fonts, now)
-    r = GuideRenderer(Ft, _NoImages(), W, H, station, clock_fmt, T, Fd, header)
+    r = GuideRenderer(Ft, _SampleImages(), W, H, station, clock_fmt, T, Fd, header, layout)
+    if spots:                       # a recognisable sample in the box (Tokyo Night Drive), rather than the first one
+        r.spot_idx, r.spot_switch = spot_index % len(spots), now + 60
     raw, canvas_h, lay = r.frame(rows, now, None, spots or [])
     img = Image.frombytes("RGB", (W, canvas_h), raw).crop((0, 0, W, H))
     return img

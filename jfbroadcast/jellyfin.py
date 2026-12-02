@@ -225,7 +225,15 @@ class Jellyfin:
     def subtitle_bytes(self, raw_id, info, sub, fmt):
         return self.fetch_bytes(self.subtitle_url(raw_id, info.get("source_id"), sub["index"], fmt), timeout=30)
 
-    def image_bytes(self, raw_id, h):
+    def image_bytes(self, raw_id, h, wide=False):
+        """The poster, or with wide a landscape picture: the backdrop, else the "thumb", else the primary image (which
+        for an episode is already a wide still)."""
+        if wide:
+            for kind in ("Backdrop", "Thumb"):
+                try:
+                    return self.fetch_bytes(self.image_url(raw_id, kind, h))
+                except Exception:
+                    pass
         return self.fetch_bytes(self.image_url(raw_id, "Primary", h))
 
     def identity(self):

@@ -772,7 +772,7 @@ async function showChannel(id) {
       <div class="row"><button class="btn small" id="bal_reset">Reset balancing</button><span class="sub" id="bal_note"></span></div></div>`}
     <div class="card" data-tab="appearance"><h2>On-screen graphics</h2>
       <div class="preview" id="pv"><div class="hint">Click “Preview” to render a frame with your logo and clock.</div></div>
-      <div class="row" style="margin-top:10px"><button class="btn small" id="preview">Preview</button>${weather ? `<select id="pv_slide">${WX_SLIDES.map(([k, l]) => `<option value="${k}">${l.replace(/ \(.*/, "")}</option>`).join("")}</select>` : ""}<span class="sub">Save first to preview changes.</span></div>
+      <div class="row" style="margin-top:10px"><button class="btn small" id="preview">Preview</button>${weather ? `<select id="pv_slide">${WX_SLIDES.map(([k, l]) => `<option value="${k}">${l.replace(/ \(.*/, "")}</option>`).join("")}</select>` : ""}<span class="sub">${guide && !weather ? "Shows your changes before you save them." : "Save first to preview changes."}</span></div>
       ${guide ? `
       <h3>Corner logo</h3>
       <p class="sub" style="margin-top:0">What sits in the top-left corner of the ${weather ? "weather" : "guide"} screen.</p>
@@ -785,6 +785,7 @@ async function showChannel(id) {
           ${hl.file ? '<button class="btn small" id="hl_rm">Remove</button>' : '<span class="sub">PNG with a transparent background looks best.</span>'}</div>
         <label class="check wide" id="hl_recolor_l"><input type="checkbox" id="hl_recolor" ${hl.recolor ? "checked" : ""}> Recolour it to match the theme <span class="sub">(for one-colour logos on a transparent background)</span></label>
       </div>
+      ${weather ? "" : guideLayoutHTML(ch.guide_header)}
       <h3>Channel logo</h3>
       <p class="sub" style="margin-top:0">Shown next to this channel in the guide listings, the TV page and app, and Jellyfin's Live TV.</p>
       <div class="row"><img src="${ch.logo_url}" style="height:48px;background:#0005;border-radius:6px;padding:4px" id="logoimg">
@@ -941,6 +942,7 @@ async function showChannel(id) {
       d.clock = { ...clock, format: $("#guide_clock_fmt").value };
       d.theme = $("#theme").value; d.guide_font = $("#guide_font").value; d.guide_display_font = $("#guide_display_font").value;
       d.header_logo = { ...hl, mode: $("#hl_mode").value, size: +$("#hl_size").value, recolor: $("#hl_recolor").checked };
+      if ($("[data-gh]")) d.guide_header = ghRead();
       return d;
     }
     Object.assign(d, { sources, exclude, filler_sources: fillers,
@@ -1056,7 +1058,31 @@ async function showChannel(id) {
     drawClock(); markDirty();
   }));
   refreshThemeFonts();
+  const guideLive = async () => {      // the guide channel: render the unsaved settings
+    const body = { guide_header: ghRead(), header_logo: { ...hl, mode: $("#hl_mode").value, size: +$("#hl_size").value, recolor: $("#hl_recolor").checked },
+      theme: $("#theme")?.value, guide_font: $("#guide_font")?.value, guide_display_font: $("#guide_display_font")?.value,
+      clock: { ...clock, format: $("#guide_clock_fmt")?.value || clock.format } };
+    const seq = (guideLive.seq = (guideLive.seq || 0) + 1);
+    try {
+      const url = await apiImage(`channels/${ch.id}/preview.jpg`, body);
+      if (seq !== guideLive.seq) return URL.revokeObjectURL(url);      // a newer one is on its way
+      const img = new Image();
+      img.onload = () => { $("#pv").innerHTML = ""; $("#pv").appendChild(img); URL.revokeObjectURL(url); };
+      img.alt = "Guide preview"; img.src = url;
+    } catch (e) { $("#pv").innerHTML = `<div class="hint">${esc(e.message)}</div>`; }
+  };
+  if (guide && !weather) {
+    let t = 0;
+    const soon = () => { clearTimeout(t); t = setTimeout(guideLive, 250); };
+    wireGuideLayout(soon);
+    ["#hl_mode", "#hl_size", "#hl_recolor", "#theme", "#guide_font", "#guide_display_font", "#guide_clock_fmt"].forEach((q) => {
+      const el = $(q); if (el) { el.addEventListener("input", soon); el.addEventListener("change", soon); }
+    });
+    $("#pv").classList.add("sticky");
+    guideLive();
+  }
   $("#preview").onclick = async () => {
+    if (guide && !weather) return guideLive();
     $("#pv").innerHTML = '<div class="hint">Rendering…</div>';
     const img = new Image();
     img.onload = () => { $("#pv").innerHTML = ""; $("#pv").appendChild(img); };
@@ -1935,6 +1961,93 @@ const PAGE_STYLE_LABELS = { soft: "Soft (rounded cards)", square: "Square corner
 const PAGE_PATTERN_LABELS = { none: "None", grid: "Grid", dots: "Dots", scanlines: "Scanlines", stripes: "Stripes" };
 const FONT_ROLE_LABELS = [["ui", "Admin, TV page & remote text"], ["display", "Headings"], ["guide", "Guide listings"],
   ["guide_display", "Guide clock & channel numbers"], ["clock", "On-screen clock (channels set to “theme default”)"]];
+
+// ---- guide channel header layout (mirrors GUIDE_HEADER_DEFAULT in config.py)
+const GH_DEFAULT = { align: "center", split: 34, swap: false, divider: true, gap: 100, block_x: 0, block_y: 0,
+  logo_x: 0, logo_y: 0, clock: true, clock_size: 100, clock_x: 0, clock_y: 0, date: "long", date_size: 100, date_x: 0, date_y: 0,
+  spot: true, spot_art: "wide", art_side: "right", spot_label: "pill", spot_progress: true, spot_seconds: 8, spot_margin: 22,
+  spot_x: 0, spot_y: 0 };
+const GH_PRESETS = [
+  ["Centred", {}],
+  ["Classic (left)", { align: "left", split: 40, divider: false, spot_art: "poster", art_side: "left", spot_label: "text" }],
+  ["Big clock", { clock_size: 135, date_size: 110, gap: 70, split: 38 }],
+  ["Box on the left", { swap: true }],
+  ["Clock only", { spot: false, clock_size: 150, date_size: 130 }],
+];
+function ghVal(k, v) { return ["split", "gap", "clock_size", "date_size"].includes(k) ? v + "%" : k === "spot_seconds" ? v + " s" : k === "spot_margin" ? v + " px" : (v > 0 ? "+" : "") + v + " px"; }
+function guideLayoutHTML(saved) {
+  const g = { ...GH_DEFAULT, ...(saved || {}) };
+  const rng = (k, label, min, max, step = 1) => `<label class="f ghs">${label} <b data-ghv="${k}">${ghVal(k, g[k])}</b>
+    <input type="range" data-gh="${k}" min="${min}" max="${max}" step="${step}" value="${g[k]}" aria-label="${esc(label)}"></label>`;
+  const move = (p, what) => rng(p + "_x", `${what}: left / right`, -150, 150, 2) + rng(p + "_y", `${what}: up / down`, -100, 100, 2);
+  const pick = (k, label, opts) => `<label class="f">${label}<select data-gh="${k}">${opts.map(([v, l]) => `<option value="${v}" ${g[k] === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
+  const chk = (k, label) => `<label class="check"><input type="checkbox" data-gh="${k}" ${g[k] ? "checked" : ""}> ${label}</label>`;
+  return `<h3>Header layout</h3>
+  <p class="sub" style="margin-top:0">Where the logo, clock, date and the “Now on” box sit at the top of the guide. The preview updates as you go.</p>
+  <div class="row ghpresets"><span class="sub">Start from:</span>${GH_PRESETS.map(([n], i) => `<button class="btn small" data-ghp="${i}">${n}</button>`).join("")}
+    <span class="spacer"></span><button class="btn small" id="gh_reset">Reset layout</button></div>
+  <details class="ghgrp" open><summary>Logo, clock &amp; date</summary><div class="form">
+    ${pick("align", "Line them up", [["center", "Centred"], ["left", "On the left"], ["right", "On the right"]])}
+    ${rng("split", "Column width", 20, 60)}
+    ${rng("gap", "Space between them", 0, 300, 10)}
+    ${move("block", "Move all three")}
+    <div class="wide ghsub">Logo <span class="sub">(its size is set above)</span></div>
+    ${move("logo", "Logo")}
+    <div class="wide ghsub">Clock</div>
+    ${chk("clock", "Show the clock")}
+    ${rng("clock_size", "Clock size", 50, 200, 5)}
+    ${move("clock", "Clock")}
+    <div class="wide ghsub">Date</div>
+    ${pick("date", "Date", [["long", "Wednesday, December 2"], ["short", "Wed, Dec 2"], ["numeric", "12/02/26"], ["none", "Don't show the date"]])}
+    ${rng("date_size", "Date size", 50, 200, 5)}
+    ${move("date", "Date")}
+  </div></details>
+  <details class="ghgrp" open><summary>“Now on” box</summary><div class="form">
+    ${chk("spot", "Show the “Now on” box")}
+    ${chk("swap", "Put it on the left")}
+    ${chk("divider", "Line between it and the clock")}
+    ${pick("spot_art", "Picture", [["wide", "Wide (a scene from the show)"], ["poster", "Poster"], ["none", "No picture"]])}
+    ${pick("art_side", "Picture side", [["right", "Right"], ["left", "Left"]])}
+    ${pick("spot_label", "“Now on” label", [["pill", "Coloured badge"], ["text", "Plain text"]])}
+    ${chk("spot_progress", "Progress bar")}
+    ${rng("spot_seconds", "Each channel shows for", 3, 60)}
+    ${rng("spot_margin", "Space around the box", 0, 60, 2)}
+    ${move("spot", "Box")}
+  </div></details>`;
+}
+function ghRead() {
+  const o = {};
+  $$("[data-gh]").forEach((el) => { o[el.dataset.gh] = el.type === "checkbox" ? el.checked : el.tagName === "SELECT" ? el.value : +el.value; });
+  return o;
+}
+function ghWrite(vals) {
+  $$("[data-gh]").forEach((el) => {
+    const k = el.dataset.gh, v = vals[k];
+    if (el.type === "checkbox") el.checked = !!v; else el.value = v;
+    const lab = $(`[data-ghv="${k}"]`); if (lab) lab.textContent = ghVal(k, +v);
+  });
+  ghDepends();
+}
+function ghDepends() {          // grey out what doesn't apply
+  const g = ghRead();
+  const off = (k, yes) => { const el = $(`[data-gh="${k}"]`); if (el) { el.disabled = yes; el.closest("label").classList.toggle("dim", yes); } };
+  ["clock_size", "clock_x", "clock_y"].forEach((k) => off(k, !g.clock));
+  ["date_size", "date_x", "date_y"].forEach((k) => off(k, g.date === "none"));
+  ["swap", "divider", "spot_art", "art_side", "spot_label", "spot_progress", "spot_seconds", "spot_margin", "spot_x", "spot_y", "split"].forEach((k) => off(k, !g.spot));
+  if (g.spot) off("art_side", g.spot_art === "none");
+}
+function wireGuideLayout(changed) {
+  $$("[data-gh]").forEach((el) => el.addEventListener(el.type === "range" ? "input" : "change", () => {
+    const lab = $(`[data-ghv="${el.dataset.gh}"]`); if (lab) lab.textContent = ghVal(el.dataset.gh, +el.value);
+    ghDepends(); changed();
+  }));
+  $$("[data-gh][type=range]").forEach((el) => el.addEventListener("dblclick", () => {     // double-click a slider: back to its default
+    el.value = GH_DEFAULT[el.dataset.gh]; el.dispatchEvent(new Event("input"));
+  }));
+  $$("[data-ghp]").forEach((b) => (b.onclick = () => { ghWrite({ ...GH_DEFAULT, ...GH_PRESETS[+b.dataset.ghp][1] }); changed(); }));
+  $("#gh_reset").onclick = () => { ghWrite(GH_DEFAULT); changed(); };
+  ghDepends();
+}
 
 async function apiImage(path, body) {
   const r = await fetch("/api/" + path, { method: "POST", headers: { "Content-Type": "application/json", "X-Unlock": unlockTok() }, body: JSON.stringify(body) });

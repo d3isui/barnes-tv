@@ -344,10 +344,19 @@ class Plex:
         raise JellyfinError("taking the subtitles out of the video file (Plex can't send them separately); "
                             "they show from the next time this plays")
 
-    def image_bytes(self, rating_key, h):
+    def image_bytes(self, rating_key, h, wide=False):
+        """The poster, or with wide the background art (an episode's own thumbnail is already a wide still)."""
+        if wide:
+            for path, w in ((f"/library/metadata/{rating_key}/art", int(h * 16 / 9)),):
+                try:
+                    q = urllib.parse.urlencode({"width": w, "height": int(h), "minSize": 1, "upscale": 1, "url": path})
+                    return self.fetch_bytes(f"{self.url}/photo/:/transcode?{q}")
+                except Exception:
+                    pass
         thumb = f"/library/metadata/{rating_key}/thumb"
         try:
-            q = urllib.parse.urlencode({"width": int(h * 2 / 3), "height": int(h), "minSize": 1, "upscale": 1, "url": thumb})
+            q = urllib.parse.urlencode({"width": int(h * (16 / 9 if wide else 2 / 3)), "height": int(h), "minSize": 1,
+                                        "upscale": 1, "url": thumb})
             return self.fetch_bytes(f"{self.url}/photo/:/transcode?{q}")
         except Exception:
             return self.fetch_bytes(self.url + thumb)
@@ -450,9 +459,9 @@ class MediaHub:
         cli, raw = self.for_item(item["id"])
         return cli.subtitle_bytes(raw, info, sub, fmt)
 
-    def image_bytes(self, item_id, h):
+    def image_bytes(self, item_id, h, wide=False):
         cli, raw = self.for_item(item_id)
-        return cli.image_bytes(raw, h)
+        return cli.image_bytes(raw, h, wide) if wide else cli.image_bytes(raw, h)
 
     def servers(self):
         """[{kind, label}] of the connected servers (for the source picker and the status panel)."""

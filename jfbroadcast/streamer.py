@@ -1273,11 +1273,13 @@ class GuideSession(BaseSession):
                 T = self.app.theme(gch)
                 Ft, Fd = self.app.theme_fonts(T, gch.get("guide_font"), gch.get("guide_display_font"))
                 return GuideRenderer(Ft, images, b.W, b.H, branding.name(),
-                                     (gch.get("clock") or {}).get("format", "12h"), T, Fd, self.app.header_logo(gch))
+                                     (gch.get("clock") or {}).get("format", "12h"), T, Fd, self.app.header_logo(gch),
+                                     gch.get("guide_header"))
 
             def look_key(gch, st):
                 return (self.app.theme(gch).key, gch.get("guide_font"), gch.get("guide_display_font"),
-                        (gch.get("clock") or {}).get("format"), branding.version(), self.app.header_logo(gch)["look"])
+                        (gch.get("clock") or {}).get("format"), branding.version(), self.app.header_logo(gch)["look"],
+                        json.dumps(gch.get("guide_header") or {}, sort_keys=True))
 
             renderer = make_renderer(gch, st)
             look, look_at = look_key(gch, st), time.time()
@@ -1306,7 +1308,7 @@ class GuideSession(BaseSession):
                     idx = renderer.spot_idx
                     renderer = GuideRenderer(Ft, images, b.W, b.H, branding.name(),
                                              (gch.get("clock") or {}).get("format", "12h"),
-                                             themes.get(themes.DEFAULT_THEME), Fd)
+                                             themes.get(themes.DEFAULT_THEME), Fd, None, gch.get("guide_header"))
                     renderer.spot_idx = idx
                     frame, canvas_h, lay = renderer.frame(rows, now, None, spots)
                 key = (canvas_h, lay["scroll"], lay["rows_h"])

@@ -80,6 +80,28 @@ DEFAULT_SETTINGS = {
 }
 
 LOGO_DEFAULT = {"file": "", "position": "top-right", "size_percent": 12, "opacity": 0.85}
+# Guide channel header layout (the channel's "guide_header"; graphics.guide_header cleans it up). Offsets are
+# pixels at 720p.
+GUIDE_HEADER_DEFAULT = {
+    "align": "center",        # logo, clock and date in their column: left | center | right
+    "split": 34,              # how much of the width (%) the logo + clock column takes; the Now On box gets the rest
+    "swap": False,            # Now On box on the left, logo + clock on the right
+    "divider": True,          # a thin line between the two
+    "gap": 100,               # space between the logo, clock and date (%)
+    "block_x": 0, "block_y": 0,                       # moves the logo, clock and date together
+    "logo_x": 0, "logo_y": 0,
+    "clock": True, "clock_size": 100, "clock_x": 0, "clock_y": 0,
+    "date": "long",           # long (Wednesday, December 2) | short (Wed, Dec 2) | numeric | none
+    "date_size": 100, "date_x": 0, "date_y": 0,
+    "spot": True,             # the Now On box
+    "spot_art": "wide",       # wide (a scene from it) | poster | none
+    "art_side": "right",      # right | left
+    "spot_label": "pill",     # pill (a coloured badge) | text
+    "spot_progress": True,
+    "spot_seconds": 8,        # how long each channel stays in the box
+    "spot_margin": 22,        # space around the box
+    "spot_x": 0, "spot_y": 0,
+}
 HEADER_LOGO_DEFAULT = {"mode": "station",   # station (the station logo from Branding) | channel (this channel's logo) | custom | name | none
                        "file": "",           # the uploaded image for "custom"
                        "size": 100,          # percent
@@ -155,6 +177,7 @@ CHANNEL_DEFAULT = {
     "bumpers": BUMPERS_DEFAULT,
     "guide_scroll_speed": 40,        # guide channel only (pixels / second at 720p)
     "header_logo": HEADER_LOGO_DEFAULT,  # guide / weather channels: the artwork in the top-left corner
+    "guide_header": GUIDE_HEADER_DEFAULT,  # guide channel: where the logo, clock, date and Now On box sit
     "weather": {                     # weather channel only
         "location": {"mode": "auto",   # auto (from your internet connection) | zip | city | coords
                      "zip": "", "country": "US", "query": "", "lat": None, "lon": None, "name": ""},

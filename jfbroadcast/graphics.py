@@ -5,6 +5,7 @@ import logging
 import re
 import threading
 import time
+from .config import GUIDE_HEADER_DEFAULT
 from .mediaservers import fs_name
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -482,13 +483,13 @@ class ImageCache:
         self.lock = threading.Lock()
         self.mem = {}
 
-    def get(self, item_id, max_h):
+    def get(self, item_id, max_h, wide=False):
         if not item_id:
             return None
-        key = (item_id, max_h)
+        key = (item_id, max_h, wide)
         if key in self.mem:
             return self.mem[key]
-        p = self.folder / f"{fs_name(item_id)}-{max_h}.jpg"
+        p = self.folder / f"{fs_name(item_id)}-{max_h}{'-w' if wide else ''}.jpg"
         if p.exists():
             try:
                 im = Image.open(p).convert("RGB")
@@ -501,12 +502,12 @@ class ImageCache:
         with self.lock:
             if key not in self.pending:
                 self.pending.add(key)
-                self.pool.submit(self._download, item_id, max_h, p, key)
+                self.pool.submit(self._download, item_id, max_h, p, key, wide)
         return None
 
-    def _download(self, item_id, max_h, p, key):
+    def _download(self, item_id, max_h, p, key, wide=False):
         try:
-            data = self.fetch(item_id, max_h)
+            data = self.fetch(item_id, max_h, wide) if wide else self.fetch(item_id, max_h)
             if data:
                 Image.open(io.BytesIO(data)).convert("RGB").save(p, "JPEG", quality=88)
         except Exception as e:
@@ -527,14 +528,72 @@ def _arrow(d, x, ymid, size, left, color):
         d.polygon([(x + size, ymid), (x, ymid - size * 0.7), (x, ymid + size * 0.7)], fill=color)
 
 
+# Guide channel header layout (the channel's "guide_header" setting). Offsets are pixels at 720p.
+_HL_CHOICES = {"align": ("left", "center", "right"), "date": ("long", "short", "numeric", "none"),
+               "spot_art": ("wide", "poster", "none"), "art_side": ("right", "left"), "spot_label": ("pill", "text")}
+_HL_RANGES = {"split": (20, 60), "gap": (0, 300), "clock_size": (50, 200), "date_size": (50, 200), "spot_seconds": (3, 60),
+              "spot_margin": (0, 60)}
+# room the theme's header decoration takes at the top (title bars), at 720p
+DECO_TOP = {"titlebar": 26, "hillside": 30, "glassdesk": 30}
+
+
+def guide_header(opts):
+    """A channel's guide_header setting, cleaned up: missing or odd values take the defaults."""
+    out = dict(GUIDE_HEADER_DEFAULT)
+    for k, v in (opts or {}).items():
+        if k not in out:
+            continue
+        d = GUIDE_HEADER_DEFAULT[k]
+        if k in _HL_CHOICES:
+            out[k] = v if v in _HL_CHOICES[k] else d
+        elif isinstance(d, bool):
+            out[k] = bool(v)
+        else:
+            lo, hi = _HL_RANGES.get(k, (-200, 200))
+            try:
+                out[k] = max(lo, min(hi, int(float(v))))
+            except (TypeError, ValueError):
+                out[k] = d
+    return out
+
+
+def _text_box(td, text, font, descend=False):
+    """(width, top, bottom) of text drawn with anchor "ls": top is the height of capitals/digits above the
+    baseline, so a clock doesn't hop about as its digits change; bottom includes descenders only if asked."""
+    top = font.getbbox("H0", anchor="ls")[1]
+    bottom = font.getbbox("gy", anchor="ls")[3] if descend else 0
+    return td.textlength(text, font=font), -top, bottom
+
+
+def _cover(img, w, h):
+    """Scale and crop an image to fill w x h exactly."""
+    w, h = max(1, int(w)), max(1, int(h))
+    k = max(w / img.width, h / img.height)
+    im = img.resize((max(w, int(img.width * k + 0.5)), max(h, int(img.height * k + 0.5))), Image.LANCZOS)
+    x, y = (im.width - w) // 2, (im.height - h) // 3          # keep a bit more of the top (faces, skylines)
+    return im.crop((x, y, x + w, y + h))
+
+
+def _rounded(img, r):
+    if r <= 0:
+        return img.convert("RGBA")
+    m = Image.new("L", img.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, img.width - 1, img.height - 1), radius=int(r), fill=255)
+    out = img.convert("RGBA")
+    out.putalpha(m)
+    return out
+
+
 class GuideRenderer:
     """Builds guide frames: a static header (clock, spotlight) above smoothly scrolling channel rows."""
 
     WINDOW_MIN = 90
 
-    def __init__(self, fonts, images, W, H, station, clock_fmt="12h", theme=None, dfonts=None, header=None):
+    def __init__(self, fonts, images, W, H, station, clock_fmt="12h", theme=None, dfonts=None, header=None, layout=None):
         self.fonts, self.images = fonts, images
         self.header = header or {"mode": "station"}
+        self.L = guide_header(layout)
+        self._trim = (None, None)
         self.dfonts = dfonts or fonts
         self.T = theme or themes.get(themes.DEFAULT_THEME)
         self.W, self.H = W, H
@@ -653,7 +712,10 @@ class GuideRenderer:
 
     def _header_bg(self):
         if self._bg is None:
-            self._bg = themes.background(self.T, self.W, self.top_h, self.s, "header")
+            L = self.L                  # where the gap between the clock and the Now On box is
+            gx = (L["split"] / 100 * self.W + 13 * self.s) / self.W
+            self._bg = themes.background(self.T, self.W, self.top_h, self.s, "header",
+                                         (1 - gx) if L["swap"] else gx)
         return self._bg
 
     def frame(self, rows, now, logos, spotlights):
@@ -675,16 +737,12 @@ class GuideRenderer:
         clock = fmt_time(now, self.clock_fmt)
         date = dt.strftime("%A, %B ") + str(dt.day)
         brand = c.get("brand")
-        cf = D.get(70 * s, True, clock)
         hmode = self.header.get("mode", "station")
-        tint = brand if isinstance(brand, tuple) else None
-        # the corner artwork: at most 150 px tall (720p) so the clock and date still fit under it
-        mark = None if hmode in ("name", "none") else corner_logo(
-            self.header, "barnes-wordmark.png", (330 * s, 112 * s), (330 * s, 112 * s), tint, tint or c["text"])
-        if mark is not None and (mark.height > 150 * s or mark.width > 500 * s):
-            mark = mark.copy()
-            mark.thumbnail((int(500 * s), int(150 * s)), Image.LANCZOS)
+        L = self.L
+        top_pad = max(L["spot_margin"], DECO_TOP.get(T.deco, 0) + 10) * s
+        bot_pad = max(L["spot_margin"], 18) * s
         if brand == "text" and hmode not in ("channel", "custom", "none"):     # teletext: page header line + double-height station name
+            cf = D.get(70 * s, True, clock)
             short = branding.short()
             line = f"P100  {short.upper()[:18]}  100  {dt.strftime('%a %d %b')}  {dt.strftime('%H:%M:%S')}"
             td.text((30 * s, 12 * s), line, font=F.get(26 * s, False, line), fill=c["text"])
@@ -694,30 +752,18 @@ class GuideRenderer:
             ImageDraw.Draw(tmp).text((0, 0), short.upper(), font=big, fill=c["accent"])
             tmp = tmp.resize((bw, int(92 * s)), Image.NEAREST)
             head.alpha_composite(tmp, (int(30 * s), int(40 * s)))
-            y = 132 * s
-        elif hmode == "none":
-            y = 26 * s
+            td.text((40 * s, 132 * s), clock, font=cf, fill=c["text"])
+            td.text((44 * s, 216 * s), _case(T, date), font=F.get(26 * s, False, date), fill=c["muted"])
+            box = (520 * s, top_pad, W - 24 * s, self.top_h - bot_pad)
         else:
-            if mark is not None:
-                head.alpha_composite(mark, (int(34 * s), int(16 * s)))
-                y = 16 * s + mark.height + 6 * s
-            elif hmode == "name":      # the station name as a title
-                st = D.text(branding.short(), True)
-                k = (self.header.get("size") or 100) / 100
-                sz = 46 * s * k
-                nf = D.get(sz, True, st)
-                while text_w(td, _case(T, st), nf) > 500 * s and sz > 20 * s:
-                    sz *= 0.9
-                    nf = D.get(sz, True, st)
-                td.text((38 * s, 24 * s), _case(T, st), font=nf, fill=c["accent"])
-                y = 24 * s + nf.size * 1.25
-            else:
-                st = F.text(self.station.upper(), True)
-                td.text((40 * s, 30 * s), st, font=F.get(30 * s, True, st), fill=c["accent"])
-                y = 70 * s
-        td.text((40 * s, y), clock, font=cf, fill=c["text"])
-        td.text((44 * s, y + 84 * s), _case(T, date), font=F.get(26 * s, False, date), fill=c["muted"])
-        self._spotlight(head, d, td, now, spotlights)
+            col, box = self._columns(top_pad, bot_pad)
+            self._brand_block(head, td, dt, clock, col)
+            if L["divider"] and box:
+                dx = col[2] if not L["swap"] else col[0]
+                line_c = themes.mix(c["text"], c["head2"], 0.72)
+                d.line((dx, col[1] + 14 * s, dx, col[3] - 14 * s), fill=line_c, width=max(1, int(1.5 * s)))
+        if box:
+            self._spotlight(head, d, td, now, spotlights, box)
         tx.onto(head)
         canvas.paste(head.convert("RGB"), (0, 0))
         # ---- time bar
@@ -742,53 +788,200 @@ class GuideRenderer:
             canvas.paste(self._body, (0, self.head_h + lay["rows_h"]))
         return canvas.tobytes(), lay["canvas_h"], lay
 
-    def _spotlight(self, head, d, td, now, spots):
-        s, W, T, F, D = self.s, self.W, self.T, self.fonts, self.dfonts
+    def _columns(self, top_pad, bot_pad):
+        """(logo/clock column box, Now On box or None). The column's inner edge is where the divider goes."""
+        s, W, L = self.s, self.W, self.L
+        y0, y1 = top_pad, self.top_h - bot_pad
+        if not L["spot"]:
+            return (0, y0, W, y1), None
+        cw = W * L["split"] / 100
+        gut, m = 26 * s, L["spot_margin"] * s
+        dx, dy = L["spot_x"] * s, L["spot_y"] * s
+        if L["swap"]:
+            col = (W - cw, y0, W, y1)
+            box = (m + dx, y0 + dy, W - cw - gut + dx, y1 + dy)
+        else:
+            col = (0, y0, cw, y1)
+            box = (cw + gut + dx, y0 + dy, W - m + dx, y1 + dy)
+        return col, box
+
+    def _mark(self, max_w, max_h):
+        """The corner artwork with its transparent edges trimmed (so it lines up with the clock), fitted to a box."""
+        s, c = self.s, self.T.c
+        brand = c.get("brand")
+        tint = brand if isinstance(brand, tuple) else None
+        mark = corner_logo(self.header, "barnes-wordmark.png", (330 * s, 112 * s), (330 * s, 112 * s), tint, tint or c["text"])
+        if mark is None:
+            return None
+        if self._trim[0] is not mark:
+            bb = mark.getchannel("A").getbbox() if mark.mode == "RGBA" else None
+            self._trim = (mark, mark.crop(bb) if bb else mark)
+        m = self._trim[1]
+        if m.width > max_w or m.height > max_h:
+            m = m.copy()
+            m.thumbnail((max(1, int(max_w)), max(1, int(max_h))), Image.LANCZOS)
+        return m
+
+    def _brand_block(self, head, td, dt, clock, col):
+        """The station logo (or name), the clock and the date, measured by their actual ink and placed as one block:
+        centred in the column (or left / right), then nudged by the user's offsets."""
+        s, T, F, D, L = self.s, self.T, self.fonts, self.dfonts, self.L
+        c = T.c
+        hmode = self.header.get("mode", "station")
+        x0, y0, x1, y1 = col
+        pad = 30 * s
+        avail_w, avail_h = x1 - x0 - 2 * pad, y1 - y0
+        g = L["gap"] / 100
+        items = []                       # [kind, width, height, payload, (dx, dy)]
+        # clock and date first: the logo gets whatever height is left
+        if L["clock"]:
+            cf = D.get(70 * s * L["clock_size"] / 100, True, clock)
+            w, top, bot = _text_box(td, clock, cf)
+            if w > avail_w:              # a very long clock (seconds, big size): shrink to fit the column
+                cf = D.get(cf.size * avail_w / w, True, clock)
+                w, top, bot = _text_box(td, clock, cf)
+            items.append(["text", w, top + bot, (clock, cf, c["text"], top), (L["clock_x"], L["clock_y"])])
+        dmode = L["date"]
+        if dmode != "none":
+            date = {"long": dt.strftime("%A, %B ") + str(dt.day), "short": dt.strftime("%a, %b ") + str(dt.day),
+                    "numeric": dt.strftime("%x")}[dmode]
+            date = _case(T, date)
+            df = F.get(26 * s * L["date_size"] / 100, False, date)
+            w, top, bot = _text_box(td, date, df, descend=True)
+            if w > avail_w:
+                df = F.get(df.size * avail_w / w, False, date)
+                w, top, bot = _text_box(td, date, df, descend=True)
+            items.append(["text", w, top + bot, (date, df, c["muted"], top), (L["date_x"], L["date_y"])])
+        rest = sum(it[2] for it in items) + 12 * s * g * max(0, len(items) - 1)
+        logo = None
+        if hmode == "name" or (hmode == "station" and self._mark(1, 1) is None):
+            st = D.text(branding.short(), True) if hmode == "name" else F.text(self.station.upper(), True)
+            k = (self.header.get("size") or 100) / 100
+            sz = (46 if hmode == "name" else 30) * s * k
+            nf = D.get(sz, True, st)
+            st = _case(T, st)
+            while text_w(td, st, nf) > avail_w and sz > 16 * s:
+                sz *= 0.9
+                nf = D.get(sz, True, st)
+            w, top, bot = _text_box(td, st, nf, descend=True)
+            logo = ["text", w, top + bot, (st, nf, c["accent"], top), (L["logo_x"], L["logo_y"])]
+        elif hmode != "none":
+            room = avail_h - rest - (16 * s * g if items else 0)
+            m = self._mark(avail_w, max(24 * s, min(150 * s, room)))
+            if m is not None:
+                logo = ["image", m.width, m.height, m, (L["logo_x"], L["logo_y"])]
+        if logo:
+            items.insert(0, logo)
+        if not items:
+            return
+        def gap_after(i):            # a little more air under the logo than between the clock and the date
+            return (16 if i == 0 and logo else 12) * s * g
+
+        total = sum(it[2] for it in items) + sum(gap_after(i) for i in range(len(items) - 1))
+        y = y0 + (avail_h - total) / 2 + L["block_y"] * s
+        for i, (kind, w, h, payload, (ox, oy)) in enumerate(items):
+            if L["align"] == "left":
+                x = x0 + pad
+            elif L["align"] == "right":
+                x = x1 - pad - w
+            else:
+                x = x0 + (x1 - x0 - w) / 2
+            x += (L["block_x"] + ox) * s
+            yy = y + oy * s
+            if kind == "image":
+                head.alpha_composite(payload, (int(x), int(yy)))
+            else:
+                text, font, fill, top = payload
+                td.text((x, yy + top), text, font=font, fill=fill, anchor="ls")
+            y += h + (gap_after(i) if i < len(items) - 1 else 0)
+
+    def _spotlight(self, head, d, td, now, spots, box):
+        s, T, F, D, L = self.s, self.T, self.fonts, self.dfonts, self.L
         c = T.c
         ell = F.ellipsis(True)
-        x0, y0, x1, y1 = 560 * s, 22 * s, W - 24 * s, self.top_h - 26 * s
+        x0, y0, x1, y1 = box
+        if x1 - x0 < 120 * s or y1 - y0 < 80 * s:
+            return
         panel(d, (x0, y0, x1, y1), T, s)
+        pad = 22 * s
         if not spots:
-            td.text((x0 + 24 * s, y0 + 24 * s), _case(T, "Welcome!"), font=D.get(40 * s, True), fill=c["text"])
+            td.text((x0 + pad, y0 + pad), _case(T, "Welcome!"), font=D.get(40 * s, True), fill=c["text"])
             return
         if now >= self.spot_switch:
             self.spot_idx = (self.spot_idx + 1) % len(spots)
-            self.spot_switch = now + 8
+            self.spot_switch = now + L["spot_seconds"]
         ch, e = spots[self.spot_idx % len(spots)]
         item = e.get("i") or {}
-        px = x0 + 20 * s
-        poster = self.images.get(item.get("image_id"), int(240 * s)) if item else None
-        if poster is not None and poster.size[0] > 4:
-            p = poster.copy()
-            p.thumbnail((int(180 * s), int(y1 - y0 - 40 * s)))
-            head.paste(p, (int(px), int(y0 + (y1 - y0 - p.size[1]) / 2)))
-            px += p.size[0] + 22 * s
-        maxw = x1 - px - 22 * s
+        tx0, tx1 = x0 + pad, x1 - pad
+        inner_h = y1 - y0 - 2 * pad
+        # ---- the picture
+        if item and L["spot_art"] != "none":
+            wide = L["spot_art"] == "wide"
+            src = self.images.get(item.get("image_id"), int(360 * s), wide=wide) if wide else \
+                self.images.get(item.get("image_id"), int(240 * s))
+            if src is not None and src.size[0] > 4:
+                aspect = src.width / src.height
+                if wide and aspect >= 1.25:
+                    ah = inner_h
+                    aw = min(ah * 16 / 9, (x1 - x0) * 0.46)
+                    art = _cover(src, aw, ah)
+                else:                                   # a poster (or no wide picture): its own shape, full height
+                    ah = inner_h
+                    aw = min(ah * aspect, (x1 - x0) * 0.3)
+                    art = _cover(src, aw, ah)
+                r = int(max(T.radius, 8) * s) if T.radius else 0
+                art = _rounded(art, r)
+                ax = x1 - pad - art.width if L["art_side"] == "right" else x0 + pad
+                ay = y0 + (y1 - y0 - art.height) / 2
+                head.alpha_composite(art, (int(ax), int(ay)))
+                if L["art_side"] == "right":
+                    tx1 = ax - pad
+                else:
+                    tx0 = ax + art.width + pad
+        maxw = tx1 - tx0
+        if maxw < 60 * s:
+            return
+        # ---- what's on: badge, title, episode, times, progress
+        y = y0 + pad
         lab = F.text(f"NOW ON {ch['number']} · {ch['name'].upper()}", True)
-        lf = F.get(20 * s, True, lab)
-        td.text((px, y0 + 20 * s), ellipsize(td, lab, lf, maxw, ell), font=lf, fill=c["accent"])
+        if L["spot_label"] == "pill":
+            lf = F.get(19 * s, True, lab)
+            ph, px_ = 34 * s, 14 * s
+            lab = ellipsize(td, lab, lf, maxw - 2 * px_, ell)
+            pw = text_w(td, lab, lf) + 2 * px_
+            pr = int(ph / 2) if T.radius else 0
+            ink = readable(c["accent"], c["on_accent"], (255, 255, 255), (20, 20, 30))
+            d.rounded_rectangle((tx0, y, tx0 + pw, y + ph), radius=pr, fill=c["accent"])
+            w, top, bot = _text_box(td, lab, lf)
+            td.text((tx0 + px_, y + (ph + top) / 2), lab, font=lf, fill=ink, anchor="ls")
+            y += ph + 12 * s
+        else:
+            lf = F.get(20 * s, True, lab)
+            td.text((tx0, y), ellipsize(td, lab, lf, maxw, ell), font=lf, fill=c["accent"])
+            y += 32 * s
+        bar_y = y1 - pad - 8 * s if L["spot_progress"] else y1 - pad
         title, sub = program_label(item)
         title = _case(T, F.text(title, True))
-        tf = F.get(38 * s, True, title)
-        y = y0 + 52 * s
-        for line in wrap(td, title, tf, maxw, 2, ell):
-            td.text((px, y), line, font=tf, fill=c["text"])
-            y += 44 * s
-        if sub:
-            sub = F.text(sub)
-            sf = F.get(20 * s, False, sub)
-            td.text((px, y + 2 * s), ellipsize(td, sub, sf, maxw, ell), font=sf, fill=c["muted"])
-            y += 30 * s
+        tf = F.get(40 * s, True, title)
         fmt = self.clock_fmt
         tl = F.text(f"{fmt_time(e['s'], fmt)} – {fmt_time(e['s'] + e['d'], fmt)}")
-        td.text((px, y + 6 * s), tl, font=F.get(20 * s, False, tl), fill=c["muted"])
-        # progress bar
-        frac = min(1, max(0, (now - e["s"]) / max(1, e["d"])))
-        by = y1 - 26 * s
-        rr = int(4 * s) if T.radius else 0
-        d.rounded_rectangle((px, by, x1 - 22 * s, by + 8 * s), radius=rr, fill=c["track"])
-        if frac > 0.01:
-            d.rounded_rectangle((px, by, px + (x1 - 22 * s - px) * frac, by + 8 * s), radius=rr, fill=c["accent"])
+        below = (30 * s if sub else 0) + 30 * s + (14 * s if L["spot_progress"] else 0)
+        lines = 2 if y + 2 * 46 * s + below <= bar_y + 8 * s else 1
+        for line in wrap(td, title, tf, maxw, lines, ell):
+            td.text((tx0, y), line, font=tf, fill=c["text"])
+            y += 46 * s
+        if sub:
+            sub = F.text(sub)
+            sf = F.get(22 * s, False, sub)
+            td.text((tx0, y), ellipsize(td, sub, sf, maxw, ell), font=sf, fill=c["muted"])
+            y += 30 * s
+        td.text((tx0, y + 2 * s), tl, font=F.get(21 * s, False, tl), fill=c["muted"])
+        if L["spot_progress"]:
+            frac = min(1, max(0, (now - e["s"]) / max(1, e["d"])))
+            rr = int(4 * s) if T.radius else 0
+            d.rounded_rectangle((tx0, bar_y, tx1, bar_y + 8 * s), radius=rr, fill=c["track"])
+            if frac > 0.01:
+                d.rounded_rectangle((tx0, bar_y, tx0 + (tx1 - tx0) * frac, bar_y + 8 * s), radius=rr, fill=c["accent"])
 
 
 # ---------------------------------------------------------------- text bumpers (white-on-black cards)

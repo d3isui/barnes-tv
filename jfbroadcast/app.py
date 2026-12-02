@@ -337,11 +337,12 @@ class App:
                     log.warning("music loudness scan failed: %s", e)
             self.stop_evt.wait(1800)
 
-    def fetch_image(self, item_id, h):
-        """Poster art for an item: YouTube thumbnails from YouTube, everything else from its media server."""
+    def fetch_image(self, item_id, h, wide=False):
+        """Art for an item: the poster, or with wide a landscape picture (a backdrop or a still from it). YouTube
+        thumbnails (already wide) come from YouTube, everything else from its media server."""
         if youtube.is_youtube(item_id):
             return youtube.thumbnail_bytes(item_id, h)
-        return self.media.image_bytes(item_id, h)
+        return self.media.image_bytes(item_id, h, wide)
 
     def start_maintenance(self):
         loudness.init(self.store.data_dir / "cache" / "music-loudness.json", self.ffmpeg_path)

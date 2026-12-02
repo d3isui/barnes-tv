@@ -169,7 +169,9 @@ class Handler(BaseHTTPRequestHandler):
                 # with the channel lock on and no admin password, changing anything needs the lock code
                 lk = self.app.lock
                 if (lk.enabled and not self.app.store.settings.get("admin_password") and not lk.valid(self.unlock_token())
-                        and not self.path.startswith(("/api/themes/preview", "/api/bumpers/render"))):    # previews change nothing
+                        and not self.path.startswith(("/api/themes/preview", "/api/bumpers/render"))
+                        and not (self.path.startswith("/api/channels/") and self.path.split("?")[0].endswith("/preview.jpg"))):
+                    # previews change nothing
                     return self.locked_response("Enter the channel lock code to change settings")
             self.route(method)
         except JellyfinError as e:
@@ -1231,6 +1233,15 @@ class Handler(BaseHTTPRequestHandler):
             p = store.data_dir / "logs" / f"channel-{cid}.log"
             txt = p.read_text(encoding="utf-8", errors="replace")[-20000:] if p.exists() else ""
             return self.send(200, txt, "text/plain; charset=utf-8")
+        if action == "preview.jpg" and method == "POST" and ch.get("type") == "guide":
+            # live preview of unsaved guide layout / corner-logo settings (nothing is saved)
+            body = self.body_json() or {}
+            over = {k: body[k] for k in ("guide_header", "header_logo", "clock") if isinstance(body.get(k), dict)}
+            over.update({k: body[k] for k in ("theme", "guide_font", "guide_display_font") if isinstance(body.get(k), str)})
+            if "header_logo" in over:        # the uploaded file stays as saved
+                over["header_logo"] = dict(over["header_logo"], file=(ch.get("header_logo") or {}).get("file", ""))
+            self.qs_slide = None
+            return self.preview(dict(ch, **over))
         if action == "preview.jpg" and method == "GET":
             self.qs_slide = qs.get("slide") if qs.get("slide") in ("current", "hourly", "daily", "radar_local",
                                                                    "radar_regional", "radar_future", "almanac", "alerts") else None
@@ -1443,7 +1454,8 @@ and Android asks you to confirm.</p>
             T = app.theme(ch)
             Ft, Fd = app.theme_fonts(T, ch.get("guide_font"), ch.get("guide_display_font"))
             img = pv.guide_preview(T, Ft, Fd, app.fonts(), b.W, b.H, branding.name(),
-                                   (ch.get("clock") or {}).get("format", "12h"), header=app.header_logo(ch))
+                                   (ch.get("clock") or {}).get("format", "12h"), header=app.header_logo(ch),
+                                   layout=ch.get("guide_header"))
             return self.send(200, pv.jpeg(img, None), "image/jpeg")
         if app.media.any() or ch_uses_youtube(ch):
             try:
