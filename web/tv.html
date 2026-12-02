@@ -304,13 +304,29 @@
     /* music visualizers: a canvas over the video (which keeps playing, unseen, for the sound) */
     canvas#viz { position: fixed; inset: 0; width: 100%; height: 100%; display: none; background: #000; }
     body.viz canvas#viz { display: block; }
-    body.viz video { opacity: 0; }
+    /* the video keeps playing for its sound, but out of the picture entirely: fading it to transparent left the TV's
+       web view blending a full-HD video under every visualizer frame */
+    body.viz video { visibility: hidden; }
     #vizhud { position: fixed; left: 5vw; bottom: calc(7vh + var(--safe-b)); max-width: 70vw; z-index: 9; pointer-events: none;
       opacity: 0; transition: opacity .8s; text-shadow: 0 2px 10px #000, 0 0 2px #000; }
     body.viz #vizhud.on { opacity: 1; }
     #vizhud .k { font-size: clamp(11px, 1.8vh, 16px); letter-spacing: .2em; color: var(--yellow); font-weight: 700; }
     #vizhud .t { font-size: clamp(20px, 4.4vh, 44px); font-weight: 800; line-height: 1.15; }
     #vizhud .s { font-size: clamp(14px, 2.6vh, 26px); color: var(--sub); }
+    /* the song caption: slides in with a lit edge and a little live equalizer */
+    #vizhud { padding-left: clamp(12px, 1.4vw, 20px); border-left: 4px solid var(--yellow); transform: translateY(14px);
+      transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); }
+    body.viz #vizhud.on { transform: none; }
+    #vizhud .k { display: flex; align-items: center; gap: 10px; text-shadow: 0 0 14px color-mix(in srgb, var(--yellow) 60%, transparent); }
+    #vizhud .k i { display: inline-flex; align-items: flex-end; gap: 2px; height: 1em; }
+    #vizhud .k i b { width: 3px; background: var(--yellow); border-radius: 1px; animation: vzeq .9s ease-in-out infinite alternate; }
+    #vizhud .k i b:nth-child(2) { animation-delay: -.3s; } #vizhud .k i b:nth-child(3) { animation-delay: -.6s; } #vizhud .k i b:nth-child(4) { animation-delay: -.15s; }
+    @keyframes vzeq { from { height: 20%; } to { height: 100%; } }
+    #vizhud .t { text-shadow: 0 2px 24px #000d, 0 0 2px #000; letter-spacing: -.01em; }
+    #vizhud .s { text-shadow: 0 2px 14px #000c; }
+    @media (prefers-reduced-motion: reduce) { #vizhud .k i b { animation: none; height: 60%; } }
+    #vizlist .grp { grid-column: 1 / -1; font-size: 12px; font-weight: 800; letter-spacing: .16em; color: var(--yellow); margin: 10px 2px 0; }
+    #vizlist .grp small { letter-spacing: 0; font-weight: 600; color: var(--sub); margin-left: 8px; text-transform: none; }
     #vizprog { position: fixed; left: 4vw; right: 4vw; bottom: calc(2.5vh + var(--safe-b)); z-index: 9; pointer-events: none; display: none;
       text-shadow: 0 1px 6px #000; }
     body.viz #vizprog.on { display: block; }
@@ -445,7 +461,7 @@
   <!-- the empty poster stops Android's web view drawing its grey "play" / broken-image placeholder while a channel loads -->
   <video id="v" playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
   <canvas id="viz" aria-hidden="true"></canvas>
-  <div id="vizhud"><div class="k">NOW PLAYING</div><div class="t" id="vizt"></div><div class="s" id="vizs"></div></div>
+  <div id="vizhud"><div class="k"><i aria-hidden="true"><b></b><b></b><b></b><b></b></i>NOW PLAYING</div><div class="t" id="vizt"></div><div class="s" id="vizs"></div></div>
   <div id="vizprog"><div class="times"><span id="vpl"></span><span id="vpr"></span></div><div class="track"><div id="vpf"></div></div></div>
   <canvas id="noise" width="320" height="180"></canvas>
   <div id="osd"></div>

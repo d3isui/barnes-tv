@@ -1950,14 +1950,14 @@ const COLOR_GROUPS = [
 ];
 const CELL_LABELS = { flat: "Flat", bevel: "Bevelled 3-D", round: "Rounded", cut: "Cut corners", deco: "Double frame (art deco)",
   chunky: "Chunky outline + shadow", glow: "Outlined (good with glow)", epg: "Listings grid", gloss: "Glossy", outline: "Thin outline", pixel: "Pixel",
-  soft3d: "Raised & rounded (early 2000s)", glass: "Frosted glass (2040)" };
+  soft3d: "Raised & rounded (early 2000s)", glass: "Frosted glass (2040)", metal: "Steel menu frame (16-bit)" };
 const DECO_LABELS = { none: "None", stripes: "Diagonal stripes", vhs: "Rainbow bars + scanlines", rainbow70s: "’70s rainbow",
   circuit: "Circuit grid + corner brackets", sunburst: "Sunburst + stepped frame", memphis: "Memphis shapes (uses your box colours)",
   outrun: "Sunset + neon grid", teletext: "Teletext mosaic", tokyo: "Red sun + pinstripes", bubbles: "Bubbles + grass",
   crt: "CRT scanlines + vignette", starburst: "Atomic starbursts", pixel: "Pixel stars + mountains", aurora: "Soft glow",
   newsdesk: "News desk stripes", halftone: "Halftone + zaps", newsprint: "Newsprint rules", checker: "Neon + checkerboard",
   titlebar: "Grey window, navy title bar", hillside: "Green hill, blue sky, blue title bar", glassdesk: "Light swooshes + glass title bar",
-  lightstream: "Streams of light + particles (2040)" };
+  lightstream: "Streams of light + particles (2040)", cavern: "Alien cavern, crystals + room map (16-bit)" };
 const PAGE_STYLE_LABELS = { soft: "Soft (rounded cards)", square: "Square corners", chunky: "Chunky outlines + shadows", glow: "Glowing edges", glass: "Frosted glass" };
 const PAGE_PATTERN_LABELS = { none: "None", grid: "Grid", dots: "Dots", scanlines: "Scanlines", stripes: "Stripes" };
 const FONT_ROLE_LABELS = [["ui", "Admin, TV page & remote text"], ["display", "Headings"], ["guide", "Guide listings"],

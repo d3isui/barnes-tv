@@ -494,15 +494,21 @@ bar use the bottom-left corner, the "Up next" banner steps aside. The visualizer
 with the same times.
 
 **Visualizer.** On a music channel, the menu bar on the TV page and in the TV app has a **Visualizer** button (or press
-**V** on a keyboard). It swaps the music video for pictures that dance to the music, Winamp and Windows Media Player
-style. Pick one of 24, or **Cycle through all** to change every 10 seconds to 5 minutes (**Change every** sets how
-long; press it to step through the times). **Off** brings the video back.
+**V** on a keyboard). It swaps the music video for pictures that dance to the music. Pick one of 33, or **Cycle through
+all** to change every 10 seconds to 5 minutes (**Change every** sets how long; press it to step through the times).
+**Off** brings the video back.
 
-<p align="center"><img src="docs/screenshots/visualizers.jpg" alt="The music visualizers" width="760"></p>
+<p align="center"><img src="docs/screenshots/visualizers.jpg" alt="The music visualizers" width="860"></p>
 
-The visualizers: Spectrum Bars, LED Equalizer, Mirror Bars, Oscilloscope, Radial, Ambience, Alchemy, Starfield, Tunnel,
-Spectrogram, Spiral, Vectorscope, Plasma, Fire, Digital Rain, VU Meters, Ripples, Flower, Pulsar Ridges, Bubbles,
-Synthwave, Dot Matrix, Laser Show and Rings.
+- **Showpieces** are drawn by the TV's graphics chip, which is what keeps them smooth on TV boxes: Nebula, Aurora,
+  Hyperspace, Kaleidoscope, Spiral Waves, Liquid Plasma, Synthwave, Neon Circle, Neon Bars, Fractal Bloom, Galaxy, Lava
+  Lamp, Cell Pulse, Moonlit Sea, Double Helix, Event Horizon and Equalizer City.
+- **Classics** are drawn the traditional way: Spectrum Bars, LED Equalizer, Oscilloscope, Vectorscope, Starfield,
+  Spectrogram, Fire, Digital Rain, VU Meters, Ripples, Flower, Pulsar Ridges, Bubbles, Dot Matrix, Laser Show and Rings.
+- **Smooth everywhere:** each visualizer adjusts its resolution as it runs to hold a smooth frame rate on the screen
+  it's on, and the TV writes how it's doing into its log (**Settings → Logs**, lines starting "visualizer:"), for
+  example "Nebula: 58 fps at 1152x648 (graphics chip)". A device without a graphics chip the page can use only lists
+  the classics.
 
 - **Each TV chooses for itself**, and remembers its choice: it comes back whenever that TV tunes to a music
   channel, and steps aside on other channels. Other people watching the same channel keep seeing the video.
@@ -1222,9 +1228,9 @@ determined adult on your network: anyone who finds the Jellyfin playlist address
 
 ### Themes
 
-There are 22 built-in station themes: Barnes Classic, Retro Cable, Groovy '70s, Sleek Futuristic, Art Deco, Corporate
+There are 23 built-in station themes: Barnes Classic, Retro Cable, Groovy '70s, Sleek Futuristic, Art Deco, Corporate
 Memphis, Synthwave, Teletext, Tokyo Broadcast, Frutiger Aero, Green Phosphor, Atomic Age, 8-Bit Arcade, Streamline,
-Newsroom, Saturday Morning, TV Listings, Neon Diner, Desktop '95, Desktop '01, Desktop '09 and Horizon 2040. Each one restyles the guide channel, the weather
+Newsroom, Saturday Morning, TV Listings, Neon Diner, Desktop '95, Desktop '01, Desktop '09, Horizon 2040 and Planet Expedition '94. Each one restyles the guide channel, the weather
 channel, the "Up Next" and standby cards, the "Up next" banner, the admin page, the TV page and the phone remote.
 
 Newer ones:
@@ -1253,6 +1259,13 @@ admin page, TV page and remote turn to glass too: see-through cards and menus, g
 
 <p align="center"><img src="docs/screenshots/theme-horizon2040.jpg" alt="Horizon 2040: the guide, an Up Next card, the weather channel and the admin page" width="860"></p>
 
+**Planet Expedition '94** is a 16-bit sci-fi adventure: an alien cavern of purple pixel rock lit by glowing crystals,
+a map grid of explored rooms, a row of energy tanks over the clock and a hatch door glowing on the Up Next cards.
+Listings sit in bevelled steel-blue menu frames, the clock and headings use a pixel font, and on the pages every
+progress bar fills with energy tanks.
+
+<p align="center"><img src="docs/screenshots/theme-expedition94.jpg" alt="Planet Expedition '94: the guide, an Up Next card, the admin page and the TV page" width="860"></p>
+
 Open **Appearance** in the admin page. Click a theme to preview it: the admin page restyles itself immediately, and
 you see a guide channel frame and an "Up Next" card in that theme. Click **Save** to apply it. A running guide
 channel switches to the new look within a few seconds, with no restart.
@@ -1270,7 +1283,7 @@ Every theme has a finish, which sets how polished it looks on air and on the pag
 | **Sheen** | Light from above on programme boxes and panels, a glossy time bar with lit edges, soft shadows, glowing badges, progress bars and buttons, ambient light in the theme's colours behind the pages, cards that lift when you point at them | Barnes Classic, Groovy '70s, Sleek Futuristic, Synthwave, Frutiger Aero, Streamline, Newsroom, Neon Diner, Desktop '01, Desktop '09 |
 | **Foil** | A metallic sheen in the accent colour: gold time bar, gold frames, gold headings and buttons | Art Deco |
 | **Glass** | Frosted glass that shows what's behind it, blurred, with glowing edges | Horizon 2040 |
-| **Matte** | Depth and soft shadows without gloss or glow, for flat-design looks | Corporate Memphis, Tokyo Broadcast, Atomic Age, Saturday Morning |
+| **Matte** | Depth and soft shadows without gloss or glow, for flat-design looks | Corporate Memphis, Tokyo Broadcast, Atomic Age, Saturday Morning, Planet Expedition '94 |
 | **Flat** | Exactly as drawn, because the era didn't have any of the above | Retro Cable, Teletext, Green Phosphor, 8-Bit Arcade, TV Listings, Desktop '95 |
 
 Animations such as the card lift follow your system's **reduce motion** setting, and see-through panels turn solid

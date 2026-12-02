@@ -247,7 +247,8 @@ function watchPicture() {
   if (APP) repaint();                       // cheap insurance on the TV app: one redraw as the picture starts
   const t0 = video.currentTime, f0 = frameCount();
   picWatch = setTimeout(() => {
-    if (!channels[idx] || channels[idx].id !== ch.id || dark || video.paused) return;
+    // (not while a visualizer covers the picture: the video is hidden then, so it may not draw frames at all)
+    if (!channels[idx] || channels[idx].id !== ch.id || dark || video.paused || document.body.classList.contains("viz")) return;
     const moved = video.currentTime - t0, f1 = frameCount();
     const noPicture = video.videoWidth === 0 || (f1 !== null && f0 !== null && f1 - f0 < 5 && moved > 2);
     if (!noPicture) return;
@@ -748,9 +749,14 @@ function vizApply() {
   document.body.classList.toggle("viz", show);
   if (show) {
     VIZ.start($("#viz"), video, vizCfg.id, { every: vizCfg.every, low: APP,
-      onSwitch: (v) => { if (vizCfg.id === "cycle") note(v.name, 2000); } });
+      onSwitch: (v) => { if (vizCfg.id === "cycle") note(v.name, 2000); },
+      // how smoothly it runs on this screen, in the TV's log on the server (handy when a TV box struggles)
+      onStats: (s) => clog("visualizer", `${s.name}: ${s.fps} fps at ${s.w}x${s.h} (${s.gpu ? "graphics chip" : "2D"})`) });
     if (!was) { vizSong = ""; vizSongCheck(); }
-  } else if (window.VIZ && VIZ.running()) VIZ.stop();
+  } else if (window.VIZ && VIZ.running()) {
+    VIZ.stop();
+    if (APP) { setTimeout(nudgeVideo, 300); setTimeout(repaint, 900); }     // the picture is back: make sure it's drawn
+  }
 }
 // the browser only lets a page listen to its sound after a tap or a key press
 ["keydown", "click", "touchend"].forEach((ev) => document.addEventListener(ev, () => {
@@ -789,7 +795,10 @@ function openViz() {
   $("#vizlist").innerHTML = item("off", "Off", "Show the music video", "wide") +
     item("cycle", "Cycle through all", `A new one every ${fmtEvery(vizCfg.every)}`, "wide") +
     `<button class="dev wide" data-every="1">Change every: <b>${fmtEvery(vizCfg.every)}</b><small>Press to change how long each one stays when cycling</small></button>` +
-    VIZ.list.map((v) => item(v.id, v.name)).join("");
+    `<div class="grp">SHOWPIECES<small>drawn by the graphics chip</small></div>` +
+    VIZ.list.filter((v) => v.gpu).map((v) => item(v.id, v.name)).join("") +
+    `<div class="grp">CLASSICS</div>` +
+    VIZ.list.filter((v) => !v.gpu).map((v) => item(v.id, v.name)).join("");
   $$("#vizlist [data-viz]").forEach((b) => (b.onclick = async () => {
     haptic();
     const id = b.dataset.viz;

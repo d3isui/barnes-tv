@@ -382,7 +382,9 @@ def _panel(d, box, T, s, fill=None, outline=None, width=2):
     outline = outline or T.c["spot_border"]
     r = int(max(T.radius, 8 if T.radius else 0) * s)
     st = T.cell
-    if st == "chunky":
+    if st == "metal":
+        themes.metal_frame(d, box, fill, T.c["cell_border"], s, thick=3)
+    elif st == "chunky":
         off = int(7 * s)
         d.rounded_rectangle((x0 + off, y0 + off, x1 + off, y1 + off), radius=r, fill=T.c["cell_border"])
         d.rounded_rectangle(box, radius=r, fill=fill, outline=T.c["cell_border"], width=max(2, int(3 * s)))

@@ -240,6 +240,17 @@ THEMES = {
               "brand": "#000080"},
         "cell": "bevel", "radius": 0, "gap": 3, "deco": "titlebar", "light": True,
     },
+    "expedition94": {
+        "name": "Planet Expedition '94", "desc": "A 16-bit sci-fi adventure: an alien cavern lit by glowing crystals, a "
+                                               "HUD with energy tanks, a map of the rooms you've explored and steel-blue frames.",
+        "fonts": {"ui": "rajdhani", "display": "pressstart", "guide": "dotgothic", "guide_display": "pressstart", "clock": "pressstart"},
+        "c": {"bg": "#020814", "head1": "#0a2253", "head2": "#01040c", "panel": "#0a1736", "panel2": "#0e1f48", "line": "#3a5296",
+              "input": "#050a18", "page": "#020814", "text": "#eaf2ff", "muted": "#8ca8d8", "accent": "#f0a030", "accent2": "#4ae0c0",
+              "on_accent": "#1a0800", "now": "#ff4878", "chan": "#0c2257", "chan_text": "#f2f6ff", "num": "#ffd040",
+              "cells": ["#0c1c48", "#102558"], "filler": "#2b1452", "cell_border": "#6f93d8", "cell_text": "#eaf2ff",
+              "timebar": "#142c6b", "timebar_text": "#ffd040", "spot_bg": "#061230", "spot_border": "#4ae0c0", "track": "#1a2850"},
+        "cell": "metal", "radius": 0, "gap": 3, "deco": "cavern", "body": "scanlines",
+    },
     "horizon2040": {
         "name": "Horizon 2040", "desc": "Broadcast from the future: deep-space navy, streams of electric-blue light, frosted "
                                         "glass panels with glowing edges and a luminous green signal.",
@@ -284,7 +295,7 @@ FINISH = {"barnes": ("sheen", True), "retro_cable": ("flat", False), "groovy70s"
           "tokyo": ("matte", True), "aero": ("sheen", True), "phosphor": ("flat", False), "atomic": ("matte", True),
           "arcade": ("flat", False), "streamline": ("sheen", True), "newsroom": ("sheen", True), "saturday": ("matte", False),
           "newsprint": ("flat", False), "diner": ("sheen", True), "desktop95": ("flat", False), "desktop01": ("sheen", True),
-          "desktop09": ("sheen", True), "horizon2040": ("glass", True)}
+          "desktop09": ("sheen", True), "horizon2040": ("glass", True), "expedition94": ("matte", False)}
 FINISHES = ["sheen", "foil", "matte", "flat"]
 
 GENRE_COLORS = [  # Japanese-EPG style genre tints (tokyo theme)
@@ -316,7 +327,7 @@ CUSTOM = {}          # id -> normalized spec, loaded from config.json by the Sto
 COLOR_KEYS = ["bg", "head1", "head2", "page", "panel", "panel2", "line", "input", "text", "muted", "accent", "accent2",
               "on_accent", "now", "chan", "chan_text", "num", "filler", "cell_border", "cell_text", "timebar",
               "timebar_text", "spot_bg", "spot_border", "track"]
-CELL_STYLES = ["flat", "bevel", "round", "cut", "deco", "chunky", "glow", "epg", "gloss", "outline", "pixel", "soft3d", "glass"]
+CELL_STYLES = ["flat", "bevel", "round", "cut", "deco", "chunky", "glow", "epg", "gloss", "outline", "pixel", "soft3d", "glass", "metal"]
 PAGE_STYLES = ["soft", "square", "chunky", "glow", "glass"]
 PAGE_PATTERNS = ["none", "grid", "dots", "scanlines", "stripes"]
 FONT_ROLES = ["ui", "display", "guide", "guide_display", "clock"]
@@ -1177,11 +1188,96 @@ def _lightstream(img, T, s, kind):
         ImageDraw.Draw(img).line((0, H - 1, W, H - 1), fill=(190, 230, 255, 255), width=1)
 
 
+def _cavern(img, T, s, kind):
+    """An alien cavern in 16-bit pixels: stepped rock above and below, glowing crystals in the rock, a faint grid of
+    explored rooms (a few lit), pixel stars, and on the header a row of energy tanks."""
+    W, H = img.size
+    rnd = random.Random(1994)
+    px = max(2, int(4 * s))                      # the "pixel" size
+    L = _layer(img)
+    d = ImageDraw.Draw(L)
+    teal, pink, orange = T.c["accent2"], (224, 72, 160), T.c["accent"]
+    # the map grid and a few explored rooms
+    cell = int(24 * s)
+    for x in range(0, W, cell):
+        d.line((x, 0, x, H), fill=teal + (16,), width=1)
+    for y in range(0, H, cell):
+        d.line((0, y, W, y), fill=teal + (16,), width=1)
+    for _ in range(7 if kind == "header" else 14):
+        cx, cy = rnd.randrange(0, max(1, W // cell)) * cell, rnd.randrange(0, max(1, H // cell)) * cell
+        w, h = cell * rnd.choice((1, 2, 3)), cell * rnd.choice((1, 1, 2))
+        d.rectangle((cx, cy, cx + w, cy + h), fill=pink + (58,), outline=pink + (150,))
+        d.rectangle((cx + w // 2 - px, cy - 1, cx + w // 2 + px, cy + 1), fill=teal + (170,))      # a door marker
+    # stars
+    for _ in range(int(W * H / (900 * s * s))):
+        x, y = rnd.randrange(0, W) // px * px, rnd.randrange(0, H) // px * px
+        d.rectangle((x, y, x + px - 1, y + px - 1), fill=(200, 220, 255, rnd.randint(40, 150)))
+    _comp(img, L)
+    # rock: stepped columns of pixel blocks, top (stalactites) and bottom
+    R_ = _layer(img)
+    rd = ImageDraw.Draw(R_)
+    rock, rock_hi = (44, 26, 78), (110, 74, 170)
+    blk = px * 2
+    top_max = H * (0.10 if kind == "header" else 0.18)
+    bot_max = H * (0.16 if kind == "header" else 0.24)
+    hb, ht = bot_max * 0.5, top_max * 0.5
+    crystals = []
+    for x in range(0, W + blk, blk):
+        hb = max(blk, min(bot_max, hb + rnd.choice((-blk, 0, 0, blk))))
+        ht = max(0, min(top_max, ht + rnd.choice((-blk, 0, 0, blk))))
+        rd.rectangle((x, H - hb, x + blk - 1, H), fill=rock + (255,))
+        rd.rectangle((x, H - hb, x + blk - 1, H - hb + px - 1), fill=rock_hi + (255,))
+        for _ in range(3):                    # a few darker pixels for texture
+            yy, xx = (H - rnd.uniform(0, hb - px * 2)) // px * px, x + rnd.choice((0, px))
+            rd.rectangle((xx, yy, xx + px - 1, yy + px - 1), fill=(24, 14, 44, 255))
+        if ht:
+            rd.rectangle((x, 0, x + blk - 1, ht), fill=rock + (255,))
+            rd.rectangle((x, ht - px + 1, x + blk - 1, ht), fill=rock_hi + (255,))
+        clear_of_text = x > W * 0.42           # the clock and date (header) / channel name (cards) sit on the left
+        if rnd.random() < 0.06 and (kind != "header" or clear_of_text):
+            crystals.append((x + blk // 2, H - hb - px * 2, rnd.choice((teal, pink, (120, 255, 120)))))
+        if ht and rnd.random() < 0.03 and (kind == "header" or clear_of_text):
+            crystals.append((x + blk // 2, ht + px * 2, rnd.choice((teal, pink))))
+    _comp(img, R_)
+    # glowing crystals: a soft halo, then a crisp pixel diamond
+    G = _layer(img)
+    gd = ImageDraw.Draw(G)
+    for (x, y, c) in crystals:
+        r = px * 7
+        gd.ellipse((x - r, y - r, x + r, y + r), fill=c + (70,))
+    _comp(img, G.filter(ImageFilter.GaussianBlur(px * 3)))
+    C = _layer(img)
+    cd = ImageDraw.Draw(C)
+    for (x, y, c) in crystals:
+        k = px * 2
+        cd.polygon([(x, y - k * 2), (x + k, y), (x, y + k), (x - k, y)], fill=c + (255,))
+        cd.polygon([(x, y - k * 2), (x + k // 2, y - k // 2), (x, y)], fill=mix(c, (255, 255, 255), 0.6) + (255,))
+    if kind == "header":          # energy tanks along the top left
+        tw, th = px * 4, px * 3
+        for i in range(8):
+            x0, y0 = int(14 * s) + i * (tw + px), int(8 * s)
+            cd.rectangle((x0, y0, x0 + tw, y0 + th), fill=(4, 8, 20, 255))
+            cd.rectangle((x0 + 1, y0 + 1, x0 + tw - 1, y0 + th - 1), fill=(orange if i < 6 else (60, 40, 30)) + (255,))
+            if i < 6:
+                cd.rectangle((x0 + 1, y0 + 1, x0 + tw - 1, y0 + max(2, th // 3)), fill=mix(orange, (255, 255, 255), 0.45) + (255,))
+    else:                         # a hatch door on the right wall
+        dw, dh = px * 6, int(H * 0.34)
+        dx, dy = W - dw - px * 2, int(H * 0.5 - dh / 2)
+        blue = (40, 120, 255)
+        cd.rectangle((dx - px * 2, dy - px * 3, dx + dw + px * 2, dy + dh + px * 3), fill=(70, 84, 120, 255))
+        cd.rounded_rectangle((dx, dy, dx + dw, dy + dh), radius=dw // 2, fill=blue + (255,))
+        cd.rounded_rectangle((dx + px, dy + px * 2, dx + px * 3, dy + dh - px * 2), radius=px, fill=(150, 200, 255, 255))
+        G2 = _layer(img)
+        ImageDraw.Draw(G2).rounded_rectangle((dx - px * 3, dy - px * 3, dx + dw + px * 3, dy + dh + px * 3), radius=dw, fill=blue + (90,))
+        _comp(img, G2.filter(ImageFilter.GaussianBlur(px * 4)))
+    _comp(img, C)
+
+
 DECOS = {"stripes": _stripes, "vhs": _vhs, "rainbow70s": _rainbow70s, "circuit": _circuit, "sunburst": _sunburst,
          "memphis": _memphis, "outrun": _outrun, "teletext": _teletext, "tokyo": _tokyo, "bubbles": _bubbles,
          "crt": _crt, "starburst": _starburst, "pixel": _pixel, "aurora": _aurora, "newsdesk": _newsdesk,
          "halftone": _halftone, "newsprint": _newsprint, "checker": _checker, "titlebar": _titlebar,
-         "hillside": _hillside, "glassdesk": _glassdesk, "lightstream": _lightstream}
+         "hillside": _hillside, "glassdesk": _glassdesk, "lightstream": _lightstream, "cavern": _cavern}
 
 
 # ------------------------------------------------------------------ programme cells
@@ -1192,6 +1288,7 @@ def draw_cell(img, d, box, fill, T, s, current=False):
     x0, y0, x1, y1 = box
     inset = {"pixel": 3 * max(2, int(4 * s)), "chunky": 2 * max(2, int(4 * s)), "deco": 3 * max(3, int(4 * s)),
              "gloss": 2 * int(T.radius * s) + 8, "soft3d": 2 * int(T.radius * s) + 4, "glass": 2 * int(T.radius * s) + 6,
+             "metal": int(8 * s) + 4,
              "round": 4, "glow": 4, "cut": 6, "bevel": 2 * max(2, int(3 * s)) + 2}
     if x1 - x0 < inset.get(T.cell, 2) or y1 - y0 < inset.get(T.cell, 2):
         d.rectangle((x0, y0, max(x0, x1), max(y0, y1)), fill=fill)
@@ -1251,6 +1348,8 @@ def _draw_cell(img, d, box, fill, T, s, current=False):
         d.rectangle(box, fill=fill, outline=border, width=w1)
     elif st == "glass":
         _glass_cell(img, d, box, fill, T, s, r)
+    elif st == "metal":
+        metal_frame(d, box, fill, T.c["cell_border"], s)
     elif st == "soft3d":
         sh = max(1, int(2 * s))
         d.rounded_rectangle((x0, y0 + sh, x1, y1), radius=r, fill=mix(border, (0, 0, 0), 0.15))     # a little shadow
@@ -1267,6 +1366,26 @@ def _draw_cell(img, d, box, fill, T, s, current=False):
         d.rectangle(box, fill=fill)
     if current and st not in ("epg",):
         d.line((x0, y1 - max(2, int(3 * s)), x1, y1 - max(2, int(3 * s))), fill=T.c["accent"], width=max(2, int(3 * s)))
+
+
+def metal_frame(d, box, fill, steel, s, thick=2):
+    """A 16-bit game menu frame: a dark outline, a bevelled steel band (lit top left, shaded bottom right), a dark
+    inner line, then the fill."""
+    x0, y0, x1, y1 = (int(round(v)) for v in box)
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        d.rectangle((x0, y0, max(x0, x1), max(y0, y1)), fill=fill)
+        return
+    p = max(1, int(thick * s))
+    dark = (4, 8, 20)
+    d.rectangle((x0, y0, x1, y1), fill=dark)
+    d.rectangle((x0 + 1, y0 + 1, x1 - 1, y1 - 1), fill=mix(steel, (0, 0, 0), 0.45))
+    hi = mix(steel, (255, 255, 255), 0.35)
+    d.polygon([(x0 + 1, y1 - 1), (x0 + 1, y0 + 1), (x1 - 1, y0 + 1), (x1 - 1 - p, y0 + 1 + p), (x0 + 1 + p, y0 + 1 + p),
+               (x0 + 1 + p, y1 - 1 - p)], fill=hi)
+    d.rectangle((x0 + 1 + p, y0 + 1 + p, x1 - 1 - p, y1 - 1 - p), fill=steel)
+    k = 1 + p + max(1, p // 2)
+    d.rectangle((x0 + k, y0 + k, x1 - k, y1 - k), fill=dark)
+    d.rectangle((x0 + k + 1, y0 + k + 1, x1 - k - 1, y1 - k - 1), fill=fill)
 
 
 _GLASS_CACHE = {}
@@ -1550,6 +1669,43 @@ select option { background: #fff; color: #000; }
 .mbar { background: #0a1e3acc !important; backdrop-filter: blur(14px); }
 #banner, #controls, .np, .volrow, #guide, #castpick .box, #subpick .box, #vizpick .box { background: linear-gradient(180deg, #ffffff2e, #ffffff10 30%, #0a254799) !important; border: 1px solid #ffffff66 !important; border-radius: 8px !important; box-shadow: inset 0 1px 0 #ffffff77, 0 12px 36px #000a !important; backdrop-filter: blur(16px); }
 .gi.sel { background: linear-gradient(180deg, #ffffff40, #ffffff18 50%, #ffffff0c 51%, #ffffff22) !important; box-shadow: inset 0 0 0 1px #ffffff88; }
+""",
+    "expedition94": """
+body { background: radial-gradient(900px 520px at 18% 8%, #0d2a6b66, transparent 60%), radial-gradient(900px 600px at 88% 96%, #4a145a59, transparent 60%),
+  linear-gradient(#4ae0c00c 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, #4ae0c00c 1px, transparent 1px) 0 0 / 28px 28px, #020814;
+  background-attachment: fixed; }
+header.top { background: linear-gradient(180deg, #071633, #020814) !important; border-right: 2px solid #6f93d8; box-shadow: inset -4px 0 0 #050a18, inset -6px 0 0 #3a5296; }
+.brand { color: #ffd040; text-shadow: 2px 2px 0 #7a2c08; }
+.card, .stat, .health { background: #0a1736; border: 2px solid #6f93d8; border-radius: 3px;
+  box-shadow: inset 2px 2px 0 #a9c4f055, inset 0 0 0 3px #050a18, inset 0 0 0 4px #3a5296, 4px 4px 0 #01040c; }
+h1 { font-size: 22px; color: #ffd040; text-shadow: 3px 3px 0 #7a2c08; letter-spacing: .04em; }
+.card h2 { font-family: var(--font-display); font-size: 13px; color: #4ae0c0; letter-spacing: .06em; text-transform: uppercase; }
+nav a { border-radius: 2px; }
+nav a.active { background: #4ae0c01f; box-shadow: inset 0 0 0 2px #4ae0c0; color: #eaffff; }
+nav a.active::before { display: none; }
+nav a.active .ic { color: #4ae0c0; }
+.btn { border-radius: 3px; background: linear-gradient(180deg, #2a4a92, #14285c); border: 2px solid #6f93d8; color: #eaf2ff;
+  box-shadow: inset 0 2px 0 #a9c4f066, inset 0 -2px 0 #050a18; }
+.btn:hover { border-color: #4ae0c0; box-shadow: inset 0 2px 0 #a9c4f066, inset 0 -2px 0 #050a18, 0 0 14px #4ae0c055; }
+.btn.primary { background: linear-gradient(180deg, #ffc060, #f08a20 55%, #b85810); border-color: #ffe0a0; color: #1a0800;
+  box-shadow: inset 0 2px 0 #fff6, inset 0 -2px 0 #7a2c08, 0 0 16px #f0802055; }
+.btn.danger { color: #ff7a9a; }
+.progress { background: #050a18; border: 1px solid #3a5296; border-radius: 0; }
+.progress > div { border-radius: 0; background: repeating-linear-gradient(90deg, #f0a030 0 12px, #ffd890 12px 13px, #050a18 13px 15px); box-shadow: 0 0 8px #f0a03077; }
+input[type=text], input[type=number], input[type=password], input[type=url], input[type=search], select, textarea {
+  background: #050a18; border: 2px solid #3a5296; border-radius: 3px; color: #eaf2ff; }
+input:focus, select:focus, textarea:focus { border-color: #4ae0c0; box-shadow: 0 0 12px #4ae0c055; outline: none; }
+.seg { border-radius: 3px; border: 2px solid #3a5296; background: #050a18; } .seg button.on { background: #4ae0c0; color: #021; border-radius: 1px; }
+.badge.live { background: #ff487822; color: #ff7a9a; border-color: #ff487866; }
+.chan .acts { background: #050a18; border-top: 2px solid #3a5296; }
+#banner, #guide, #controls, .np, .volrow, #castpick .box, #subpick .box, #vizpick .box {
+  background: #061230f2 !important; border: 2px solid #6f93d8 !important; border-radius: 4px !important;
+  box-shadow: inset 2px 2px 0 #a9c4f044, inset 0 0 0 3px #050a18, inset 0 0 0 4px #3a5296, 0 24px 60px #000c !important; }
+#banner .num, .gi .n, #osd { color: #ffd040 !important; text-shadow: 3px 3px 0 #7a2c08; }
+#banner .pr .bar div, .np .bar div, #vizprog .track div { background: repeating-linear-gradient(90deg, #f0a030 0 12px, #ffd890 12px 13px, #050a18 13px 15px) !important; border-radius: 0 !important; }
+.gi.sel { background: #4ae0c026 !important; box-shadow: inset 0 0 0 2px #4ae0c0; }
+#guide header { background: #0a2253 !important; border-bottom: 2px solid #6f93d8; }
+#controls button:focus-visible, #controls button:focus { box-shadow: 0 0 0 2px #4ae0c0, 0 0 16px #4ae0c088 !important; }
 """,
     "horizon2040": """
 body { background:

@@ -50,7 +50,7 @@ ffmpeg that already comes with Jellyfin.
   severe weather alerts.
 - Sleep channels that turn the screen black while the sound plays on.
 - **Music channels** with music-video-style corner credits (artist, "title", album, label) and a Now Playing / Up Next ticker.
-- 24 music visualizers (spectrum bars, VU meters, MilkDrop-style trails, synthwave, fire…), switchable on each TV, with auto-cycle.
+- 33 music visualizers: 17 GPU showpieces (nebula, aurora, hyperspace, event horizon, fractal bloom…) and 16 classics (spectrum bars, VU meters, fire…), smooth on TV boxes, switchable on each TV, with auto-cycle.
 
 **📡 Watch anywhere**
 - Jellyfin and Emby Live TV with a full program guide (M3U + XMLTV), or HDHomeRun emulation for Plex and Channels DVR.
@@ -89,7 +89,8 @@ ffmpeg that already comes with Jellyfin.
 <img src="docs/screenshots/themes-new.jpg" alt="Six more themes: Streamline, Newsroom, Saturday Morning, TV Listings, Neon Diner and Desktop '95" width="860"><br>
 <img src="docs/screenshots/themes-desktop.jpg" alt="Desktop '01 and Desktop '09" width="860"><br>
 <img src="docs/screenshots/theme-horizon2040.jpg" alt="Horizon 2040" width="860"><br>
-<sub><b>Themes</b>: the same guide in 17 of the 22 built-in looks. Or build your own.</sub></p>
+<img src="docs/screenshots/theme-expedition94.jpg" alt="Planet Expedition '94" width="860"><br>
+<sub><b>Themes</b>: the same guide in 18 of the 23 built-in looks. Or build your own.</sub></p>
 
 **Admin page**
 
