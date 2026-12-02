@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from . import fontlib, themes, branding
 
@@ -338,9 +338,13 @@ def _case(T, text):
     return text.upper() if T.upper else text
 
 
-def panel(d, box, T, s, fill=None, outline=None, width=2):
-    """Spotlight / slate panels drawn in the theme's cell style."""
+def panel(d, box, T, s, fill=None, outline=None, width=2, img=None):
+    """Spotlight / slate panels drawn in the theme's cell style. With img, a glass theme frosts img itself (what's
+    behind the panel shows through, blurred)."""
     x0, y0, x1, y1 = box
+    if T.cell == "glass" and img is not None:
+        themes.glass_panel(img, box, T, s)
+        return
     fill = fill or T.c["spot_bg"]
     outline = outline or T.c["spot_border"]
     r = int(max(T.radius, 8 if T.radius else 0) * s)
@@ -457,7 +461,8 @@ def render_slate(fonts, out_dir: Path, W, H, kind, ch, next_entry=None, logo_pat
         # a panel behind the words keeps them readable over busy decorations
         pbox[3] = min(H - 40 * s, y + 44 * s)
         veil = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        panel(ImageDraw.Draw(veil), tuple(pbox), T, s, fill=c["spot_bg"] + (232,), outline=c["spot_border"] + (255,))
+        panel(ImageDraw.Draw(veil), tuple(pbox), T, s, fill=c["spot_bg"] + (232,), outline=c["spot_border"] + (255,),
+              img=img if img.mode == "RGBA" else None)
         img.alpha_composite(veil)
         tx.onto(img)
     tint = T.c.get("brand") if kind != "error" and isinstance(T.c.get("brand"), tuple) else None
@@ -582,6 +587,19 @@ def _rounded(img, r):
     out = img.convert("RGBA")
     out.putalpha(m)
     return out
+
+
+def _glow(img, box, r, color, s, strength=170):
+    """A soft halo of color around a box (glowing badges and bars)."""
+    x0, y0, x1, y1 = box
+    m = int(16 * s)
+    W, H = img.size
+    gx0, gy0, gx1, gy1 = max(0, int(x0) - m), max(0, int(y0) - m), min(W, int(x1) + m), min(H, int(y1) + m)
+    if gx1 <= gx0 or gy1 <= gy0:
+        return
+    g = Image.new("RGBA", (gx1 - gx0, gy1 - gy0), (0, 0, 0, 0))
+    ImageDraw.Draw(g).rounded_rectangle((x0 - gx0, y0 - gy0, x1 - gx0, y1 - gy0), radius=int(r), fill=tuple(color) + (strength,))
+    img.alpha_composite(g.filter(ImageFilter.GaussianBlur(7 * s)), (gx0, gy0))
 
 
 class GuideRenderer:
@@ -770,7 +788,13 @@ class GuideRenderer:
         cd = ImageDraw.Draw(canvas)
         y = self.top_h
         tb = c["timebar"]
-        cd.rectangle((0, y, W, y + self.timebar_h), fill=tb)
+        if T.spec.get("timebar_gloss"):     # a glassy bar: lighter at the top, a lit edge above and below
+            bar = themes.gradient(W, self.timebar_h, themes.mix(tb, (255, 255, 255), 0.28), themes.mix(tb, (0, 0, 0), 0.3))
+            canvas.paste(bar, (0, y))
+            cd.line((0, y, W, y), fill=themes.mix(c["accent2"], (255, 255, 255), 0.5), width=max(1, int(s)))
+            cd.line((0, y + self.timebar_h - 1, W, y + self.timebar_h - 1), fill=c["accent2"], width=max(1, int(s)))
+        else:
+            cd.rectangle((0, y, W, y + self.timebar_h), fill=tb)
         tf = F.get(20 * s, True)
         lab = readable(tb, c["accent"], c["timebar_text"])
         cd.text((14 * s, y + self.timebar_h / 2), _case(T, dt.strftime("%a %b ") + str(dt.day)), font=tf, fill=lab,
@@ -902,8 +926,9 @@ class GuideRenderer:
         x0, y0, x1, y1 = box
         if x1 - x0 < 120 * s or y1 - y0 < 80 * s:
             return
-        panel(d, (x0, y0, x1, y1), T, s)
+        panel(d, (x0, y0, x1, y1), T, s, img=head)
         pad = 22 * s
+        neon = T.cell == "glass"         # glowing badge and progress bar
         if not spots:
             td.text((x0 + pad, y0 + pad), _case(T, "Welcome!"), font=D.get(40 * s, True), fill=c["text"])
             return
@@ -951,7 +976,12 @@ class GuideRenderer:
             pw = text_w(td, lab, lf) + 2 * px_
             pr = int(ph / 2) if T.radius else 0
             ink = readable(c["accent"], c["on_accent"], (255, 255, 255), (20, 20, 30))
+            if neon:
+                _glow(head, (tx0, y, tx0 + pw, y + ph), pr, c["accent"], s)
             d.rounded_rectangle((tx0, y, tx0 + pw, y + ph), radius=pr, fill=c["accent"])
+            if neon:                       # a glassy highlight on the badge
+                d.rounded_rectangle((tx0 + 3 * s, y + 2 * s, tx0 + pw - 3 * s, y + ph * 0.48), radius=max(1, pr - 3),
+                                    fill=themes.mix(c["accent"], (255, 255, 255), 0.35))
             w, top, bot = _text_box(td, lab, lf)
             td.text((tx0 + px_, y + (ph + top) / 2), lab, font=lf, fill=ink, anchor="ls")
             y += ph + 12 * s
@@ -981,7 +1011,10 @@ class GuideRenderer:
             rr = int(4 * s) if T.radius else 0
             d.rounded_rectangle((tx0, bar_y, tx1, bar_y + 8 * s), radius=rr, fill=c["track"])
             if frac > 0.01:
-                d.rounded_rectangle((tx0, bar_y, tx0 + (tx1 - tx0) * frac, bar_y + 8 * s), radius=rr, fill=c["accent"])
+                fx = tx0 + (tx1 - tx0) * frac
+                if neon:
+                    _glow(head, (tx0, bar_y, fx, bar_y + 8 * s), rr, c["accent"], s)
+                d.rounded_rectangle((tx0, bar_y, fx, bar_y + 8 * s), radius=rr, fill=c["accent"])
 
 
 # ---------------------------------------------------------------- text bumpers (white-on-black cards)

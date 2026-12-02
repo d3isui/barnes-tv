@@ -217,7 +217,13 @@ class WeatherRenderer:
         d = ImageDraw.Draw(img)
         # top band
         band = int(84 * s)
-        d.rectangle((0, 0, W, band), fill=c["chan"])
+        if T.spec.get("timebar_gloss"):      # glass themes: a glossy bar like the guide's time bar, light text on it
+            c = dict(c, chan=c["timebar"], chan_text=c["timebar_text"])
+            img.paste(themes.gradient(W, band, themes.mix(c["timebar"], (255, 255, 255), 0.28),
+                                      themes.mix(c["timebar"], (0, 0, 0), 0.3)), (0, 0))
+            d.line((0, 0, W, 0), fill=themes.mix(c["accent2"], (255, 255, 255), 0.5), width=max(1, int(s)))
+        else:
+            d.rectangle((0, 0, W, band), fill=c["chan"])
         d.rectangle((0, band, W, band + max(3, int(4 * s))), fill=c["accent"])
         tx = _Text(img.size, T, s)
         td = tx.d
@@ -257,7 +263,8 @@ class WeatherRenderer:
                           themes.mix(c["chan_text"], c["chan"], 0.6))
         # content panel
         veil = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        panel(ImageDraw.Draw(veil), self.panel_box, T, s, fill=c["spot_bg"] + (248,), outline=c["spot_border"] + (255,))
+        panel(ImageDraw.Draw(veil), self.panel_box, T, s, fill=c["spot_bg"] + (248,), outline=c["spot_border"] + (255,),
+              img=img if img.mode == "RGBA" else None)
         img.alpha_composite(veil)
         # crawl band (the moving text and its label are drawn by ffmpeg on top)
         cb0, cb1 = int(640 * s), int(698 * s)
@@ -273,6 +280,8 @@ class WeatherRenderer:
 
     def _clock(self, img, now):
         s, c = self.s, self.T.c
+        if self.T.spec.get("timebar_gloss"):     # on the glossy band (see _compose)
+            c = dict(c, chan=c["timebar"], chan_text=c["timebar_text"])
         d = ImageDraw.Draw(img)
         band = int(84 * s)
         t = fmt_time(now, self.clock_fmt)

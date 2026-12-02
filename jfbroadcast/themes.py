@@ -240,6 +240,17 @@ THEMES = {
               "brand": "#000080"},
         "cell": "bevel", "radius": 0, "gap": 3, "deco": "titlebar", "light": True,
     },
+    "horizon2040": {
+        "name": "Horizon 2040", "desc": "Broadcast from the future: deep-space navy, streams of electric-blue light, frosted "
+                                        "glass panels with glowing edges and a luminous green signal.",
+        "fonts": {"ui": "outfit", "display": "outfit", "guide": "outfit", "guide_display": "outfit", "clock": "outfit"},
+        "c": {"bg": "#050d24", "head1": "#0c3c9c", "head2": "#030a1f", "panel": "#0c1a3e", "panel2": "#12275a", "line": "#244a8c",
+              "input": "#060f2c", "page": "#040a1c", "text": "#f2f8ff", "muted": "#a8c6f2", "accent": "#3ef08e", "accent2": "#38b6ff",
+              "on_accent": "#032112", "now": "#ff5b3d", "chan": "#d7e5ff", "chan_text": "#0a2766", "num": "#1c63e6",
+              "cells": ["#e3edff", "#d3e2ff"], "filler": "#c3d4f6", "cell_border": "#ffffff", "cell_text": "#0a1d4a",
+              "timebar": "#0f47b8", "timebar_text": "#ffffff", "spot_bg": "#0a2a70", "spot_border": "#8fd4ff", "track": "#1a3a78"},
+        "cell": "glass", "radius": 9, "gap": 6, "deco": "lightstream", "timebar_gloss": True,
+    },
     "desktop01": {
         "name": "Desktop '01", "desc": "The early-2000s desktop: rolling green hill, bright blue sky, rounded blue title bars, "
                                       "a cream window and a big green button. Light theme.",
@@ -294,7 +305,7 @@ CUSTOM = {}          # id -> normalized spec, loaded from config.json by the Sto
 COLOR_KEYS = ["bg", "head1", "head2", "page", "panel", "panel2", "line", "input", "text", "muted", "accent", "accent2",
               "on_accent", "now", "chan", "chan_text", "num", "filler", "cell_border", "cell_text", "timebar",
               "timebar_text", "spot_bg", "spot_border", "track"]
-CELL_STYLES = ["flat", "bevel", "round", "cut", "deco", "chunky", "glow", "epg", "gloss", "outline", "pixel", "soft3d"]
+CELL_STYLES = ["flat", "bevel", "round", "cut", "deco", "chunky", "glow", "epg", "gloss", "outline", "pixel", "soft3d", "glass"]
 PAGE_STYLES = ["soft", "square", "chunky", "glow", "glass"]
 PAGE_PATTERNS = ["none", "grid", "dots", "scanlines", "stripes"]
 FONT_ROLES = ["ui", "display", "guide", "guide_display", "clock"]
@@ -1073,11 +1084,84 @@ def _glassdesk(img, T, s, kind):
     _comp(img, G)
 
 
+def _lightstream(img, T, s, kind):
+    """Deep space with streams of electric light sweeping up from the bottom left, a scatter of glowing particles and,
+    on the full-screen cards, a holographic floor grid fading into the distance."""
+    W, H = img.size
+    rnd = random.Random(2040)
+    a2, acc = T.c["accent2"], T.c["accent"]
+    # ambient light: a big blue bloom top right, a cyan one low left
+    amb = _layer(img)
+    ad = ImageDraw.Draw(amb)
+    ad.ellipse((W * 0.45, -H * 0.9, W * 1.25, H * 0.7), fill=(40, 110, 255, 120))
+    ad.ellipse((-W * 0.25, H * 0.35, W * 0.35, H * 1.6), fill=a2 + (70,))
+    _comp(img, amb.filter(ImageFilter.GaussianBlur(max(W, H) * 0.09)))
+    if kind != "header":           # holographic floor
+        fl = _layer(img)
+        fd = ImageDraw.Draw(fl)
+        hz = H * 0.68
+        for i in range(-14, 15):
+            fd.line((W / 2 + i * W * 0.012, hz, W / 2 + i * W * 0.16, H), fill=a2 + (34,), width=max(1, int(s)))
+        y, k = hz, 6 * s
+        while y < H:
+            fd.line((0, y, W, y), fill=a2 + (int(18 + 40 * (y - hz) / (H - hz)),), width=max(1, int(s)))
+            y += k
+            k *= 1.22
+        _comp(img, fl)
+
+    def curve(p0, p1, p2, n=80):
+        return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
+                 (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]) for t in (i / n for i in range(n + 1))]
+    gx = img.info.get("gutter", 0.35)
+    # header: the brightest stream sweeps along the bottom and climbs through the gap beside the clock (clear of the
+    # text); the others run behind the glass box, where they show through frosted
+    ribbons = ([((-0.02, 1.02), (gx + 0.01, 1.0), (gx + 0.06, -0.15), 1.0), ((0.2, 1.15), (0.62, 0.75), (1.05, 0.05), 0.8),
+                ((gx + 0.05, 1.1), (0.8, 0.95), (1.05, 0.45), 0.55), ((0.5, -0.1), (0.75, 0.35), (1.05, 0.2), 0.4)]
+               if kind == "header" else
+               [((-0.05, 0.95), (0.35, 0.85), (1.05, 0.1), 1.0), ((-0.05, 1.1), (0.45, 0.9), (1.05, 0.3), 0.75),
+                ((0.1, 1.05), (0.5, 0.45), (1.05, -0.15), 0.6), ((-0.05, 0.75), (0.25, 0.6), (0.75, -0.1), 0.4)])
+    soft, mid, core = _layer(img), _layer(img), _layer(img)
+    flares = []
+    for i, (p0, p1, p2, k) in enumerate(ribbons):
+        pts = curve((p0[0] * W, p0[1] * H), (p1[0] * W, p1[1] * H), (p2[0] * W, p2[1] * H))
+        ImageDraw.Draw(soft).line(pts, fill=(50, 130, 255, int(190 * k)), width=int(64 * s * k + 8))
+        ImageDraw.Draw(mid).line(pts, fill=a2 + (int(235 * k),), width=int(13 * s * k + 2))
+        ImageDraw.Draw(core).line(pts, fill=(230, 247, 255, 255), width=max(1, int(3 * s * k)))
+        if i == 0:
+            flares.append(pts[int(len(pts) * (0.82 if kind == "header" else 0.7))])
+    _comp(img, soft.filter(ImageFilter.GaussianBlur(26 * s)))
+    _comp(img, mid.filter(ImageFilter.GaussianBlur(5 * s)))
+    _comp(img, core.filter(ImageFilter.GaussianBlur(0.7 * s)))
+    fl = _layer(img)                  # a flare where the brightest stream peaks
+    fd = ImageDraw.Draw(fl)
+    for (fx, fy) in flares:           # a small hot core, a faint halo and a horizontal lens streak
+        for rr, a in ((34, 34), (12, 120), (4, 255)):
+            r_ = rr * s
+            fd.ellipse((fx - r_, fy - r_, fx + r_, fy + r_), fill=(215, 240, 255, a))
+        fd.line((fx - 220 * s, fy, fx + 220 * s, fy), fill=(200, 232, 255, 90), width=max(1, int(1.5 * s)))
+        fd.line((fx - 70 * s, fy, fx + 70 * s, fy), fill=(235, 248, 255, 200), width=max(1, int(2 * s)))
+    _comp(img, fl.filter(ImageFilter.GaussianBlur(2.2 * s)))
+    # particles
+    pl = _layer(img)
+    pd = ImageDraw.Draw(pl)
+    for _ in range(46 if kind == "header" else 90):
+        x, y = rnd.uniform(0, W), rnd.uniform(0, H)
+        rr = rnd.choice((1, 1, 1.5, 2, 3.5)) * s
+        col = rnd.choice(((200, 235, 255), a2, (255, 255, 255), acc if rnd.random() < 0.08 else a2))
+        pd.ellipse((x - rr, y - rr, x + rr, y + rr), fill=col + (rnd.randint(70, 200),))
+    _comp(img, pl.filter(ImageFilter.GaussianBlur(0.8 * s)))
+    if kind == "header":           # a lit glass edge where the header meets the listings
+        e = _layer(img)
+        ImageDraw.Draw(e).line((0, H - 2, W, H - 2), fill=a2 + (200,), width=max(2, int(2 * s)))
+        _comp(img, e.filter(ImageFilter.GaussianBlur(2 * s)))
+        ImageDraw.Draw(img).line((0, H - 1, W, H - 1), fill=(190, 230, 255, 255), width=1)
+
+
 DECOS = {"stripes": _stripes, "vhs": _vhs, "rainbow70s": _rainbow70s, "circuit": _circuit, "sunburst": _sunburst,
          "memphis": _memphis, "outrun": _outrun, "teletext": _teletext, "tokyo": _tokyo, "bubbles": _bubbles,
          "crt": _crt, "starburst": _starburst, "pixel": _pixel, "aurora": _aurora, "newsdesk": _newsdesk,
          "halftone": _halftone, "newsprint": _newsprint, "checker": _checker, "titlebar": _titlebar,
-         "hillside": _hillside, "glassdesk": _glassdesk}
+         "hillside": _hillside, "glassdesk": _glassdesk, "lightstream": _lightstream}
 
 
 # ------------------------------------------------------------------ programme cells
@@ -1087,7 +1171,8 @@ def draw_cell(img, d, box, fill, T, s, current=False):
     borders and insets (a short break can be only a few pixels wide) are drawn as plain blocks."""
     x0, y0, x1, y1 = box
     inset = {"pixel": 3 * max(2, int(4 * s)), "chunky": 2 * max(2, int(4 * s)), "deco": 3 * max(3, int(4 * s)),
-             "gloss": 2 * int(T.radius * s) + 8, "soft3d": 2 * int(T.radius * s) + 4, "round": 4, "glow": 4, "cut": 6, "bevel": 2 * max(2, int(3 * s)) + 2}
+             "gloss": 2 * int(T.radius * s) + 8, "soft3d": 2 * int(T.radius * s) + 4, "glass": 2 * int(T.radius * s) + 6,
+             "round": 4, "glow": 4, "cut": 6, "bevel": 2 * max(2, int(3 * s)) + 2}
     if x1 - x0 < inset.get(T.cell, 2) or y1 - y0 < inset.get(T.cell, 2):
         d.rectangle((x0, y0, max(x0, x1), max(y0, y1)), fill=fill)
         return
@@ -1142,6 +1227,8 @@ def _draw_cell(img, d, box, fill, T, s, current=False):
             d.rounded_rectangle((x0 + 3 * s, y0 + 3 * s, x1 - 3 * s, mid), radius=max(1, r - 3), fill=hl)
     elif st == "outline":
         d.rectangle(box, fill=fill, outline=border, width=w1)
+    elif st == "glass":
+        _glass_cell(img, d, box, fill, T, s, r)
     elif st == "soft3d":
         sh = max(1, int(2 * s))
         d.rounded_rectangle((x0, y0 + sh, x1, y1), radius=r, fill=mix(border, (0, 0, 0), 0.15))     # a little shadow
@@ -1158,6 +1245,79 @@ def _draw_cell(img, d, box, fill, T, s, current=False):
         d.rectangle(box, fill=fill)
     if current and st not in ("epg",):
         d.line((x0, y1 - max(2, int(3 * s)), x1, y1 - max(2, int(3 * s))), fill=T.c["accent"], width=max(2, int(3 * s)))
+
+
+_GLASS_CACHE = {}
+
+
+def _glass_cell(img, d, box, fill, T, s, r):
+    """A pane of frosted glass: lit from above (lighter at the top, a soft sheen across it), a thin bright rim and a
+    crisp highlight along the top edge."""
+    x0, y0, x1, y1 = (int(round(v)) for v in box)
+    w, h = max(1, x1 - x0 + 1), max(1, y1 - y0 + 1)
+    r = min(r, h // 2, w // 2)
+    key = (w, h, fill, r, T.c["bg"])
+    pane = _GLASS_CACHE.get(key)
+    if pane is None:
+        top, bot = mix(fill, (255, 255, 255), 0.55), mix(fill, T.c["bg"], 0.14)
+        pane = gradient(w, h, top, bot).convert("RGBA")
+        sheen = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        k = min(w, 6 * h)               # a diagonal band of light across the left part
+        ImageDraw.Draw(sheen).polygon([(k * 0.10, 0), (k * 0.32, 0), (k * 0.22, h), (0, h)], fill=(255, 255, 255, 46))
+        pane.alpha_composite(sheen.filter(ImageFilter.GaussianBlur(max(1, h / 10))))
+        m = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, h - 1), radius=r, fill=255)
+        pane.putalpha(m)
+        if len(_GLASS_CACHE) > 400:
+            _GLASS_CACHE.clear()
+        _GLASS_CACHE[key] = pane
+    img.alpha_composite(pane, (x0, y0))
+    w1 = max(1, int(1 * s))
+    d.rounded_rectangle((x0, y0, x1, y1), radius=r, outline=mix(fill, (255, 255, 255), 0.75), width=w1)
+    if w > 2 * r + 4:
+        d.line((x0 + r, y0 + w1, x1 - r, y0 + w1), fill=(255, 255, 255), width=w1)
+        d.line((x0 + r, y1 - w1, x1 - r, y1 - w1), fill=mix(fill, T.c["bg"], 0.4), width=w1)
+
+
+def glass_panel(img, box, T, s, tint_alpha=118):
+    """A frosted glass panel on img (RGBA): what's behind it shows through blurred and tinted, with a soft glow around
+    the edge, a sheen from the top and a bright rim."""
+    x0, y0, x1, y1 = (int(round(v)) for v in box)
+    W, H = img.size
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return
+    c = T.c
+    r = int(max(T.radius, 14) * s)
+    # glow around the edge
+    m = int(26 * s)
+    gx0, gy0, gx1, gy1 = max(0, x0 - m), max(0, y0 - m), min(W, x1 + m), min(H, y1 + m)
+    glow = Image.new("RGBA", (gx1 - gx0, gy1 - gy0), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).rounded_rectangle((x0 - gx0, y0 - gy0, x1 - gx0, y1 - gy0), radius=r,
+                                           outline=c["accent2"] + (220,), width=max(2, int(7 * s)))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(11 * s)), (gx0, gy0))
+    # the frosted pane
+    pane = img.crop((x0, y0, x1, y1)).filter(ImageFilter.GaussianBlur(9 * s))
+    pane.alpha_composite(Image.new("RGBA", pane.size, c["spot_bg"] + (tint_alpha,)))
+    w, h = pane.size
+    hl = Image.new("L", (1, 256))
+    for i in range(256):
+        hl.putpixel((0, i), int(max(0.0, 1 - i / 150) ** 1.6 * 62))
+    sheen = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+    sheen.putalpha(hl.resize((w, h)))
+    pane.alpha_composite(sheen)
+    band = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(band).polygon([(w * 0.52, 0), (w * 0.70, 0), (w * 0.48, h), (w * 0.30, h)], fill=(255, 255, 255, 16))
+    pane.alpha_composite(band.filter(ImageFilter.GaussianBlur(18 * s)))
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, w - 1, h - 1), radius=r, fill=255)
+    img.paste(pane, (x0, y0), mask)
+    # rim: bright along the top, softer down the sides
+    L = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(L)
+    ld.rounded_rectangle((0, 0, w - 1, h - 1), radius=r, outline=c["spot_border"] + (170,), width=max(1, int(1.5 * s)))
+    ld.line((r, 1, w - r, 1), fill=(255, 255, 255, 200), width=max(1, int(1.5 * s)))
+    img.alpha_composite(L, (x0, y0))
 
 
 def text_glow(layer, s, color=None, radius=3.0, strength=2):
@@ -1286,6 +1446,49 @@ select option { background: #fff; color: #000; }
 .mbar { background: #0a1e3acc !important; backdrop-filter: blur(14px); }
 #banner, #controls, .np, .volrow, #guide, #castpick .box, #subpick .box, #vizpick .box { background: linear-gradient(180deg, #ffffff2e, #ffffff10 30%, #0a254799) !important; border: 1px solid #ffffff66 !important; border-radius: 8px !important; box-shadow: inset 0 1px 0 #ffffff77, 0 12px 36px #000a !important; backdrop-filter: blur(16px); }
 .gi.sel { background: linear-gradient(180deg, #ffffff40, #ffffff18 50%, #ffffff0c 51%, #ffffff22) !important; box-shadow: inset 0 0 0 1px #ffffff88; }
+""",
+    "horizon2040": """
+body { background:
+  radial-gradient(1400px 700px at 85% -15%, #1f6bff55, transparent 62%),
+  radial-gradient(1000px 600px at -10% 110%, #00c2ff2e, transparent 60%),
+  linear-gradient(112deg, transparent 0 58%, #6fc8ff10 58.4%, #9fdcff26 58.7%, #6fc8ff10 59%, transparent 59.4%),
+  linear-gradient(104deg, transparent 0 70%, #6fc8ff0c 70.3%, #c8ecff22 70.5%, #6fc8ff0c 70.7%, transparent 71%),
+  linear-gradient(160deg, #040a1c, #071640 55%, #030816) fixed; background-attachment: fixed; }
+header.top { background: linear-gradient(180deg, #13306fd9, #071433e6) !important; backdrop-filter: blur(20px) saturate(150%); -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border-right: 1px solid #8fd4ff2e; box-shadow: inset -1px 0 0 #ffffff12, 10px 0 50px #1e6bff1f; }
+nav a { border-radius: 12px; transition: background var(--fast), box-shadow var(--fast); }
+nav a:hover { background: #8fd4ff14; }
+nav a.active { background: linear-gradient(90deg, #2f7bff4d, #2f7bff0d); box-shadow: inset 0 0 0 1px #8fd4ff3d, 0 0 24px #2f7bff26; color: #fff; }
+nav a.active .ic { color: #3ef08e; filter: drop-shadow(0 0 6px #3ef08e99); }
+nav a.active::before { background: #3ef08e; box-shadow: 0 0 12px #3ef08e; }
+h1 { letter-spacing: -.02em; background: linear-gradient(92deg, #ffffff 0%, #bfe6ff 55%, #7cc8ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.card, .stat, .health { background: linear-gradient(180deg, #ffffff14, #ffffff04 40%), #0b1a40a6; border: 1px solid #8fd4ff2b; border-radius: 18px;
+  box-shadow: inset 0 1px 0 #ffffff2e, inset 0 0 0 1px #ffffff06, 0 18px 48px #00000080, 0 0 0 1px #2f7bff10; backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); }
+.card:hover { border-color: #8fd4ff47; }
+.chan .acts { background: #ffffff06; border-top-color: #8fd4ff1f; }
+.btn { border-radius: 12px; background: linear-gradient(180deg, #ffffff1f, #ffffff08); border: 1px solid #9fdcff3d; color: #eaf5ff;
+  box-shadow: inset 0 1px 0 #ffffff33; transition: border-color var(--fast), box-shadow var(--fast), transform var(--fast); }
+.btn:hover { border-color: #8fd4ff; box-shadow: inset 0 1px 0 #ffffff47, 0 0 18px #38b6ff4d; }
+.btn.primary { background: linear-gradient(180deg, #8dffc0, #3ef08e 45%, #1fcf6c); color: #032112; border-color: #b6ffd5;
+  box-shadow: inset 0 1px 0 #ffffffb3, 0 0 22px #3ef08e59, 0 6px 18px #0006; }
+.btn.primary:hover { box-shadow: inset 0 1px 0 #ffffffcc, 0 0 30px #3ef08e8c, 0 6px 18px #0006; }
+.btn.danger { color: #ff8a73; border-color: #ff5b3d59; }
+input[type=text], input[type=number], input[type=password], input[type=url], input[type=search], select, textarea {
+  background: #040b24cc; border: 1px solid #8fd4ff33; border-radius: 12px; color: #f2f8ff; box-shadow: inset 0 1px 3px #0008; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: #7cc8ff; box-shadow: inset 0 1px 3px #0008, 0 0 0 3px #38b6ff33, 0 0 18px #38b6ff40; }
+input[type=range] { accent-color: #3ef08e; }
+.seg { background: #040b24b3; border: 1px solid #8fd4ff2b; border-radius: 14px; }
+.seg button.on { background: linear-gradient(180deg, #2f7bff, #1a56d6); color: #fff; box-shadow: 0 0 16px #2f7bff66, inset 0 1px 0 #ffffff40; }
+.badge { border-color: #8fd4ff40; background: #8fd4ff12; }
+.mbar { background: #071433cc !important; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom-color: #8fd4ff2b !important; }
+#banner, #controls, .np, .volrow, #guide, #castpick .box, #subpick .box, #vizpick .box {
+  background: linear-gradient(180deg, #ffffff1c, #ffffff05 45%), #0a1a46b8 !important; border: 1px solid #8fd4ff47 !important; border-radius: 22px !important;
+  box-shadow: inset 0 1px 0 #ffffff40, 0 0 0 1px #2f7bff1a, 0 0 40px #2f7bff33, 0 24px 60px #000a !important;
+  backdrop-filter: blur(22px) saturate(150%); -webkit-backdrop-filter: blur(22px) saturate(150%); }
+#guide header { background: linear-gradient(180deg, #2f7bff40, #2f7bff0d) !important; border-bottom: 1px solid #8fd4ff2e; }
+.gi.sel { background: linear-gradient(90deg, #2f7bff66, #2f7bff1a) !important; box-shadow: inset 0 0 0 1px #8fd4ff66, 0 0 24px #2f7bff40; }
+#controls button:focus, #controls button:focus-visible { box-shadow: 0 0 0 2px #3ef08e, 0 0 22px #3ef08e80 !important; }
+@media (prefers-reduced-transparency: reduce) { .card, header.top, #banner, #controls, #guide { backdrop-filter: none; -webkit-backdrop-filter: none; } }
 """,
     "aero": """
 body { background: linear-gradient(180deg, #8fd3ff 0%, #dff3ff 45%, #f4fff0 100%) fixed; }

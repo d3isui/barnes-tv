@@ -1222,9 +1222,9 @@ determined adult on your network: anyone who finds the Jellyfin playlist address
 
 ### Themes
 
-There are 21 built-in station themes: Barnes Classic, Retro Cable, Groovy '70s, Sleek Futuristic, Art Deco, Corporate
+There are 22 built-in station themes: Barnes Classic, Retro Cable, Groovy '70s, Sleek Futuristic, Art Deco, Corporate
 Memphis, Synthwave, Teletext, Tokyo Broadcast, Frutiger Aero, Green Phosphor, Atomic Age, 8-Bit Arcade, Streamline,
-Newsroom, Saturday Morning, TV Listings, Neon Diner, Desktop '95, Desktop '01 and Desktop '09. Each one restyles the guide channel, the weather
+Newsroom, Saturday Morning, TV Listings, Neon Diner, Desktop '95, Desktop '01, Desktop '09 and Horizon 2040. Each one restyles the guide channel, the weather
 channel, the "Up Next" and standby cards, the "Up next" banner, the admin page, the TV page and the phone remote.
 
 Newer ones:
@@ -1245,6 +1245,13 @@ Newer ones:
 <p align="center"><img src="docs/screenshots/themes-desktop.jpg" alt="Desktop '01 (top) and Desktop '09 (bottom): the guide channel and an Up Next card" width="860"><br>
 <img src="docs/screenshots/themes-desktop-admin.jpg" alt="The admin page in Desktop '01 and Desktop '09" width="860"><br>
 <sub><b>Desktop '01</b> and <b>Desktop '09</b>: the guide, an "Up Next" card and the admin page.</sub></p>
+
+**Horizon 2040** is broadcast from the future: deep-space navy with streams of electric-blue light, frosted glass
+everywhere (the "Now on" box, Up Next cards and the weather panels show the light behind them, blurred, with a glowing
+edge), pale glass listings, a glossy time bar and a luminous green signal colour for badges, progress and buttons. The
+admin page, TV page and remote turn to glass too: see-through cards and menus, glowing buttons and focus rings.
+
+<p align="center"><img src="docs/screenshots/theme-horizon2040.jpg" alt="Horizon 2040: the guide, an Up Next card, the weather channel and the admin page" width="860"></p>
 
 Open **Appearance** in the admin page. Click a theme to preview it: the admin page restyles itself immediately, and
 you see a guide channel frame and an "Up Next" card in that theme. Click **Save** to apply it. A running guide
