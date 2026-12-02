@@ -57,6 +57,8 @@ class App:
         from . import __version__
         from .backup import AutoBackup
         self.autobackup = AutoBackup(self, __version__)
+        from .updater import Updater
+        self.updater = Updater(self)
         self.weather = WeatherService(self)
         self.adsplit = AdSplitter(self)
         self.sched.splitter = self.adsplit
@@ -329,6 +331,12 @@ class App:
         threading.Thread(target=self._maintain, daemon=True, name="maintenance").start()
         threading.Thread(target=self.cast.start, daemon=True, name="cast-discovery").start()
 
+    def _update_tick(self):
+        try:
+            self.updater.tick()                # checks for updates; installs them at night in "auto" mode
+        except Exception:
+            log.exception("update check failed")
+
     def _maintain(self):
         time.sleep(3)
         threading.Thread(target=self._music_scan, daemon=True, name="music-scan").start()
@@ -343,4 +351,5 @@ class App:
                     except Exception as e:
                         log.warning("schedule maintenance failed for %s: %s", ch["name"], e)
             self.autobackup.run()              # daily / weekly backups, when they're switched on and due
+            threading.Thread(target=self._update_tick, daemon=True, name="update-check").start()
             self.stop_evt.wait(600)

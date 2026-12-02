@@ -209,6 +209,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(404, "The TV app hasn't been built yet - see /app")
                 return self.send(200, apk.read_bytes(), "application/vnd.android.package-archive",
                                  {"Content-Disposition": 'attachment; filename="BarnesTV.apk"', "Cache-Control": "no-cache"})
+            if path == "/api/tvapp/latest":     # the TV app asks whether this server has a newer APK for it
+                return self.json(app.updater.tvapp_latest())
             if path == "/api/tvapp/hello":      # how the TV app finds this server on the network
                 return self.json({"app": "barnes-tv", "name": branding.name(),
                                   "version": __version__, "tv": "/tv?app=1"})
@@ -489,10 +491,27 @@ class Handler(BaseHTTPRequestHandler):
                               "base_url": self.base, "configured": bool(st.get("jellyfin_api_key")),
                               "sessions": app.sessions.status(), "time": time.time(),
                               "encoder": dict(zip(("using", "problem"), app.encoder_check()),
-                                              wanted=st.get("video_encoder") or "libx264")})
+                                              wanted=st.get("video_encoder") or "libx264"),
+                              "update": {"available": bool(app.updater.available()),
+                                         "latest": (app.updater.available() or {}).get("version"),
+                                         "busy": app.updater.busy}})
         m = re.fullmatch(r"commercials/([A-Za-z0-9_-]+)/(rescan|mode|thumb\.jpg)", path)
         if m:
             return self.commercial_api(method, m.group(1), m.group(2), qs)
+        if path == "update" and method == "GET":
+            return self.json(app.updater.status())
+        if path == "update/check" and method == "POST":
+            return self.json(app.updater.check())
+        if path == "update/install" and method == "POST":
+            log.info("update requested from %s", self.client_address[0])
+            return self.json(app.updater.install(background=True))
+        if path == "update/rollback" and method == "POST":
+            log.info("roll back requested from %s", self.client_address[0])
+            res = app.updater.rollback()
+            return self.json(res, 200 if res.get("ok") else 409)
+        if path == "update/tvapp-build" and method == "POST":
+            res = app.updater.maybe_rebuild_tvapp(force=True)
+            return self.json(res, 200 if res.get("ok") else 409)
         if path == "server/restart" and method == "POST":
             log.info("restart requested from %s", self.client_address[0])
             app.restart()
@@ -1300,9 +1319,11 @@ class Handler(BaseHTTPRequestHandler):
         return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{short} app</title><link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/static/app.css"><link rel="stylesheet" href="/theme.css"></head>
 <body><main><h1>📺 {short} for Google TV &amp; Android TV</h1><div class="card stack">
-<p>Watch every channel right on the TV, with the TV remote: <b>▲▼</b> change channel, <b>OK</b> opens the guide,
+<p>Watch every channel right on the TV, with the TV remote: <b>▲▼</b> change channel, <b>OK</b> opens the menu (guide, info, subtitles…),
 <b>◀</b> jumps back to the last channel, <b>▶</b> shows what's on, <b>Back</b> closes things. TV remotes with
 <b>CH +/−</b>, <b>Guide</b> or number buttons work too.</p>{dl}
+<p class="sub">Once it's installed (version 1.5 or newer), the app updates itself from this server: when there's a newer version, the TV offers it
+and Android asks you to confirm.</p>
 <h2>Install it on a Google TV Streamer / Chromecast with Google TV</h2><ol class="steps">
 <li>On the TV: <b>Settings → System → About</b>, then click <b>Android TV OS build</b> 7 times to turn on developer options.</li>
 <li>From the TV's Play Store, install <b>Downloader</b> (by AFTVnews).</li>

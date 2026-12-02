@@ -1020,6 +1020,14 @@ own key. `build.py` creates it on the first build (`android-tv/release.keystore`
 signed with a different key won't install over the old app. Android Studio users: run
 `python android-tv/build.py --keystore-only` once to create the key.
 
+**Updates:** from app version 1.5 on, the app keeps itself up to date from your server. When the server has a newer
+`BarnesTV.apk` than the app on the TV, the TV shows **TV app update** a few seconds after it starts playing: press
+**Update now** and Android shows its own install screen, where you press **Install** (Android always asks; apps can't
+update themselves silently). **Later** asks again in three days. The first time, Android may first ask you to allow the
+app to install apps: allow it, press Back, and choose **Update now** again. Apps older than 1.5 can't install updates:
+they show where to get the new version once, and you install it with Downloader as before. After that, updates come to
+the TV by themselves. See [Updates](#updates) for how the server gets the new app.
+
 **Why not a Chromecast app?** A real Cast receiver app needs a paid Google developer registration and an HTTPS
 website, and even then Google's Cast player doesn't pass the remote's channel buttons along. Google TV devices are
 Android TV devices, so a regular TV app is the way to get the remote working.
@@ -1323,6 +1331,52 @@ access) or has its music in another folder, update those paths in Settings and t
 Jellyfin ran on the old computer, the backup's Jellyfin address is `http://localhost:8096`; on the new computer,
 change **Settings → Jellyfin URL** to the old computer's address (for example `http://192.168.1.20:8096`) and click
 **Test connection**.
+
+---
+
+## Updates
+
+The server keeps itself up to date from the project's releases on GitHub. **Settings → Updates** shows the version
+you're running, the newest release with its notes, and when it last checked (every six hours). When a new version is
+out, the menu on the left shows **Version … is ready**.
+
+| When there's a new version | What happens |
+| --- | --- |
+| **Tell me; I'll install it** (the default) | You see it and its notes; **Install … now** installs it |
+| **Install it by itself** | It installs at the hour you pick (4 AM unless you change it), once nobody is watching |
+| **Don't check** | The server never looks for updates |
+
+**Installing** takes about half a minute:
+
+1. The server downloads the new version and checks it: it must be the version it says it is, and every Python file must
+   work with your Python. A bad download is refused, and nothing changes.
+2. It backs up your settings (a backup marked *before an update*, under **Backup & restore**).
+3. It keeps a copy of the files it's about to replace, for **Roll back**.
+4. It writes the new files over the old ones, and installs new Python packages if the new version needs any.
+5. It restarts (about 10 seconds). Anyone watching sees a short interruption, and browsers reconnect by themselves.
+
+Your data folder (settings, channels, schedules, backups), the Python environment, the TV app you built and its signing
+key are never touched. Files a release no longer has are removed, but only files an earlier update put there.
+
+**Roll back to …** puts back the version that was running before the last update and restarts. Only the most recent
+update can be rolled back.
+
+**A git checkout** (a copy made with `git clone`) is updated with `git pull --ff-only` instead, unless you've changed
+files yourself; then you're asked to update it yourself.
+
+**Get updates from** is for a fork: put its GitHub `owner/repo` there. Updates come from its latest release.
+
+### The TV app
+
+**Settings → Updates → TV app** shows the version of the app built on this server and the version in the source.
+When an update brings a newer app, the server rebuilds `web/app/BarnesTV.apk` by itself, with your branding, if this
+computer can build it: that needs a Java JDK, the build tools that `android-tv/get-tools-and-build.sh` downloads (into
+`~/.cache/barnes-tv-tools`), and your signing key (`android-tv/keystore.properties`). In other words, once you've built
+the app here with that script, later versions build themselves. **Rebuild the TV app now** does it on demand. On a
+computer that can't build it, the card says what's missing; build it as before and the TVs pick it up.
+
+The TVs then offer the new app (see [TV app updates](#tv-app-for-google-tv-and-android-tv)). Untick **Offer the newer
+app on the TVs** to stop that.
 
 ---
 

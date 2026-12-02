@@ -147,6 +147,11 @@ def main():
         backup.apply_pending(args.data)       # a restore chosen in the admin page: swap the files in before loading
     except Exception:
         logging.getLogger("backup").exception("restoring the backup failed")
+    try:
+        from jfbroadcast import updater
+        updater.apply_pending(args.data)      # files an update couldn't replace while they were in use (Windows)
+    except Exception:
+        logging.getLogger("update").exception("finishing the update failed")
     app = App(args.data, args.port)
     httpd = None
     for attempt in range(40):      # after a restart the old process may still hold the port for a moment

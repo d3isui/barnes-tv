@@ -1,7 +1,12 @@
 package tv.barnes.broadcast;
 
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInstaller;
+import android.provider.Settings;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -36,6 +41,7 @@ import android.widget.TextView;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.Inet4Address;
 import java.net.InetAddress;
@@ -57,7 +63,11 @@ import java.util.regex.Pattern;
  *
  * Finds the Barnes Television Broadcasting System server on the local network (or takes a typed address), then
  * shows its TV page full screen. The TV page does the playing; this app passes the remote's buttons to it:
- * D-pad up/down = channel, OK = guide, left = last channel, right = info, CH+/CH- (TV remotes), Back = close/exit.
+ * D-pad up/down = channel, OK = menu bar, left = last channel, right = info, CH+/CH- (TV remotes), Back = close/exit.
+ *
+ * Updates: the TV page asks the server for its newest BarnesTV.apk (/api/tvapp/latest) and, when it's newer than this
+ * app, offers to install it; installUpdate() downloads it and hands it to Android's package installer, which asks
+ * the viewer to confirm. (Apps can't update themselves silently.)
  */
 public class MainActivity extends Activity {
     static final int PORT = 8420;
@@ -415,6 +425,136 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String version() {
             return "1.0";
+        }
+
+        /** This app's versionCode, to compare with the server's newest APK. */
+        @JavascriptInterface
+        public int appVersion() {
+            return installedVersion();
+        }
+
+        /** Download the APK at this path on the server and install it (Android asks the viewer to confirm). */
+        @JavascriptInterface
+        public void installUpdate(final String path) {
+            ui.post(new Runnable() {
+                public void run() {
+                    startUpdate(path);
+                }
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------ updating the app
+    static final String INSTALL_STATUS = "tv.barnes.broadcast.INSTALL_STATUS";
+
+    @SuppressWarnings("deprecation")
+    int installedVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    void updateState(String state, String message) {
+        js("window.tvAppUpdate && tvAppUpdate(" + jsString(state) + "," + jsString(message) + ")");
+    }
+
+    static String jsString(String s) {
+        if (s == null) return "''";
+        StringBuilder b = new StringBuilder("'");
+        for (char c : s.toCharArray()) {
+            if (c == '\\' || c == '\'') b.append('\\').append(c);
+            else if (c < 32 || c == 0x2028 || c == 0x2029) b.append(String.format("\\u%04x", (int) c));
+            else b.append(c);
+        }
+        return b.append("'").toString();
+    }
+
+    void startUpdate(final String path) {
+        if (server == null) return;
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            // Android 8+: the viewer allows this app to install updates once ("Install unknown apps")
+            updateState("allow", "Allow " + brand() + " to install apps, then press Back and choose Update again.");
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            } catch (ActivityNotFoundException e) {
+                updateState("error", "Open the TV's Settings > Apps > Security > Unknown sources (or Install unknown apps), "
+                        + "allow " + brand() + ", then choose Update again.");
+            }
+            return;
+        }
+        final String url = path.startsWith("http") ? path : server + path;
+        updateState("downloading", "Downloading the update…");
+        new Thread(new Runnable() {
+            public void run() {
+                HttpURLConnection c = null;
+                PackageInstaller.Session session = null;
+                try {
+                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(8000);
+                    c.setReadTimeout(30000);
+                    if (c.getResponseCode() != 200) throw new Exception("the server answered " + c.getResponseCode());
+                    long size = c.getContentLength();
+                    PackageInstaller pi = getPackageManager().getPackageInstaller();
+                    PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                    if (size > 0) params.setSize(size);
+                    int id = pi.createSession(params);
+                    session = pi.openSession(id);
+                    InputStream in = c.getInputStream();
+                    OutputStream out = session.openWrite("BarnesTV.apk", 0, size > 0 ? size : -1);
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    session.fsync(out);
+                    out.close();
+                    in.close();
+                    Intent done = new Intent(MainActivity.this, MainActivity.class).setAction(INSTALL_STATUS);
+                    int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? 0x02000000 : 0);   // FLAG_MUTABLE
+                    PendingIntent pending = PendingIntent.getActivity(MainActivity.this, id, done, flags);
+                    session.commit(pending.getIntentSender());
+                    session.close();
+                    session = null;
+                    ui.post(new Runnable() {
+                        public void run() {
+                            updateState("installing", "Installing… confirm on the screen that opens.");
+                        }
+                    });
+                } catch (final Exception e) {
+                    if (session != null) session.abandon();
+                    ui.post(new Runnable() {
+                        public void run() {
+                            updateState("error", "The update didn't download: " + e.getMessage());
+                        }
+                    });
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+            }
+        }).start();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent == null || !INSTALL_STATUS.equals(intent.getAction())) return;
+        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = (Intent) intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) {
+                try {
+                    startActivity(confirm);
+                } catch (Exception e) {
+                    updateState("error", "Android wouldn't open its installer: " + e.getMessage());
+                }
+            }
+        } else if (status == PackageInstaller.STATUS_SUCCESS) {
+            updateState("done", "Updated.");
+        } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
+            updateState("cancelled", "The update was cancelled.");
+        } else {
+            String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+            updateState("error", "The update didn't install" + (msg != null ? ": " + msg : "."));
         }
     }
 

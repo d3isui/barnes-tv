@@ -65,6 +65,11 @@ DEFAULT_SETTINGS = {
     "backup_auto": "daily",          # automatic backups: off | daily | weekly (kept in data/backups)
     "backup_keep": 7,                # how many automatic backups to keep
     "backup_folder": "",             # also copy each automatic backup here (another drive, a NAS share...)
+    "update_mode": "notify",         # updates: notify (show them, install with a click) | auto | off
+    "update_hour": 4,                # auto: install at this hour (local time), once nobody is watching
+    "update_repo": "",               # where updates come from (GitHub owner/repo); empty = the project's own
+    "tvapp_rebuild": True,           # rebuild web/app/BarnesTV.apk after an update brings a newer TV app (if possible)
+    "tvapp_prompt": True,            # the TV app offers to install a newer APK from this server
 }
 
 LOGO_DEFAULT = {"file": "", "position": "top-right", "size_percent": 12, "opacity": 0.85}

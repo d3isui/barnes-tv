@@ -552,6 +552,14 @@ function pinFocusDraw() {
 }
 function appKey(e) {
   const k = e.key;
+  if (auOpen()) {
+    const btns = [$("#aunow"), $("#aulater")].filter((b) => b.offsetParent !== null);
+    if (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown") {
+      const i = btns.indexOf(document.activeElement);
+      btns[(i + (k === "ArrowLeft" || k === "ArrowUp" ? btns.length - 1 : 1)) % btns.length].focus();
+    } else if (k === "Enter") { const f = document.activeElement; if (f && $("#appupd").contains(f)) f.click(); }
+    return true;
+  }
   if ($("#lock").classList.contains("on")) {
     const keys = [...$$("#lock .keys button"), $("#lockkids")];
     if (k === "ArrowLeft" || k === "ArrowRight") {
@@ -594,6 +602,7 @@ window.tvKey = (k) => {        // keys the app forwards from the remote (CH+/CH-
   else if (k === "subs") action("subs");
 };
 window.tvBack = () => {        // true = handled; false = let the app close
+  if (auOpen()) { $("#aulater").click(); return true; }
   if (whoOpen()) return whoBack();
   if ($("#subpick").classList.contains("on")) { closeSubs(); return true; }
   if ($("#vizpick").classList.contains("on")) { closeViz(); return true; }
@@ -952,6 +961,54 @@ async function powerOn() {
   setInterval(() => { if (!document.hidden && nowInfoStale(channels[idx])) loadChannels().catch(() => { }); }, 30000);
 }
 if (APP) $("#guide .hint").textContent = "▲▼ choose · OK watch · Back close";
+
+// ---------------------------------------------------------------- TV app updates
+// The server keeps the newest BarnesTV.apk; when it's newer than this app, offer to install it. Apps from 1.5 on
+// download and install it themselves (Android asks to confirm); older ones are told where to get it.
+const auOpen = () => $("#appupd").classList.contains("on");
+let auLatest = null;
+function auClose(snooze) {
+  $("#appupd").classList.remove("on", "working");
+  if (snooze && auLatest) store.set("jfb-appupd", JSON.stringify({ v: auLatest.versionCode, until: Date.now() + snooze }));
+  if (document.activeElement) document.activeElement.blur();
+}
+async function checkAppUpdate() {
+  if (!APP || !window.BarnesApp) return;
+  if (!on || dark || whoOpen()) { setTimeout(checkAppUpdate, 15000); return; }     // once someone is watching
+  const mine = typeof BarnesApp.appVersion === "function" ? Number(BarnesApp.appVersion()) || 0 : 0;
+  let d;
+  try { d = await (await fetch("/api/tvapp/latest", { cache: "no-store" })).json(); } catch { return; }
+  // apps before 1.5 (build 6) can't say their version; they're at most build 5, so only a newer build is news to them
+  if (!d || !d.available || !d.prompt || !d.versionCode || d.versionCode <= (mine || 5)) return;
+  try { const s = JSON.parse(store.get("jfb-appupd") || "null"); if (s && s.v === d.versionCode && s.until > Date.now()) return; } catch { }
+  if (whoOpen() || auOpen()) return;
+  auLatest = d;
+  const self = mine > 0;
+  $("#aumsg").textContent = self
+    ? `Version ${d.versionName || d.versionCode} of the TV app is ready on your server. It takes a few seconds; you'll be asked to confirm.`
+    : `Version ${d.versionName || d.versionCode} of the TV app is ready. This version can't update itself: install it once from ${location.host}/app.apk (with the Downloader app, as before), and later updates install from here.`;
+  $("#aunow").style.display = self ? "" : "none";
+  $("#aulater").textContent = self ? "Later" : "OK";
+  $("#appupd").classList.add("on");
+  (self ? $("#aunow") : $("#aulater")).focus();
+}
+$("#aunow").onclick = () => {
+  $("#appupd").classList.add("working");
+  $("#aumsg").textContent = "Starting the download…";
+  try { BarnesApp.installUpdate(auLatest.url); } catch (e) { $("#aumsg").textContent = "This app can't update itself: " + e.message; }
+};
+$("#aulater").onclick = () => auClose(auLatest && $("#aunow").style.display === "none" ? 3650 * 864e5 : 3 * 864e5);
+window.tvAppUpdate = (state, msg) => {      // progress from the app's installer
+  $("#appupd").classList.add("on");
+  $("#aumsg").textContent = msg;
+  $("#appupd").classList.toggle("working", state === "downloading" || state === "installing");
+  if (state === "downloading" || state === "installing") $("#aulater").focus();
+  if (state === "allow" || state === "error" || state === "cancelled") {
+    $("#aunow").style.display = ""; $("#aunow").textContent = "Try again"; $("#aunow").focus();
+  }
+  if (state === "done") setTimeout(() => auClose(0), 2500);
+};
+if (APP) { setTimeout(checkAppUpdate, 8000); setInterval(() => { if (!document.hidden) checkAppUpdate(); }, 6 * 3600 * 1000); }
 // Browsers only play sound after a tap or a key press. With profiles on, the TV page lands straight on Who's
 // watching?: choosing a profile is that tap. Without a picker to tap (profiles off, or this TV remembers its
 // profile), the "Turn on the TV" screen asks for one instead.

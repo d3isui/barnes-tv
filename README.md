@@ -64,6 +64,7 @@ ffmpeg that already comes with Jellyfin.
 - Rebrand the whole station with your own name and logos, all the way into the TV app.
 - Share channels as a file: export one, and anyone can import it (YouTube channels work on any server).
 - One-click backups (daily or weekly, optionally to a NAS) and restore, to undo a change or move to a new computer.
+- Updates itself from GitHub releases (with one-click roll back), and keeps the TV app up to date on every TV.
 
 **⚡ Runs light**
 - A channel only encodes while someone watches, and viewers share one stream.

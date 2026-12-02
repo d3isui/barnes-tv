@@ -324,8 +324,21 @@
     #controls button:focus-visible, body.app #controls button:focus { background: var(--tvhi); box-shadow: inset 0 0 0 3px var(--yellow); }
     #controls #profbar img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; display: block; }
     .tworow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    #subpick { position: fixed; inset: 0; background: #000b; display: none; place-items: center; z-index: 45; padding: 16px; }
-    #subpick.on { display: grid; }
+    #subpick, #appupd { position: fixed; inset: 0; background: #000b; display: none; place-items: center; z-index: 45; padding: 16px; }
+    #subpick.on, #appupd.on { display: grid; }
+    #appupd { z-index: 48; }
+    #appupd .box { background: var(--tvp); border: 1px solid var(--line); border-radius: 22px; padding: 26px; width: min(560px, 100%); box-shadow: 0 30px 90px #000d; }
+    #appupd h2 { margin: 0 0 8px; display: flex; align-items: center; gap: 10px; font-size: 26px; }
+    #appupd h2 .ic { width: 28px; height: 28px; color: var(--yellow); }
+    #appupd p { color: var(--sub); font-size: 18px; line-height: 1.45; margin: 0 0 14px; }
+    #appupd .btns { display: flex; gap: 12px; flex-wrap: wrap; }
+    #appupd button { background: var(--tvp-a); border: 1px solid var(--line); border-radius: 12px; padding: 12px 22px; font-size: 18px; font-weight: 700; outline: none; }
+    #appupd button:focus { background: var(--yellow); color: var(--on-accent, #111); border-color: transparent; }
+    #appupd .bar { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--tvtext) 16%, transparent); overflow: hidden; margin: 4px 0 14px; display: none; }
+    #appupd .bar i { display: block; height: 100%; width: 40%; background: var(--yellow); border-radius: 99px; animation: auslide 1.2s ease-in-out infinite alternate; }
+    #appupd.working .bar { display: block; }
+    #appupd.working #aunow { display: none !important; }
+    @keyframes auslide { from { transform: translateX(-60%); } to { transform: translateX(210%); } }
     #subpick .box { background: var(--tvp); border: 1px solid var(--line); border-radius: 18px; padding: 20px; width: min(520px, 100%); max-height: 90vh; overflow-y: auto; }
     #subpick h2 { margin: 0 0 6px; } #subpick .hint { color: var(--sub); font-size: 14px; }
     #subpick button.dev { display: block; width: 100%; text-align: left; margin: 10px 0; background: var(--tvp-a); border: 1px solid var(--line);
@@ -504,6 +517,8 @@
 
   <div id="vizpick" class="subpick"><div class="box"><h2>Visualizer</h2><div class="hint">Pictures that dance to the music, instead of the video.</div>
     <div id="vizlist"></div><button class="x" id="vizclose">Close</button></div></div>
+  <div id="appupd" role="dialog" aria-labelledby="auhead"><div class="box"><h2 id="auhead"><i data-ic="download"></i><span>TV app update</span></h2>
+    <p id="aumsg"></p><div class="bar"><i></i></div><div class="btns"><button id="aunow">Update now</button><button id="aulater">Later</button></div></div></div>
   <div id="subpick"><div class="box"><h2>Subtitles</h2><div class="hint" id="subhint"></div>
     <div id="sublist"></div><button class="x" id="subclose">Close</button></div></div>
   <div id="note" aria-live="polite"></div>

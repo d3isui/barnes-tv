@@ -51,7 +51,8 @@ function drawHealth() {
     h264_videotoolbox: "Apple", h264_v4l2m2m: "V4L2" }[enc.using] || enc.using || "";
   el.innerHTML = `<div class="hl" title="Jellyfin"><span class="dot ${STATUS.configured ? "on" : "warn"}"></span><b>${STATUS.configured ? "Jellyfin connected" : "Jellyfin not set up"}</b></div>
     <div class="hl" title="Channels streaming right now"><span class="dot ${live ? "live" : ""}"></span><b>${live ? `${live} channel${live > 1 ? "s" : ""} streaming` : "Nothing streaming"}</b></div>
-    ${encName ? `<div class="hl" title="Video encoder${enc.problem ? ": " + esc(enc.problem) : ""}"><span class="dot ${enc.problem ? "warn" : "on"}"></span><b>${esc(encName)}</b></div>` : ""}`;
+    ${encName ? `<div class="hl" title="Video encoder${enc.problem ? ": " + esc(enc.problem) : ""}"><span class="dot ${enc.problem ? "warn" : "on"}"></span><b>${esc(encName)}</b></div>` : ""}
+    ${STATUS.update && STATUS.update.available ? `<a class="hl upnote" href="#/settings/updates">${ic("download")}<b>Version ${esc(STATUS.update.latest)} is ready</b></a>` : ""}`;
 }
 
 function unlockTok() {
@@ -2187,7 +2188,7 @@ function profileDialog(p, d, chans) {
   $("#pd-name", wrap).focus();
 }
 
-async function showSettings() {
+async function showSettings(arg) {
   const [s, st] = await Promise.all([api("GET", "settings"), loadStatus()]);
   const enc = [["libx264", "CPU (libx264) — works everywhere"], ["h264_nvenc", "NVIDIA (NVENC) — Windows / Linux"],
     ["h264_vaapi", "AMD or Intel graphics — Linux (VAAPI)"], ["h264_amf", "AMD (AMF) — Windows"], ["h264_qsv", "Intel Quick Sync (QSV)"],
@@ -2306,6 +2307,22 @@ async function showSettings() {
     </div>
     <h3>Backups on this server</h3>
     <div id="bk_list" class="sub">Loading…</div></div>
+  <div class="card" id="updates"><h2>${ic("download")} Updates</h2>
+    <div id="up_state" class="sub">Loading…</div>
+    <div class="form" style="margin-top:14px">
+      <label class="f">When there's a new version<select id="update_mode">${[["notify", "Tell me; I'll install it"], ["auto", "Install it by itself"], ["off", "Don't check"]]
+        .map(([v, l]) => `<option value="${v}" ${(s.update_mode || "notify") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="f up_auto">Install at<select id="update_hour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${+(s.update_hour ?? 4) === h ? "selected" : ""}>${
+        new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</option>`).join("")}</select></label>
+      <label class="f wide">Get updates from (GitHub owner/repo; leave empty for the official releases)<input type="text" id="update_repo" value="${esc(s.update_repo || "")}" placeholder="d3isui/barnes-tv"></label>
+    </div>
+    <p class="sub up_auto">Updates install at that hour once nobody is watching, then the server restarts (about 10 seconds). A backup of your settings is made first,
+      and <b>Roll back</b> puts the previous version back.</p>
+    <h3>${ic("tv")} TV app</h3>
+    <div id="up_tv" class="sub">Loading…</div>
+    <label class="check"><input type="checkbox" id="tvapp_prompt" ${s.tvapp_prompt !== false ? "checked" : ""}> Offer the newer app on the TVs (the TV asks before installing)</label>
+    <label class="check"><input type="checkbox" id="tvapp_rebuild" ${s.tvapp_rebuild !== false ? "checked" : ""}> Rebuild the app on this computer after an update brings a new version</label>
+  </div>
   <div class="card"><h2>🧹 Maintenance</h2>
     <div class="row"><button class="btn danger" id="restart_server">↻ Restart server</button>
       <span class="sub" style="flex:1;min-width:260px">Stops every channel, stream and Chromecast connection and starts the server fresh, like closing and reopening it.
@@ -2321,8 +2338,9 @@ async function showSettings() {
     "library_refresh_hours", "idle_timeout_seconds", "resolution", "framerate", "video_encoder", "encoder_preset", "video_bitrate_kbps",
     "audio_bitrate_kbps", "vaapi_device", "deinterlace", "tonemap_hdr", "media_access", "ffmpeg_path", "font_path", "font_bold_path", "cjk_font_path",
     "cast_hosts", "cast_hls_format", "cast_watchdog", "map_api_key", "lock_enabled", "lock_unlock_minutes", "lock_hide_in_jellyfin",
-    "skip_mode", "skip_limit", "skip_hours", "skip_per_profile", "backup_auto", "backup_keep", "backup_folder"];
-  const nums = new Set(["backup_keep", "skip_limit", "skip_hours", "lock_unlock_minutes", "schedule_days", "epg_hours", "library_refresh_hours", "idle_timeout_seconds", "framerate", "video_bitrate_kbps", "audio_bitrate_kbps"]);
+    "skip_mode", "skip_limit", "skip_hours", "skip_per_profile", "backup_auto", "backup_keep", "backup_folder",
+    "update_mode", "update_hour", "update_repo", "tvapp_prompt", "tvapp_rebuild"];
+  const nums = new Set(["update_hour", "backup_keep", "skip_limit", "skip_hours", "lock_unlock_minutes", "schedule_days", "epg_hours", "library_refresh_hours", "idle_timeout_seconds", "framerate", "video_bitrate_kbps", "audio_bitrate_kbps"]);
   const skipFields = () => $$(".skiplim").forEach((el) => (el.style.display = $("#skip_mode").value === "limited" ? "" : "none"));
   $("#skip_mode").onchange = skipFields; skipFields();
   const collect = () => {
@@ -2343,6 +2361,10 @@ async function showSettings() {
   };
   $("#test").onclick = test;
   $("#restart_server").onclick = () => restartServer();
+  const upAuto = () => $$(".up_auto").forEach((el) => (el.style.display = $("#update_mode").value === "auto" ? "" : "none"));
+  $("#update_mode").addEventListener("change", upAuto); upAuto();
+  drawUpdates();
+  if (arg === "updates") setTimeout(() => $("#updates").scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   wireBackups();
   wireEncoders(enc);
   // ---- YouTube
@@ -2390,6 +2412,80 @@ async function showSettings() {
     } catch (e) { toast(e.message, true); }
   };
   if (st?.configured) test();
+}
+
+// --------------------------------------------------------------------------- updates
+// release notes are plain text / light markdown: show them as text, with headings and bullets kept readable
+const notesHtml = (md) => esc(md || "").replace(/^#{1,6}\s*(.+)$/gm, "<b>$1</b>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+  .replace(/^\s*[-*]\s+/gm, "• ").replace(/\n/g, "<br>");
+async function drawUpdates(u) {
+  if (!$("#up_state")) return;
+  try { u = u || await api("GET", "update"); } catch (e) { $("#up_state").textContent = e.message; return; }
+  const lt = u.latest;
+  let h = `<div class="kv"><span>This server</span><b>Version ${esc(u.version)}</b>
+    <span>Newest release</span><b>${lt ? `Version ${esc(lt.version)}${lt.published ? ` <span class="sub">(${esc(new Date(lt.published).toLocaleDateString())})</span>` : ""}` : "—"}</b>
+    <span>Last checked</span><span>${u.checked ? fmtWhen(u.checked) : "never"}</span></div>`;
+  if (u.error) h += `<p style="color:var(--red)">⚠ ${esc(u.error)}</p>`;
+  if (u.busy) h += `<p><span class="spin"></span> ${esc(u.progress || (u.busy[0].toUpperCase() + u.busy.slice(1) + "…"))}</p>`;
+  else if (u.available) h += `<div class="card" style="margin-top:12px;background:var(--panel2);box-shadow:none">
+      <h3 style="margin-top:0">What's new in ${esc(lt.version)}</h3><div class="sub" style="max-height:260px;overflow:auto">${notesHtml(lt.notes) || "No notes."}</div>
+      ${lt.page ? `<p class="sub"><a href="${esc(lt.page)}" target="_blank" rel="noopener">Read it on GitHub</a></p>` : ""}</div>`;
+  else if (lt) h += `<p>✅ You're on the newest version.</p>`;
+  h += `<div class="row" style="margin-top:12px;gap:8px">
+    ${u.available && !u.busy ? `<button class="btn primary" id="up_install">${ic("download")} Install ${esc(lt.version)} now</button>` : ""}
+    <button class="btn" id="up_check" ${u.busy ? "disabled" : ""}>${ic("refresh")} Check now</button>
+    ${u.rollback && !u.busy ? `<button class="btn" id="up_rollback" title="Put back the version that was running before the last update">${ic("arrowleft")} Roll back to ${esc(u.rollback.version)}</button>` : ""}</div>`;
+  if (u.git) h += `<p class="sub">This copy is a git checkout: installing runs <code>git pull</code>.</p>`;
+  $("#up_state").innerHTML = h;
+  const t = u.tvapp || {};
+  let tv = `<div class="kv"><span>Built app on this server</span><b>${t.apk ? `Version ${esc(t.apk.name)} <span class="sub">(build ${t.apk.code})</span>` : "Not built yet"}</b>
+    <span>App in this version's source</span><b>${t.source ? `Version ${esc(t.source.name)} <span class="sub">(build ${t.source.code})</span>` : "—"}</b></div>`;
+  if (t.building) tv += `<p><span class="spin"></span> Building the TV app… (a minute or two)</p>`;
+  else if (t.build_error) tv += `<p style="color:var(--red)">⚠ ${esc(t.build_error)}</p>`;
+  if (!t.apk && !t.building) tv += `<p>No TV app has been built on this server yet. The <a href="/app" target="_blank">TV app page</a> explains how;
+    once it's built, this server keeps it up to date${t.can_build ? "" : " when this computer has the build tools"}.</p>`;
+  if (t.outdated && !t.building) tv += t.can_build
+    ? `<p>The source has a newer app than the one built here.</p>`
+    : `<p>The source has a newer app than the one built here, but this computer can't build it: it needs ${esc(t.missing.join("; "))}.
+       Build it with <code>bash android-tv/get-tools-and-build.sh --brand http://localhost:${location.port || 8420}</code> (Linux/macOS) or Android Studio,
+       and the TVs offer it from then on.</p>`;
+  tv += `<div class="row" style="gap:8px;margin:8px 0">${t.can_build && !t.building ? `<button class="btn" id="up_build">${ic("refresh")} Rebuild the TV app now</button>` : ""}
+    <a class="btn" href="/app" target="_blank">${ic("tv")} TV app page</a></div>
+    <p class="sub">TVs running app 1.5 or newer offer the update by themselves (Android asks to confirm). Older apps are told to install it once from
+    <code>${esc(location.host)}/app.apk</code>.</p>`;
+  $("#up_tv").innerHTML = tv;
+  const again = () => setTimeout(() => drawUpdates(), 1500);
+  if (u.busy || t.building) again();
+  if ($("#up_check")) $("#up_check").onclick = async () => { $("#up_check").disabled = true; try { drawUpdates(await api("POST", "update/check")); loadStatus(); } catch (e) { toast(e.message, true); } };
+  if ($("#up_install")) $("#up_install").onclick = () => installUpdate(lt.version);
+  if ($("#up_rollback")) $("#up_rollback").onclick = async () => {
+    if (!confirm(`Go back to version ${u.rollback.version}? The server restarts (about 10 seconds).`)) return;
+    const before = (await api("GET", "status")).started;
+    try { await api("POST", "update/rollback"); } catch (e) { return toast(e.message, true); }
+    waitForRestart(before, `Going back to version ${u.rollback.version}…`);
+  };
+  if ($("#up_build")) $("#up_build").onclick = async () => { try { await api("POST", "update/tvapp-build"); drawUpdates(); } catch (e) { toast(e.message, true); } };
+}
+async function installUpdate(ver) {
+  if (!confirm(`Install version ${ver} now? Your settings are backed up first, then the server restarts (about 10 seconds), and anyone watching sees a short interruption.`)) return;
+  const before = (await api("GET", "status")).started;
+  try { await api("POST", "update/install"); } catch (e) { return toast(e.message, true); }
+  const ov = document.createElement("div");
+  ov.style.cssText = "position:fixed;inset:0;background:#000c;display:grid;place-items:center;z-index:80;color:#fff;font-size:20px;text-align:center;padding:20px";
+  ov.innerHTML = `<div><div style="font-size:48px">⬇</div><div id="up_msg">Updating to version ${esc(ver)}…</div></div>`;
+  document.body.appendChild(ov);
+  const t0 = Date.now();
+  while (Date.now() - t0 < 15 * 60000) {
+    await new Promise((r) => setTimeout(r, 1200));
+    let u;
+    try { u = await api("GET", "update"); } catch { break; }           // the server is restarting
+    if (u.started && u.started !== before) break;
+    if (u.busy) { $("#up_msg").textContent = u.progress || "Updating…"; continue; }
+    if (u.error) { ov.remove(); toast(u.error, true); return drawUpdates(u); }
+    if ((u.last_install || {}).to === ver) break;
+  }
+  ov.remove();
+  waitForRestart(before, `Restarting with version ${ver}…`);
 }
 
 async function restartServer() {
