@@ -2440,22 +2440,25 @@ async function drawUpdates(u) {
   const t = u.tvapp || {};
   let tv = `<div class="kv"><span>Built app on this server</span><b>${t.apk ? `Version ${esc(t.apk.name)} <span class="sub">(build ${t.apk.code})</span>` : "Not built yet"}</b>
     <span>App in this version's source</span><b>${t.source ? `Version ${esc(t.source.name)} <span class="sub">(build ${t.source.code})</span>` : "—"}</b></div>`;
+  if (t.jdk) tv += `<p class="sub">Java: <code>${esc(t.jdk)}</code></p>`;
+  if (t.getting_tools) tv += `<p><span class="spin"></span> Downloading the build tools (about 90 MB, checked against known checksums)…</p>`;
   if (t.building) tv += `<p><span class="spin"></span> Building the TV app… (a minute or two)</p>`;
   else if (t.build_error) tv += `<p style="color:var(--red)">⚠ ${esc(t.build_error)}</p>`;
   if (!t.apk && !t.building) tv += `<p>No TV app has been built on this server yet. The <a href="/app" target="_blank">TV app page</a> explains how;
     once it's built, this server keeps it up to date${t.can_build ? "" : " when this computer has the build tools"}.</p>`;
   if (t.outdated && !t.building) tv += t.can_build
     ? `<p>The source has a newer app than the one built here.</p>`
-    : `<p>The source has a newer app than the one built here, but this computer can't build it: it needs ${esc(t.missing.join("; "))}.
-       Build it with <code>bash android-tv/get-tools-and-build.sh --brand http://localhost:${location.port || 8420}</code> (Linux/macOS) or Android Studio,
-       and the TVs offer it from then on.</p>`;
+    : `<p>The source has a newer app than the one built here, but this computer can't build it yet.</p>`;
+  if (!t.can_build && !t.getting_tools) tv += `<p class="sub">To build the app here, this computer needs:</p><ul class="sub">${t.missing.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>`;
   tv += `<div class="row" style="gap:8px;margin:8px 0">${t.can_build && !t.building ? `<button class="btn" id="up_build">${ic("refresh")} Rebuild the TV app now</button>` : ""}
+    ${t.tools_missing && !t.getting_tools ? `<button class="btn" id="up_tools">${ic("download")} Download the build tools</button>` : ""}
     <a class="btn" href="/app" target="_blank">${ic("tv")} TV app page</a></div>
     <p class="sub">TVs running app 1.5 or newer offer the update by themselves (Android asks to confirm). Older apps are told to install it once from
     <code>${esc(location.host)}/app.apk</code>.</p>`;
   $("#up_tv").innerHTML = tv;
   const again = () => setTimeout(() => drawUpdates(), 1500);
-  if (u.busy || t.building) again();
+  if (u.busy || t.building || t.getting_tools) again();
+  if ($("#up_tools")) $("#up_tools").onclick = async () => { try { await api("POST", "update/tvapp-tools"); drawUpdates(); } catch (e) { toast(e.message, true); } };
   if ($("#up_check")) $("#up_check").onclick = async () => { $("#up_check").disabled = true; try { drawUpdates(await api("POST", "update/check")); loadStatus(); } catch (e) { toast(e.message, true); } };
   if ($("#up_install")) $("#up_install").onclick = () => installUpdate(lt.version);
   if ($("#up_rollback")) $("#up_rollback").onclick = async () => {

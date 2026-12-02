@@ -11,6 +11,7 @@ Needs Java 11+ and these files (paths via environment variables or the defaults 
     python build.py --brand tv-app-branding.zip       your name, icon and banner (Appearance -> Branding ->
     python build.py --brand http://server:8420        "TV app branding kit", or straight from your server)
     python build.py --brand kit.zip --apply           also write that branding into res/ (for Android Studio builds)
+    python build.py --get-tools                       download the build tools (any OS; checked against known checksums)
 
 Without --brand, a kit in android-tv/branding/ (folder) or android-tv/branding.zip is used if there is one.
 """
@@ -29,11 +30,49 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "web" / "app" / "BarnesTV.apk"
-TOOLS = Path(os.environ.get("BTV_TOOLS", "/tmp/atv/tools"))
-ANDROID_JAR = os.environ.get("ANDROID_JAR", "/tmp/atv/ap/android-28/android.jar")
-DX_JAR = os.environ.get("DX_JAR", str(next(TOOLS.glob("d2j/*/lib/dx-*.jar"), "")))
+TOOLS = Path(os.environ.get("BTV_TOOLS") or Path.home() / ".cache" / "barnes-tv-tools")
+ANDROID_JAR = os.environ.get("ANDROID_JAR") or str(TOOLS / "ap" / "android-28" / "android.jar")
+DX_JAR = os.environ.get("DX_JAR") or str(next(TOOLS.glob("d2j/*/lib/dx-*.jar"), ""))
 APKTOOL_JAR = os.environ.get("APKTOOL_JAR", str(TOOLS / "apktool.jar"))
 SIGNER_JAR = os.environ.get("SIGNER_JAR", str(TOOLS / "signer.jar"))
+
+
+# the build tools, where they go under TOOLS, and their SHA-256 (a download that doesn't match is thrown away)
+TOOL_FILES = [
+    ("https://raw.githubusercontent.com/Sable/android-platforms/master/android-28/android.jar", "ap/android-28/android.jar",
+     "d20853d289a5161d9cf1c1268d7923076487d4fa68c970b0733e2d5a0ccfc3c5"),
+    ("https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar", "apktool.jar",
+     "c0350abbab5314248dfe2ee0c907def4edd14f6faef1f5d372d3d4abd28f0431"),
+    ("https://github.com/patrickfav/uber-apk-signer/releases/download/v1.3.0/uber-apk-signer-1.3.0.jar", "signer.jar",
+     "e1299fd6fcf4da527dd53735b56127e8ea922a321128123b9c32d619bba1d835"),
+    ("https://github.com/pxb1988/dex2jar/releases/download/v2.4/dex-tools-v2.4.zip", "dex-tools.zip",
+     "ee7c45eb3c1d2474a6145d8d447e651a736a22d9664b6d3d3be5a5a817dda23a"),
+]
+
+
+def get_tools():
+    """Download the build tools into TOOLS (once): the same files get-tools-and-build.sh fetches, but from Python, so
+    it works on Windows too. Each file is checked against its known SHA-256 before it's kept."""
+    import hashlib
+    TOOLS.mkdir(parents=True, exist_ok=True)
+    for url, rel, sha in TOOL_FILES:
+        dest = TOOLS / rel
+        if dest.is_file() and hashlib.sha256(dest.read_bytes()).hexdigest() == sha:
+            print("+ have", rel)
+            continue
+        print("+ downloading", url)
+        data = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "barnes-tv-build"}), timeout=300).read()
+        got = hashlib.sha256(data).hexdigest()
+        if got != sha:
+            sys.exit(f"{rel}: the download doesn't match its checksum (got {got}); not using it")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+    dx = "dex-tools-v2.4/lib/dx-30.0.2.jar"
+    if not (TOOLS / "d2j" / dx).is_file():
+        with zipfile.ZipFile(TOOLS / "dex-tools.zip") as z:
+            (TOOLS / "d2j" / dx).parent.mkdir(parents=True, exist_ok=True)
+            (TOOLS / "d2j" / dx).write_bytes(z.read(dx))
+    print("build tools ready in", TOOLS)
 
 
 def run(cmd, **kw):
@@ -128,7 +167,11 @@ def main():
     ap.add_argument("--brand", help="branding kit: .zip, folder, or your server's address")
     ap.add_argument("--apply", action="store_true", help="also save the branding into res/ (for Android Studio)")
     ap.add_argument("--keystore-only", action="store_true", help="just create the signing key (for Android Studio)")
+    ap.add_argument("--get-tools", action="store_true", help="download the build tools (any OS)")
     args = ap.parse_args()
+    if args.get_tools:
+        get_tools()
+        return
     if args.keystore_only:
         print("signing key:", HERE / signing_key()["storeFile"])
         return

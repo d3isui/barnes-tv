@@ -509,6 +509,8 @@ class Handler(BaseHTTPRequestHandler):
             log.info("roll back requested from %s", self.client_address[0])
             res = app.updater.rollback()
             return self.json(res, 200 if res.get("ok") else 409)
+        if path == "update/tvapp-tools" and method == "POST":
+            return self.json(app.updater.get_tools())
         if path == "update/tvapp-build" and method == "POST":
             res = app.updater.maybe_rebuild_tvapp(force=True)
             return self.json(res, 200 if res.get("ok") else 409)

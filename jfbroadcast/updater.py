@@ -128,23 +128,116 @@ def source_app_version(root=ROOT):
         return None
 
 
+def _jdk_bins():
+    """Folders that may hold a JDK's javac, best first. The server's own PATH comes first, but it's the PATH from when
+    the server started (installing a JDK later doesn't change it until the server is started fresh), so on Windows the
+    current PATH and JAVA_HOME are also read from the registry, and the usual install folders are searched."""
+    seen, out = set(), []
+
+    def add(d):
+        if d:
+            d = str(d).strip().strip('"')
+            k = os.path.normcase(os.path.abspath(d)) if d else ""
+            if k and k not in seen:
+                seen.add(k)
+                out.append(Path(d))
+
+    exe = "javac.exe" if os.name == "nt" else "javac"
+    w = shutil.which("javac")
+    if w:
+        add(Path(w).resolve().parent)
+    if os.environ.get("JAVA_HOME"):
+        add(Path(os.environ["JAVA_HOME"]) / "bin")
+    if os.name == "nt":
+        try:
+            import winreg
+            for hive, key in ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+                              (winreg.HKEY_CURRENT_USER, "Environment")):
+                try:
+                    with winreg.OpenKey(hive, key) as k:
+                        for name in ("JAVA_HOME", "Path"):
+                            try:
+                                val = os.path.expandvars(winreg.QueryValueEx(k, name)[0])
+                            except OSError:
+                                continue
+                            if name == "JAVA_HOME":
+                                add(Path(val) / "bin")
+                            else:
+                                for part in val.split(";"):
+                                    if part and (Path(part) / exe).is_file():
+                                        add(part)
+                except OSError:
+                    pass
+            for base in (r"SOFTWARE\JavaSoft\JDK", r"SOFTWARE\Eclipse Adoptium\JDK", r"SOFTWARE\Microsoft\JDK"):
+                try:
+                    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base) as k:
+                        for i in range(winreg.QueryInfoKey(k)[0]):
+                            sub = winreg.EnumKey(k, i)
+                            for leaf in (sub, sub + r"\hotspot\MSI"):
+                                try:
+                                    with winreg.OpenKey(k, leaf) as kk:
+                                        for name in ("JavaHome", "Path"):
+                                            try:
+                                                add(Path(winreg.QueryValueEx(kk, name)[0]) / "bin")
+                                            except OSError:
+                                                pass
+                                except OSError:
+                                    pass
+                except OSError:
+                    pass
+        except ImportError:
+            pass
+        roots = [os.environ.get(v) for v in ("ProgramFiles", "ProgramW6432", "LOCALAPPDATA")] + [r"C:\Program Files"]
+        pats = ["Java/jdk*", "Eclipse Adoptium/jdk*", "Microsoft/jdk*", "Zulu/zulu*", "Amazon Corretto/jdk*", "BellSoft/LibericaJDK*",
+                "Programs/Eclipse Adoptium/jdk*", "Programs/Java/jdk*"]
+        cands = [d for r in roots if r for pat in pats for d in Path(r).glob(pat)]
+    elif sys.platform == "darwin":
+        cands = list(Path("/Library/Java/JavaVirtualMachines").glob("*/Contents/Home"))
+    else:
+        cands = list(Path("/usr/lib/jvm").glob("*"))
+    for d in sorted(cands, key=lambda d: vtuple(d.name), reverse=True):        # newest first
+        add(d / "bin")
+    return [d for d in out if (d / exe).is_file()]
+
+
+def find_jdk():
+    """The bin folder of a JDK (javac and java), or None."""
+    exe = ".exe" if os.name == "nt" else ""
+    for d in _jdk_bins():
+        if (d / ("java" + exe)).is_file():
+            return d
+    return None
+
+
+def tools_dir():
+    return Path(os.environ.get("BTV_TOOLS") or Path.home() / ".cache" / "barnes-tv-tools")
+
+
+def signing_key_here(root=ROOT):
+    a = root / "android-tv"
+    return (a / "keystore.properties").is_file() or (a / "barnes-tv.keystore").is_file()
+
+
 def build_tools(root=ROOT):
-    """What a TV app build needs on this computer: (env, missing[]). Same tools as android-tv/get-tools-and-build.sh."""
+    """What a TV app build needs on this computer: (env, missing[], jdk folder, tools missing?)."""
     missing = []
-    for tool in ("javac", "java"):
-        if not shutil.which(tool):
-            missing.append(f"Java JDK ({tool})")
-    if not (root / "android-tv" / "keystore.properties").is_file():
-        missing.append("your signing key (android-tv/keystore.properties, made by your first build)")
-    t = Path(os.environ.get("BTV_TOOLS") or Path.home() / ".cache" / "barnes-tv-tools")
+    jdk = find_jdk()
+    if not jdk:
+        missing.append("a Java JDK (javac): install one, e.g. from adoptium.net")
+    if not signing_key_here(root):
+        missing.append("the app's signing key: copy android-tv/keystore.properties and its .keystore file from the computer "
+                       "where you built the app (a new key can't update the app already on your TVs)")
+    t = tools_dir()
     jar = Path(os.environ.get("ANDROID_JAR") or t / "ap" / "android-28" / "android.jar")
     dx = next(t.glob("d2j/*/lib/dx-*.jar"), None)
-    for label, p in (("android.jar", jar), ("apktool.jar", t / "apktool.jar"), ("signer.jar", t / "signer.jar"), ("dx.jar", dx)):
-        if not p or not Path(p).is_file():
-            missing.append(f"the build tools ({label} in {t})")
-            break
+    tools_missing = not all(p and Path(p).is_file() for p in (jar, t / "apktool.jar", t / "signer.jar", dx))
+    if tools_missing:
+        missing.append(f"the build tools (Download the build tools fetches them into {t})")
     env = dict(os.environ, BTV_TOOLS=str(t), ANDROID_JAR=str(jar))
-    return env, missing
+    if jdk:
+        env["PATH"] = str(jdk) + os.pathsep + env.get("PATH", "")
+        env["JAVA_HOME"] = str(jdk.parent)
+    return env, missing, jdk, tools_missing
 
 
 def _put(dest, data, pending):
@@ -194,6 +287,7 @@ class Updater:
         self.busy = ""              # "checking" | "installing" | "rolling back" | ""
         self.progress = ""
         self.building = False
+        self.getting_tools = False
         self.build_error = ""
         self.state = self._load()
         self._announce_install()
@@ -274,7 +368,7 @@ class Updater:
         rb = self.rollback_info()
         apk = WEB_APK.is_file() and apk_version(WEB_APK)
         src = source_app_version()
-        env, missing = build_tools()
+        env, missing, jdk, tools_missing = build_tools()
         return {
             "version": __version__, "latest": lt or None, "available": bool(self.available()),
             "checked": self.state.get("checked"), "error": self.state.get("error") or "",
@@ -284,6 +378,7 @@ class Updater:
             "tvapp": {"apk": {"code": apk[0], "name": apk[1]} if apk else None,
                       "source": {"code": src[0], "name": src[1]} if src else None,
                       "can_build": not missing, "missing": missing, "building": self.building,
+                      "jdk": str(jdk) if jdk else None, "tools_missing": tools_missing, "getting_tools": self.getting_tools,
                       "build_error": self.build_error, "outdated": bool(apk and src and src[0] > apk[0]),
                       "rebuild": self.settings.get("tvapp_rebuild", True) is not False,
                       "prompt": self.settings.get("tvapp_prompt", True) is not False},
@@ -551,7 +646,7 @@ class Updater:
                 return {"ok": False}
             if self.state.get("build_failed_for") == src[0]:       # don't retry a failing build every ten minutes
                 return {"ok": False}
-        env, missing = build_tools()
+        env, missing, _jdk, _t = build_tools()
         if missing:
             return {"ok": False, "error": "This computer can't build the TV app: it needs " + "; ".join(missing) + "."}
         self.building = True
@@ -582,6 +677,32 @@ class Updater:
         finally:
             self.building = False
             self._save()
+
+    def get_tools(self):
+        """Download the TV app's build tools (android-tv/build.py --get-tools), checked against known checksums."""
+        if self.getting_tools:
+            return {"ok": False, "error": "Already downloading."}
+        self.getting_tools = True
+        self.build_error = ""
+
+        def go():
+            try:
+                env = dict(os.environ, BTV_TOOLS=str(tools_dir()))
+                r = subprocess.run([sys.executable, str(ROOT / "android-tv" / "build.py"), "--get-tools"], cwd=ROOT / "android-tv",
+                                   env=env, capture_output=True, text=True, timeout=1800)
+                if r.returncode != 0:
+                    raise RuntimeError(((r.stderr or r.stdout).strip().splitlines() or ["failed"])[-1])
+                log.info("downloaded the TV app build tools into %s", tools_dir())
+                self.state.pop("build_failed_for", None)
+                self._save()
+                self.maybe_rebuild_tvapp()          # if an update is already waiting, build it now
+            except Exception as e:
+                self.build_error = f"Couldn't download the build tools: {e}"
+                log.warning("%s", self.build_error)
+            finally:
+                self.getting_tools = False
+        threading.Thread(target=go, daemon=True, name="tvapp-tools").start()
+        return {"ok": True, "started": True}
 
     def tvapp_latest(self):
         if not WEB_APK.is_file():

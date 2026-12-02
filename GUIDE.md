@@ -997,7 +997,17 @@ install **Downloader** from the TV's Play Store, allow it to install apps, and t
 
 **Building the app file:** the app's source is in `android-tv/`. Either open that folder in **Android Studio** and
 choose **Build → Build APK(s)**, or on Linux/macOS with a Java JDK installed run
-`bash android-tv/get-tools-and-build.sh` (it downloads the build tools once and writes `web/app/BarnesTV.apk`). Copy
+`bash android-tv/get-tools-and-build.sh` (it downloads the build tools once and writes `web/app/BarnesTV.apk`).
+On Windows (or anywhere), with a Java JDK installed:
+
+```
+python android-tv\build.py --get-tools
+python android-tv\build.py --brand http://localhost:8420
+```
+
+The first line downloads the build tools once and checks each against its known checksum. The second builds the app
+with your station's branding. Or let the server do both: **Settings → Updates → Download the build tools**, then
+**Rebuild the TV app now**. Copy
 the result to `web/app/BarnesTV.apk` and the `/app` page offers it for download. The app has no third-party code:
 one Java file that finds the server and shows its TV page. It targets current Android (API 35), so Android doesn't
 warn that it was "built for an older version of Android", and it has an adaptive launcher icon (with a themed version
@@ -1370,10 +1380,18 @@ files yourself; then you're asked to update it yourself.
 
 **Settings → Updates → TV app** shows the version of the app built on this server and the version in the source.
 When an update brings a newer app, the server rebuilds `web/app/BarnesTV.apk` by itself, with your branding, if this
-computer can build it: that needs a Java JDK, the build tools that `android-tv/get-tools-and-build.sh` downloads (into
-`~/.cache/barnes-tv-tools`), and your signing key (`android-tv/keystore.properties`). In other words, once you've built
-the app here with that script, later versions build themselves. **Rebuild the TV app now** does it on demand. On a
-computer that can't build it, the card says what's missing; build it as before and the TVs pick it up.
+computer can build it. The card lists anything missing:
+
+- **A Java JDK.** Any current one works (17, 21, 25, 27…), from adoptium.net, Oracle or Microsoft. The server finds it
+  even if you installed it while the server was running: besides its own PATH, it checks JAVA_HOME, the current PATH
+  in the Windows registry and the usual install folders. The card shows which one it found.
+- **The build tools.** **Download the build tools** fetches them (about 90 MB, once) into `.cache\barnes-tv-tools` in
+  the home folder of the account the server runs as. Each file is checked against its known checksum.
+- **The app's signing key.** `android-tv/keystore.properties` and its `.keystore` file, or `android-tv/barnes-tv.keystore`
+  from older versions. An app signed with a different key won't install over the one on your TVs, so if you built the app
+  on another computer, copy those files from there.
+
+**Rebuild the TV app now** builds it on demand. Once the card has nothing missing, later versions build themselves.
 
 The TVs then offer the new app (see [TV app updates](#tv-app-for-google-tv-and-android-tv)). Untick **Offer the newer
 app on the TVs** to stop that.
