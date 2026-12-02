@@ -221,6 +221,24 @@ function repaint() {
   video.style.visibility = "hidden"; void video.offsetHeight;
   requestAnimationFrame(() => { video.style.visibility = ""; video.style.transform = video.style.transform ? "" : "translateZ(0)"; });
 }
+// In the app, give the video a nudge to redraw whenever something that sat over it goes away (the info bar, the guide,
+// the volume, a picker): the web view has left a black picture behind after an overlay before, while the video kept
+// decoding, so no watchdog can see it. The nudge is invisible.
+function nudgeVideo() { video.style.transform = video.style.transform ? "" : "translateZ(0)"; }
+if (APP) {
+  const seen = new WeakMap();
+  const mo = new MutationObserver((muts) => {
+    for (const m of muts) {
+      const el = m.target, wasOn = seen.get(el), isOn = el.classList.contains("on");
+      seen.set(el, isOn);
+      if (wasOn && !isOn && !dark) { setTimeout(nudgeVideo, 420); setTimeout(nudgeVideo, 1200); }
+    }
+  });
+  ["#banner", "#guide", "#vol", "#castpick", "#subpick", "#vizpick", "#numpad", "#who", "#lock"].forEach((q) => {
+    const el = $(q);
+    if (el) { seen.set(el, el.classList.contains("on")); mo.observe(el, { attributes: true, attributeFilter: ["class"] }); }
+  });
+}
 function watchPicture() {
   clearTimeout(picWatch);
   const ch = channels[idx];
