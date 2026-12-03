@@ -12,8 +12,8 @@ android {
         applicationId "tv.bumperline.app"
         minSdk 21
         targetSdk 35          // current Android: no "built for an older version of Android" warning
-        versionCode 7
-        versionName "2.0"
+        versionCode 8
+        versionName "2.0.1"
     }
 
     sourceSets {

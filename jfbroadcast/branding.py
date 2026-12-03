@@ -88,12 +88,30 @@ def path(kind):
     return DEFAULT_FILES.get(kind)
 
 
+_default_stamps = {}
+
+
+def _default_stamp(kind):
+    """A fingerprint of the built-in artwork's contents, so a new default logo (from an update) counts as a change."""
+    f = DEFAULT_FILES.get(kind)
+    try:
+        st = f.stat()
+    except (OSError, AttributeError):
+        return "none"
+    key = (st.st_mtime_ns, st.st_size)
+    got = _default_stamps.get(kind)
+    if not got or got[0] != key:
+        got = _default_stamps[kind] = (key, hashlib.md5(f.read_bytes()).hexdigest()[:10])
+    return got[1]
+
+
 def version():
-    """Changes whenever the branding does (for cache-busting URLs and render caches)."""
+    """Changes whenever the branding does (for cache-busting URLs and render caches), including when an update
+    brings new default artwork."""
     parts = [name(), short(), color(), str(recolor())]
     for k in KINDS:
         p = custom(k)
-        parts.append(f"{k}:{p.stat().st_mtime if p else 0}")
+        parts.append(f"{k}:{p.stat().st_mtime}" if p else f"{k}:default:{_default_stamp(k)}")
     return hashlib.md5("|".join(parts).encode()).hexdigest()[:10]
 
 
