@@ -5,7 +5,7 @@
 
 # Barnes Television Broadcasting Service 📺
 
-**Turn your Jellyfin, Emby or Plex library into 24/7 cable TV.**
+**Turn your YouTube vids and Jellyfin/Emby/Plex library into 24/7 cable TV.**
 
 Barnes Television Broadcasting Service (BTBS) runs next to Jellyfin, Emby or Plex (or all three at once) and turns your
 movies and shows into real, always-on TV channels: Saturday morning cartoons, a sitcom channel, Japanese TV, a movie channel, whatever you like.
