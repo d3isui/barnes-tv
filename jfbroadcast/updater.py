@@ -482,6 +482,7 @@ class Updater:
             if time.localtime().tm_hour == hour % 24 and not self._anyone_watching():
                 log.info("installing the update to %s automatically", self.available()["version"])
                 self.install()
+                return                        # the TV app is built after the restart, by the new version
         self.maybe_rebuild_tvapp()
 
     def _anyone_watching(self):
@@ -714,6 +715,14 @@ class Updater:
         else:
             log.warning("pip install after the update failed: %s", (r.stderr or r.stdout)[-800:])
 
+    def _restart_pending(self):
+        """True when the files on disk are a newer version than the code running now (an update waiting to restart)."""
+        try:
+            m = re.search(r'__version__\s*=\s*"([^"]+)"', (ROOT / "jfbroadcast" / "__init__.py").read_text(encoding="utf-8"))
+            return bool(m) and m.group(1) != __version__
+        except OSError:
+            return False
+
     def _restart_soon(self):
         def go():
             time.sleep(1.5)
@@ -725,6 +734,10 @@ class Updater:
         """Rebuild web/app/Bumperline.apk when the app's source is newer than the built APK (or when asked)."""
         if self.building:
             return {"ok": False, "error": "Already building."}
+        if self._restart_pending():
+            # an update's files are in but this process is still the old version: the build would get the old
+            # version's branding (its artwork and caches), so leave it to the new version after the restart
+            return {"ok": False, "error": "Restarting with the update first; the TV app is built after that."}
         src = source_app_version()
         apk = WEB_APK.is_file() and apk_version(WEB_APK)
         if not force:
