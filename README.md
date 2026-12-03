@@ -146,6 +146,9 @@ Want it to start with Windows, survive power cuts, or reach your other devices t
 
 ## Credits
 
+The Bumperline logo's lettering uses [DT Risya](https://www.fontspace.com/dt-risya-font-f143103) by Dryy.type
+(freeware). The logo itself is an image in `web/brand`, so the font isn't bundled.
+
 The bundled fonts in `web/fonts` are under the SIL Open Font License, except Luckiest Guy (Apache-2.0); the licence
 files are in `web/fonts/licenses`: M PLUS Rounded 1c, DSEG, Inter, Bebas Neue, Orbitron, Rajdhani, Audiowide, Monoton,
 VT323, Share Tech Mono, Press Start 2P, DotGothic16, Limelight, Poiret One, Josefin Sans, Atomic Age, Shrikhand,
