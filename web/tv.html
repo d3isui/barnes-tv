@@ -25,7 +25,10 @@
     video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
     canvas#noise { position: fixed; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .25s; pointer-events: none; image-rendering: pixelated; }
     canvas#noise.on { opacity: 1; }
-    #osd { position: fixed; top: calc(3vh + var(--safe-t)); right: 5vw; font: 700 clamp(28px, 6vh, 64px)/1 "Courier New", monospace; color: #4ade80;
+    /* the channel number, number entry and PINs: one typewriter face bundled with the server, so a TV (which has no
+       Courier New) shows the same digits as a computer */
+    @font-face { font-family: "TV Digits"; src: url("/fonts/CourierPrime-Bold.ttf"); font-weight: 100 900; font-display: block; }
+    #osd { position: fixed; top: calc(3vh + var(--safe-t)); right: 5vw; font: 700 clamp(28px, 6vh, 64px)/1 "TV Digits", "Courier New", monospace; color: #4ade80;
       text-shadow: 0 0 8px #16a34a, 2px 2px 0 #000; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 30; }
     #osd.on { opacity: 1; }
     #msg { position: fixed; top: 42%; left: 5vw; right: 5vw; text-align: center; font-size: clamp(16px, 3vh, 26px); color: #fca5a5; text-shadow: 0 2px 6px #000; display: none; z-index: 30; }
@@ -151,7 +154,7 @@
     .volrow input { flex: 1; accent-color: var(--yellow); height: 28px; }
     #numpad { display: none; }
     #numpad.on { display: block; }
-    #numdisp { text-align: center; font: 700 30px "Courier New", monospace; color: #4ade80; min-height: 40px; letter-spacing: .1em; }
+    #numdisp { text-align: center; font: 700 30px "TV Digits", "Courier New", monospace; color: #4ade80; min-height: 40px; letter-spacing: .1em; }
     .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .keys button { min-height: 56px; font-size: 24px; font-weight: 700; border-radius: 14px; border: 1px solid var(--line); background: var(--tvp); }
     .keys button:active { background: var(--tvhi); }
@@ -177,7 +180,7 @@
     #lock .lk { font-size: 54px; line-height: 1; }
     #lock img { height: 56px; max-width: 120px; object-fit: contain; margin: 0 auto; }
     #lock h2 { margin: 0; font-size: 22px; } #lock p { margin: 0; color: var(--sub); }
-    #pin { font: 700 34px "Courier New", monospace; letter-spacing: .35em; min-height: 44px; color: #fff; }
+    #pin { font: 700 34px "TV Digits", "Courier New", monospace; letter-spacing: .35em; min-height: 44px; color: #fff; }
     #pinmsg { min-height: 20px; color: #fca5a5; font-size: 14px; }
     #lock .keys button { min-height: 60px; }
     #lock .kids { border-radius: 14px; border: 1px solid #22c55e; background: #052e1a; color: #bbf7d0; padding: 12px; font-weight: 600; }
@@ -246,7 +249,7 @@
     .chk .tick { color: #86efac; font-weight: 700; font-size: 13px; }
     .chk.off { opacity: .5; } .chk.off .tick { color: #fca5a5; }
     .wmsg { color: #fca5a5; min-height: 20px; }
-    #wpin { font: 700 34px "Courier New", monospace; letter-spacing: .35em; min-height: 44px; }
+    #wpin { font: 700 34px "TV Digits", "Courier New", monospace; letter-spacing: .35em; min-height: 44px; }
     #who .wkeys { width: min(320px, 100%); }
     #who .wkeys button { min-height: 58px; }
     .profbtn { display: inline-flex; align-items: center; gap: 8px; border-radius: 99px !important; padding: 3px 12px 3px 3px !important;
@@ -297,7 +300,7 @@
     /* Without the blur, panels a theme made see-through (it was counting on the blur to hide the picture) would let the
        video show through the text. In the app every panel over the video gets a nearly solid base in the theme's own
        panel colour; the theme's sheen, borders and glows still sit on top of it. */
-    body.app #banner, body.app #guide, body.app #controls, body.app .np, body.app .volrow, body.app #vol, body.app #osd,
+    body.app #banner, body.app #guide, body.app #controls, body.app .np, body.app .volrow, body.app #vol,
     body.app #castpick .box, body.app #subpick .box, body.app #vizpick .box, body.app #note {
       background-color: color-mix(in srgb, var(--tvp) 96%, transparent) !important; }
     #note:not(.on) { display: none; }

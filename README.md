@@ -152,7 +152,8 @@ The Bumperline logo's lettering uses [DT Risya](https://www.fontspace.com/dt-ris
 The bundled fonts in `web/fonts` are under the SIL Open Font License, except Luckiest Guy (Apache-2.0); the licence
 files are in `web/fonts/licenses`: M PLUS Rounded 1c, DSEG, Inter, Bebas Neue, Orbitron, Rajdhani, Audiowide, Monoton,
 VT323, Share Tech Mono, Press Start 2P, DotGothic16, Limelight, Poiret One, Josefin Sans, Atomic Age, Shrikhand,
-Righteous, Fredoka, Rubik, Nunito, Outfit, Libre Franklin, Oswald, Playfair Display, Pacifico, Bungee and Luckiest Guy.
+Righteous, Fredoka, Rubik, Nunito, Outfit, Libre Franklin, Oswald, Playfair Display, Pacifico, Bungee, Courier Prime
+and Luckiest Guy.
 
 The browser player uses [mpegts.js](https://github.com/xqq/mpegts.js) (Apache-2.0), and the QR codes use
 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), both bundled in `web/vendor`. The US radar
