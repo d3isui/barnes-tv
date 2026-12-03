@@ -23,11 +23,11 @@ BRAND_DIR = Path(__file__).resolve().parent.parent / "web" / "brand"
 _brand_cache = {}
 
 
-BRAND_KIND = {"barnes-wordmark.png": "wordmark", "orbital-b.png": "mark", "wordmark": "wordmark", "mark": "mark"}
+BRAND_KIND = {"wordmark.png": "wordmark", "mark.png": "mark", "wordmark": "wordmark", "mark": "mark"}
 
 
 def brand_image(name, max_w, max_h, opacity=1.0, tint=None):
-    """The station artwork (Appearance -> Branding, else the Barnes logos), scaled to fit and optionally recoloured
+    """The station artwork (Appearance -> Branding, else the Bumperline logos), scaled to fit and optionally recoloured
     to the theme; None if missing."""
     from . import branding
     kind = BRAND_KIND.get(name, name)
@@ -501,7 +501,7 @@ def render_slate(fonts, out_dir: Path, W, H, kind, ch, next_entry=None, logo_pat
         img.alpha_composite(veil)
         tx.onto(img)
     tint = T.c.get("brand") if kind != "error" and isinstance(T.c.get("brand"), tuple) else None
-    mark = brand_image("orbital-b.png", 150 * s, 76 * s, 0.55 if not tint else 0.8, tint)
+    mark = brand_image("mark.png", 150 * s, 76 * s, 0.55 if not tint else 0.8, tint)
     if mark is not None:              # station bug in the corner of every slate
         img = img.convert("RGBA")
         img.alpha_composite(mark, (int(W - mark.width - 40 * s), int(H - mark.height - 32 * s)))
@@ -869,7 +869,7 @@ class GuideRenderer:
         s, c = self.s, self.T.c
         brand = c.get("brand")
         tint = brand if isinstance(brand, tuple) else None
-        mark = corner_logo(self.header, "barnes-wordmark.png", (330 * s, 112 * s), (330 * s, 112 * s), tint, tint or c["text"])
+        mark = corner_logo(self.header, "wordmark.png", (330 * s, 112 * s), (330 * s, 112 * s), tint, tint or c["text"])
         if mark is None:
             return None
         if self._trim[0] is not mark:

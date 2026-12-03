@@ -1,6 +1,6 @@
 @echo off
-rem Barnes Television Broadcasting System - Windows launcher. First run creates a private Python environment.
-title Barnes Television Broadcasting System
+rem Bumperline - Windows launcher. First run creates a private Python environment.
+title Bumperline
 cd /d "%~dp0"
 set PY=python
 where py >nul 2>nul

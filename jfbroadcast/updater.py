@@ -11,7 +11,7 @@ Server
   * a git checkout is updated with "git pull --ff-only" instead.
 
 TV app
-  * the server reads the version of web/app/BarnesTV.apk and of the app's source (android-tv/build.gradle);
+  * the server reads the version of web/app/Bumperline.apk and of the app's source (android-tv/build.gradle);
   * after an update brings newer app source, it rebuilds the APK by itself when this computer can (Java, the build
     tools from android-tv/get-tools-and-build.sh and your signing key are here), keeping your branding;
   * the TV app asks /api/tvapp/latest and offers to install the newer APK (Android always asks you to confirm).
@@ -37,7 +37,8 @@ from . import __version__
 log = logging.getLogger("update")
 
 ROOT = Path(__file__).resolve().parent.parent          # the install folder (broadcast.py lives here)
-DEFAULT_REPO = "d3isui/barnes-tv"
+DEFAULT_REPO = "d3isui/bumperline"
+OLD_REPO = "d3isui/barnes-tv"      # the project's name before the rename: used only while the new name isn't found
 CHECK_EVERY = 6 * 3600
 MAX_DOWNLOAD = 200 * 1024 * 1024
 # never written, replaced or deleted by an update (besides anything outside the release's own file list)
@@ -54,7 +55,7 @@ def newer(a, b):
 
 
 def _get(url, timeout=30, accept="application/vnd.github+json"):
-    req = urllib.request.Request(url, headers={"User-Agent": f"BarnesTV/{__version__}", "Accept": accept})
+    req = urllib.request.Request(url, headers={"User-Agent": f"Bumperline/{__version__}", "Accept": accept})
     return urllib.request.urlopen(req, timeout=timeout)
 
 
@@ -211,12 +212,21 @@ def find_jdk():
 
 
 def tools_dir():
-    return Path(os.environ.get("BTV_TOOLS") or Path.home() / ".cache" / "barnes-tv-tools")
+    env = os.environ.get("BUMPERLINE_TOOLS") or os.environ.get("BTV_TOOLS")
+    if env:
+        return Path(env)
+    new, old = Path.home() / ".cache" / "bumperline-tools", Path.home() / ".cache" / "barnes-tv-tools"
+    if old.is_dir() and not new.exists():      # downloaded before the rename: move them rather than download again
+        try:
+            old.rename(new)
+        except OSError:
+            return old
+    return new
 
 
 def signing_key_here(root=ROOT):
     a = root / "android-tv"
-    return (a / "keystore.properties").is_file() or (a / "barnes-tv.keystore").is_file()
+    return (a / "keystore.properties").is_file() or (a / "barnes-tv.keystore").is_file()   # (the pre-1.14 key file)
 
 
 def build_tools(root=ROOT):
@@ -336,9 +346,10 @@ class Updater:
         return self.app.store.settings
 
     def repo(self):
-        r = (self.settings.get("update_repo") or DEFAULT_REPO).strip().strip("/")
+        default = OLD_REPO if self._old else DEFAULT_REPO
+        r = (self.settings.get("update_repo") or default).strip().strip("/")
         r = re.sub(r"^https?://github\.com/", "", r)
-        return r if re.fullmatch(r"[\w.-]+/[\w.-]+", r) else DEFAULT_REPO
+        return r if re.fullmatch(r"[\w.-]+/[\w.-]+", r) else default
 
     def api_base(self):
         return (os.environ.get("BTV_UPDATE_API") or "https://api.github.com").rstrip("/")
@@ -352,10 +363,13 @@ class Updater:
             return self.status()
         self.busy = "checking"
         try:
-            if self.source() == "releases":
-                self.state["latest"] = self._latest_release()
-            else:
-                self.state["latest"] = self._latest_on_branch()
+            try:
+                self._fetch_latest()
+            except Exception as e:
+                if getattr(e, "code", None) != 404 or self._old or (self.settings.get("update_repo") or "").strip():
+                    raise
+                self._old = True               # the official project not found under its new name yet: try the old one
+                self._fetch_latest()
             ver = self.state["latest"]["version"]
             self.state["error"] = ""
             if newer(ver, __version__) and not quiet:
@@ -374,6 +388,14 @@ class Updater:
             self.busy = ""
             self._save()
         return self.status()
+
+    _old = False
+
+    def _fetch_latest(self):
+        if self.source() == "releases":
+            self.state["latest"] = self._latest_release()
+        else:
+            self.state["latest"] = self._latest_on_branch()
 
     def source(self):
         """Where versions come from: "branch" (every version pushed to the branch, the default) or "releases"."""
@@ -700,7 +722,7 @@ class Updater:
 
     # ---- the TV app
     def maybe_rebuild_tvapp(self, force=False):
-        """Rebuild web/app/BarnesTV.apk when the app's source is newer than the built APK (or when asked)."""
+        """Rebuild web/app/Bumperline.apk when the app's source is newer than the built APK (or when asked)."""
         if self.building:
             return {"ok": False, "error": "Already building."}
         src = source_app_version()
@@ -734,6 +756,7 @@ class Updater:
                 raise RuntimeError(f"the build finished but {WEB_APK.name} is still version {got[1] if got else '?'}")
             self.state.pop("build_failed_for", None)
             log.info("built the TV app %s (build %s)", got[1], got[0])
+            (WEB_APK.parent / "BarnesTV.apk").unlink(missing_ok=True)     # the app's file name before the rename
         except Exception as e:
             self.build_error = f"The TV app build failed: {e} (details in {logf})"
             self.state["build_failed_for"] = src[0] if src else None
@@ -777,8 +800,8 @@ class Updater:
         if getattr(self, "_sha", (None, None))[0] != key:
             self._sha = (key, hashlib.sha256(WEB_APK.read_bytes()).hexdigest())
         return {"available": bool(v), "versionCode": v[0] if v else None, "versionName": v[1] if v else None,
-                "url": "/app/BarnesTV.apk", "size": st.st_size, "sha256": self._sha[1],
+                "url": "/app/Bumperline.apk", "size": st.st_size, "sha256": self._sha[1],
                 "prompt": self.settings.get("tvapp_prompt", True) is not False}
 
 
-WEB_APK = ROOT / "web" / "app" / "BarnesTV.apk"
+WEB_APK = ROOT / "web" / "app" / "Bumperline.apk"

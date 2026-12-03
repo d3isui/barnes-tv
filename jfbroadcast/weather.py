@@ -28,7 +28,7 @@ from . import net
 
 log = logging.getLogger("weather")
 
-UA = "BarnesTV/1.14 (personal weather channel; https://github.com/d3isui/barnes-tv)"
+UA = "Bumperline/1.14 (personal weather channel; https://github.com/d3isui/bumperline)"
 URLS = {
     "ipwho": "https://ipwho.is/",
     "ipapi": "http://ip-api.com/json/",

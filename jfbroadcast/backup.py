@@ -22,7 +22,14 @@ from pathlib import Path
 
 log = logging.getLogger("backup")
 
-MANIFEST = "barnes-backup.json"
+MANIFEST = "bumperline-backup.json"
+# backups made before the project was renamed (still restorable): their description file, app id and name prefix
+OLD_MANIFEST, APP_IDS, PREFIXES = "barnes-backup.json", ("bumperline", "barnes-tv"), ("bumperline", "barnes-tv")
+
+
+def _manifest_name(z):
+    names = z.namelist()
+    return MANIFEST if MANIFEST in names else OLD_MANIFEST if OLD_MANIFEST in names else None
 FILES = ["config.json", "profiles.json"]
 DIRS = ["avatars", "brand", "logos", "fonts", "youtube", "cache/adsplit", "state"]
 SKIP = {"state/restart.json", "state/ffmpeg-path.txt"}         # this machine only
@@ -74,7 +81,7 @@ def create(data_dir, version, secrets=True, kind="manual", note=""):
         counts["profiles"] = len(json.loads((root / "profiles.json").read_text("utf-8")).get("profiles") or [])
     except Exception:
         pass
-    manifest = {"app": "barnes-tv", "version": version, "created": time.time(), "host": socket.gethostname(),
+    manifest = {"app": "bumperline", "version": version, "created": time.time(), "host": socket.gethostname(),
                 "secrets": bool(secrets), "kind": kind, "note": note, "counts": counts,
                 "station": ((cfg or {}).get("settings") or {}).get("station_name") or ""}
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
@@ -95,7 +102,7 @@ def create(data_dir, version, secrets=True, kind="manual", note=""):
 
 def file_name(manifest, kind=None):
     stamp = time.strftime("%Y-%m-%d_%H%M%S", time.localtime(manifest["created"]))
-    return f"barnes-tv-{kind or manifest.get('kind') or 'manual'}-{stamp}.zip"
+    return f"bumperline-{kind or manifest.get('kind') or 'manual'}-{stamp}.zip"
 
 
 def save(data_dir, version, kind="manual", secrets=True, note=""):
@@ -118,13 +125,14 @@ def inspect(data):
     except zipfile.BadZipFile:
         raise BackupError("That isn't a backup file (not a zip).")
     with z:
-        if MANIFEST not in z.namelist():
-            raise BackupError("That zip isn't a backup from this app (no barnes-backup.json inside).")
+        mn = _manifest_name(z)
+        if not mn:
+            raise BackupError("That zip isn't a backup from this app (no bumperline-backup.json inside).")
         try:
-            man = json.loads(z.read(MANIFEST))
+            man = json.loads(z.read(mn))
         except ValueError:
             raise BackupError("The backup's description is damaged.")
-        if man.get("app") != "barnes-tv" or "config.json" not in z.namelist():
+        if man.get("app") not in APP_IDS or "config.json" not in z.namelist():
             raise BackupError("That zip isn't a backup from this app.")
         try:
             json.loads(z.read("config.json"))
@@ -140,7 +148,7 @@ def inspect(data):
 
 def _safe(name):
     """Only the files and folders a backup is made of, and no way out of the data folder."""
-    if name == MANIFEST:
+    if name in (MANIFEST, OLD_MANIFEST):
         return True
     if name.startswith("/") or "\\" in name or ".." in name.split("/") or ":" in name:
         return False
@@ -158,9 +166,9 @@ def list_saved(data_dir):
         item = {"name": p.name, "size": p.stat().st_size, "created": p.stat().st_mtime}
         try:
             with zipfile.ZipFile(p) as z:
-                man = json.loads(z.read(MANIFEST))
+                man = json.loads(z.read(_manifest_name(z) or MANIFEST))
             item.update({k: man.get(k) for k in ("version", "created", "kind", "secrets", "counts", "host", "station", "note")})
-            m = re.match(r"barnes-tv-(auto|manual|uploaded|before-restore)-", p.name)
+            m = re.match(r"(?:bumperline|barnes-tv)-(auto|manual|uploaded|before-restore)-", p.name)
             if m:
                 item["kind"] = m.group(1)        # how it got here (an uploaded file keeps its own kind inside)
         except Exception:
@@ -180,7 +188,7 @@ def saved_path(data_dir, name):
 
 def prune(data_dir, keep, kind="auto"):
     """Keep the newest `keep` automatic backups."""
-    olds = [p for p in backups_dir(data_dir).glob(f"barnes-tv-{kind}-*.zip")]
+    olds = [p for pre in PREFIXES for p in backups_dir(data_dir).glob(f"{pre}-{kind}-*.zip")]
     olds.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     for p in olds[max(1, keep):]:
         try:
@@ -233,7 +241,7 @@ def apply_pending(data_dir):
     # ... in with the backup
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         for info in z.infolist():
-            if info.filename == MANIFEST or info.is_dir() or not _safe(info.filename):
+            if info.filename in (MANIFEST, OLD_MANIFEST) or info.is_dir() or not _safe(info.filename):
                 continue
             dest = root / info.filename
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -292,7 +300,7 @@ class AutoBackup:
                     dest = Path(os.path.expandvars(os.path.expanduser(extra)))
                     dest.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(saved_path(self.app.store.data_dir, name), dest / name)
-                    olds = sorted(dest.glob("barnes-tv-auto-*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
+                    olds = sorted((p for pre in PREFIXES for p in dest.glob(f"{pre}-auto-*.zip")), key=lambda p: p.stat().st_mtime, reverse=True)
                     for p in olds[max(1, int(st.get("backup_keep") or 7)):]:
                         p.unlink(missing_ok=True)
                 self.last_error = ""

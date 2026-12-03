@@ -1,6 +1,8 @@
-package tv.barnes.broadcast;
+package tv.bumperline.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -59,13 +61,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Barnes TV for Google TV / Android TV.
+ * Bumperline for Google TV / Android TV.
  *
- * Finds the Barnes Television Broadcasting System server on the local network (or takes a typed address), then
+ * Finds the Bumperline server on the local network (or takes a typed address), then
  * shows its TV page full screen. The TV page does the playing; this app passes the remote's buttons to it:
  * D-pad up/down = channel, OK = menu bar, left = last channel, right = info, CH+/CH- (TV remotes), Back = close/exit.
  *
- * Updates: the TV page asks the server for its newest BarnesTV.apk (/api/tvapp/latest) and, when it's newer than this
+ * Updates: the TV page asks the server for its newest Bumperline.apk (/api/tvapp/latest) and, when it's newer than this
  * app, offers to install it; installUpdate() downloads it and hands it to Android's package installer, which asks
  * the viewer to confirm. (Apps can't update themselves silently.)
  */
@@ -87,10 +89,47 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        prefs = getSharedPreferences("barnes", MODE_PRIVATE);
+        prefs = getSharedPreferences("bumperline", MODE_PRIVATE);
         server = prefs.getString("server", null);
         if (server != null) showTv(server);
         else showSetup(null);
+        offerOldAppRemoval();
+    }
+
+    /* Before the project's rename this app had another name and id (OLD_APP), so Android keeps that one as a
+       separate app. When it was the one that installed this app (its update offer), offer once to remove it, so
+       there's only one on the home screen. */
+    static final String OLD_APP = "tv.barnes.broadcast";
+
+    void offerOldAppRemoval() {
+        if (prefs.getBoolean("oldAppAsked", false)) return;
+        String by = null;
+        try {
+            by = getPackageManager().getInstallerPackageName(getPackageName());
+        } catch (Exception e) {
+            return;
+        }
+        if (!OLD_APP.equals(by)) return;
+        prefs.edit().putBoolean("oldAppAsked", true).apply();
+        try {
+            new AlertDialog.Builder(this)
+                .setTitle("Remove the old app?")
+                .setMessage("This app replaces the older version that had the previous name. Remove that one, so "
+                    + "there's only one on your home screen? (Sign-ins and settings are on your server: nothing is lost.)")
+                .setPositiveButton("Remove it", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + OLD_APP)));
+                        } catch (Exception e) {
+                            // no uninstaller: it can still be removed from Settings > Apps
+                        }
+                    }
+                })
+                .setNegativeButton("Keep it", null)
+                .show();
+        } catch (Exception e) {
+            // a dialog can't be shown right now: never mind
+        }
     }
 
     // ------------------------------------------------------------------ setup screen
@@ -157,7 +196,7 @@ public class MainActivity extends Activity {
 
         String name = brand();
         box.addView(text(name.toUpperCase(), 44, GOLD, true));
-        box.addView(text("Barnes TV".equals(name) ? "Television Broadcasting System" : "Live TV", 18, SUB, false));
+        box.addView(text("Live TV", 18, SUB, false));
         status = text(message != null ? message : "Looking for your " + brand() + " server on this network…", 20, Color.WHITE, false);
         box.addView(status, gap(28));
         foundList = new LinearLayout(this);
@@ -246,7 +285,7 @@ public class MainActivity extends Activity {
             int n;
             while ((n = in.read(buf)) > 0 && out.size() < 65536) out.write(buf, 0, n);
             String body = out.toString("UTF-8");
-            if (!body.contains("barnes-tv")) return null;
+            if (!body.contains("\"bumperline\"") && !body.contains("barnes-tv")) return null;   // (servers from before the rename)
             Matcher m = Pattern.compile("\"name\"\\s*:\\s*\"([^\"]*)\"").matcher(body);
             return m.find() ? m.group(1) : appName;
         } catch (Exception e) {
@@ -362,10 +401,10 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
-        s.setUserAgentString(s.getUserAgentString() + " BarnesTVApp/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " BumperlineApp/1.0");
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
-        web.addJavascriptInterface(new Bridge(), "BarnesApp");
+        web.addJavascriptInterface(new Bridge(), "BumperlineApp");
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public Bitmap getDefaultVideoPoster() {     // no grey "play" placeholder while a channel loads
@@ -445,7 +484,7 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ updating the app
-    static final String INSTALL_STATUS = "tv.barnes.broadcast.INSTALL_STATUS";
+    static final String INSTALL_STATUS = "tv.bumperline.app.INSTALL_STATUS";
 
     @SuppressWarnings("deprecation")
     int installedVersion() {
@@ -502,7 +541,7 @@ public class MainActivity extends Activity {
                     int id = pi.createSession(params);
                     session = pi.openSession(id);
                     InputStream in = c.getInputStream();
-                    OutputStream out = session.openWrite("BarnesTV.apk", 0, size > 0 ? size : -1);
+                    OutputStream out = session.openWrite("Bumperline.apk", 0, size > 0 ? size : -1);
                     byte[] buf = new byte[65536];
                     int n;
                     while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
@@ -559,7 +598,7 @@ public class MainActivity extends Activity {
     }
 
     /** The app's name as installed (set by the branding kit when the app is built). */
-    static String appName = "Barnes TV";
+    static String appName = "Bumperline";
 
     String brand() {
         try {

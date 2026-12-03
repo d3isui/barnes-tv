@@ -1,4 +1,4 @@
-# Barnes Television Broadcasting Service: User Guide
+# Bumperline: User Guide
 
 This guide covers every feature, in the order you'll probably meet them. New here? Read [Getting started](#getting-started),
 then [Building a channel](#building-a-channel). For a quick overview of what the app does, see the [README](README.md).
@@ -109,7 +109,7 @@ prompt, because those override every allow rule. At the end it prints the addres
 If you skip this, Windows Firewall will ask the first time instead.
 
 - The task starts at boot, before anyone signs in, and restarts the server if it ever quits.
-- To stop it by hand, use **End** on the "Barnes TV Broadcast" task in Task Scheduler: that stops the server and all
+- To stop it by hand, use **End** on the "Bumperline Broadcast" task in Task Scheduler: that stops the server and all
   its ffmpeg processes. **Run** starts it again.
 - After installing it, close any `start.bat` window: only one copy can use port 8420.
 - To ride out power cuts, set the PC's BIOS/UEFI option **Restore on AC power loss** (also called *After power
@@ -537,7 +537,7 @@ Video lengths are shown as minutes:seconds. In the guide, music channels are lis
 Send a channel you've built to someone else, or bring one in that they made.
 
 **Exporting:** in the channel editor, click **⬇ Export channel** (next to **Log**), then **⬇ Download**. You get a
-small `.barnes-channel.json` file to send however you like. It holds everything on the **Appearance** and
+small `.bumperline-channel.json` file to send however you like. It holds everything on the **Appearance** and
 **Scheduling** tabs: the name, number, logo, theme (a theme from the theme builder comes along too), clock, banners,
 music-channel and subtitle settings, sources, order, start times, balancing, time slots and marathons. It leaves out
 commercial breaks, bumpers and music folders on your computer. Save your changes first: the file is what's saved.
@@ -738,7 +738,7 @@ music channel's ticker still show each song.
 Its **Appearance** tab has the **Theme** (which restyles the whole guide) and the **Corner logo**: what sits in the
 top-left corner of the screen.
 
-- **Station logo**: your logo from **Appearance → Branding** (the Barnes artwork by default).
+- **Station logo**: your logo from **Appearance → Branding** (the Bumperline artwork by default).
 - **This channel's logo**: the channel logo uploaded just below it (or the generated number badge if there isn't one).
 - **A different image…**: upload any picture just for that corner. PNGs with a transparent background look best;
   empty borders are trimmed automatically.
@@ -755,7 +755,7 @@ each channel. By default the logo, clock and date are centred as one block, a th
 and the box shows a coloured "Now on" badge, the title, the episode, the times, a progress bar and a wide picture from
 the show. Everything is measured by what is actually drawn, so the pieces line up whatever logo, font or theme you use.
 
-<p align="center"><img src="docs/screenshots/guide-header.jpg" alt="The guide header in Barnes Classic and Desktop '01" width="860"></p>
+<p align="center"><img src="docs/screenshots/guide-header.jpg" alt="The guide header in Bumperline Classic and Desktop '01" width="860"></p>
 
 **Header layout**, under the corner logo, changes all of it. The preview above it redraws as you move things, before
 you save:
@@ -908,7 +908,7 @@ connection:
 | Shown as | What it is |
 | --- | --- |
 | **TV page in Chrome on Windows** (or similar) | Someone has `/tv` open in a browser. |
-| **TV app (device model)** | The Barnes TV app on a Google TV or Android TV device. |
+| **TV app (device model)** | The Bumperline app on a Google TV or Android TV device. |
 | **Jellyfin (someone is watching in a Jellyfin app)** | The connection comes from your Jellyfin server. Jellyfin pulls the stream for whoever is watching it under Live TV, so the actual device appears in Jellyfin's own **Dashboard → Activity**. |
 | **Plex / Channels DVR / Emby** | Those apps' tuners. |
 | **An ffmpeg-based player** | Something that uses ffmpeg to read the stream, such as Plex, Emby or a recorder. |
@@ -1045,7 +1045,7 @@ about 25 seconds after the TV stops watching.
 
 ### TV app for Google TV and Android TV
 
-The TV app (called **Barnes TV** unless you build it with your own branding) runs on a Google TV Streamer, Chromecast
+The TV app (called **Bumperline** unless you build it with your own branding) runs on a Google TV Streamer, Chromecast
 with Google TV, Nvidia Shield or any Android TV. It's the full TV page, driven by the TV remote:
 
 | Button | Does |
@@ -1070,7 +1070,7 @@ install **Downloader** from the TV's Play Store, allow it to install apps, and t
 
 **Building the app file:** the app's source is in `android-tv/`. Either open that folder in **Android Studio** and
 choose **Build → Build APK(s)**, or on Linux/macOS with a Java JDK installed run
-`bash android-tv/get-tools-and-build.sh` (it downloads the build tools once and writes `web/app/BarnesTV.apk`).
+`bash android-tv/get-tools-and-build.sh` (it downloads the build tools once and writes `web/app/Bumperline.apk`).
 On Windows (or anywhere), with a Java JDK installed:
 
 ```
@@ -1081,7 +1081,7 @@ python android-tv\build.py --brand http://localhost:8420
 The first line downloads the build tools once and checks each against its known checksum. The second builds the app
 with your station's branding. Or let the server do both: **Settings → Updates → Download the build tools**, then
 **Rebuild the TV app now**. Copy
-the result to `web/app/BarnesTV.apk` and the `/app` page offers it for download. The app has no third-party code:
+the result to `web/app/Bumperline.apk` and the `/app` page offers it for download. The app has no third-party code:
 one Java file that finds the server and shows its TV page. It targets current Android (API 35), so Android doesn't
 warn that it was "built for an older version of Android", and it has an adaptive launcher icon (with a themed version
 for Android 13+) plus a TV banner.
@@ -1104,7 +1104,7 @@ signed with a different key won't install over the old app. Android Studio users
 `python android-tv/build.py --keystore-only` once to create the key.
 
 **Updates:** from app version 1.5 on, the app keeps itself up to date from your server. When the server has a newer
-`BarnesTV.apk` than the app on the TV, the TV shows **TV app update** a few seconds after it starts playing: press
+`Bumperline.apk` than the app on the TV, the TV shows **TV app update** a few seconds after it starts playing: press
 **Update now** and Android shows its own install screen, where you press **Install** (Android always asks; apps can't
 update themselves silently). **Later** asks again in three days. The first time, Android may first ask you to allow the
 app to install apps: allow it, press Back, and choose **Update now** again. Apps older than 1.5 can't install updates:
@@ -1228,7 +1228,7 @@ determined adult on your network: anyone who finds the Jellyfin playlist address
 
 ### Themes
 
-There are 23 built-in station themes: Barnes Classic, Retro Cable, Groovy '70s, Sleek Futuristic, Art Deco, Corporate
+There are 23 built-in station themes: Bumperline Classic, Retro Cable, Groovy '70s, Sleek Futuristic, Art Deco, Corporate
 Memphis, Synthwave, Teletext, Tokyo Broadcast, Frutiger Aero, Green Phosphor, Atomic Age, 8-Bit Arcade, Streamline,
 Newsroom, Saturday Morning, TV Listings, Neon Diner, Desktop '95, Desktop '01, Desktop '09, Horizon 2040 and Planet Expedition '94. Each one restyles the guide channel, the weather
 channel, the "Up Next" and standby cards, the "Up next" banner, the admin page, the TV page and the phone remote.
@@ -1280,7 +1280,7 @@ Every theme has a finish, which sets how polished it looks on air and on the pag
 
 | Finish | What it does | Themes |
 | --- | --- | --- |
-| **Sheen** | Light from above on programme boxes and panels, a glossy time bar with lit edges, soft shadows, glowing badges, progress bars and buttons, ambient light in the theme's colours behind the pages, cards that lift when you point at them | Barnes Classic, Groovy '70s, Sleek Futuristic, Synthwave, Frutiger Aero, Streamline, Newsroom, Neon Diner, Desktop '01, Desktop '09 |
+| **Sheen** | Light from above on programme boxes and panels, a glossy time bar with lit edges, soft shadows, glowing badges, progress bars and buttons, ambient light in the theme's colours behind the pages, cards that lift when you point at them | Bumperline Classic, Groovy '70s, Sleek Futuristic, Synthwave, Frutiger Aero, Streamline, Newsroom, Neon Diner, Desktop '01, Desktop '09 |
 | **Foil** | A metallic sheen in the accent colour: gold time bar, gold frames, gold headings and buttons | Art Deco |
 | **Glass** | Frosted glass that shows what's behind it, blurred, with glowing edges | Horizon 2040 |
 | **Matte** | Depth and soft shadows without gloss or glow, for flat-design looks | Corporate Memphis, Tokyo Broadcast, Atomic Age, Saturday Morning, Planet Expedition '94 |
@@ -1289,7 +1289,7 @@ Every theme has a finish, which sets how polished it looks on air and on the pag
 Animations such as the card lift follow your system's **reduce motion** setting, and see-through panels turn solid
 when it asks for less transparency.
 
-<p align="center"><img src="docs/screenshots/polish-admin.jpg" alt="The admin page in Barnes Classic (sheen) and Art Deco (foil)" width="760"></p>
+<p align="center"><img src="docs/screenshots/polish-admin.jpg" alt="The admin page in Bumperline Classic (sheen) and Art Deco (foil)" width="760"></p>
 
 ### Theme builder
 
@@ -1328,7 +1328,7 @@ font (the bundled Maru Gothic if Windows doesn't have one).
 
 ### Branding
 
-Out of the box everything says **Barnes Television Broadcasting System** / **Barnes TV**. To make it your own
+Out of the box everything says **Bumperline** / **Bumperline**. To make it your own
 station, open **Appearance → Branding**:
 
 - **Station name** and **short name.** The full name appears on the guide, in bumpers' `{station}`, on the admin page,
@@ -1339,12 +1339,12 @@ station, open **Appearance → Branding**:
 - **App icon**: the browser tab, phone home-screen icons and the TV app. It's optional. Without one, the icon is
   made from the small logo on your **brand colour**.
 - **Recolour the logos to match each theme**: right for one-colour logos on a transparent background (like the
-  Barnes artwork). Untick it for full-colour logos so they keep their own colours.
+  Bumperline artwork). Untick it for full-colour logos so they keep their own colours.
 - **⬇ TV app branding kit**: everything the [TV app](#tv-app-for-google-tv-and-android-tv) build needs to carry your
   name and icons.
 
 Changes show up right away, including on the guide and weather channels while they're on the air. **Back to the
-Barnes default** removes your logos and name. Uploaded files live in `data/brand/`; the Barnes originals in
+Bumperline default** removes your logos and name. Uploaded files live in `data/brand/`; the Bumperline originals in
 `web/brand/` are never changed.
 
 ---
@@ -1437,7 +1437,7 @@ Jellyfin and on disk (a backup only points at them), and caches and logs, which 
 
 **Automatic backups** run **every day** (the default) or **every week**, and the last 7 (or however many you choose)
 are kept. **Also copy them to this folder** puts a copy on another drive or a NAS share as well, for example
-`D:\Backups\Barnes TV` or `\\NAS\backups`, keeping the same number there. If one fails, the backups list says why.
+`D:\Backups\Bumperline` or `\\NAS\backups`, keeping the same number there. If one fails, the backups list says why.
 
 **Restoring**
 
@@ -1497,16 +1497,16 @@ latest release, with *Published releases only*).
 ### The TV app
 
 **Settings → Updates → TV app** shows the version of the app built on this server and the version in the source.
-When an update brings a newer app, the server rebuilds `web/app/BarnesTV.apk` by itself, with your branding, if this
+When an update brings a newer app, the server rebuilds `web/app/Bumperline.apk` by itself, with your branding, if this
 computer can build it. The card lists anything missing:
 
 - **A Java JDK.** Any current one works (17, 21, 25, 27…), from adoptium.net, Oracle or Microsoft. The server finds it
   even if you installed it while the server was running: besides its own PATH, it checks JAVA_HOME, the current PATH
   in the Windows registry and the usual install folders. The card shows which one it found.
-- **The build tools.** **Download the build tools** fetches them (about 90 MB, once) into `.cache\barnes-tv-tools` in
+- **The build tools.** **Download the build tools** fetches them (about 90 MB, once) into `.cache\bumperline-tools` in
   the home folder of the account the server runs as. Each file is checked against its known checksum.
-- **The app's signing key.** `android-tv/keystore.properties` and its `.keystore` file, or `android-tv/barnes-tv.keystore`
-  from older versions. An app signed with a different key won't install over the one on your TVs, so if you built the app
+- **The app's signing key.** `android-tv/keystore.properties` and its `.keystore` file (or
+  the fixed key file that versions before 1.14 made). An app signed with a different key won't install over the one on your TVs, so if you built the app
   on another computer, copy those files from there.
 
 **Rebuild the TV app now** builds it on demand. Once the card has nothing missing, later versions build themselves.

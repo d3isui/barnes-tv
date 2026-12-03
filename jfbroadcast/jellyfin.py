@@ -10,7 +10,7 @@ from . import net, __version__, branding
 
 def _safe(text):
     """Header-safe ASCII (Jellyfin's auth header can't carry quotes, commas or non-ASCII)."""
-    return "".join(c for c in str(text) if c.isascii() and c not in '",=\r\n').strip() or "Barnes TV"
+    return "".join(c for c in str(text) if c.isascii() and c not in '",=\r\n').strip() or "Bumperline"
 
 ITEM_FIELDS = "Path,Genres,Overview,PremiereDate,OfficialRating,ProductionYear,ParentId,Chapters"
 PLAYABLE = {"Movie", "Episode", "MusicVideo", "Video"}

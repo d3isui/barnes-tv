@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Barnes Television Broadcasting System - Linux/macOS launcher. First run creates a private Python environment.
+# Bumperline - Linux/macOS launcher. First run creates a private Python environment.
 set -e
 cd "$(dirname "$0")"
 PY=${PYTHON:-python3}

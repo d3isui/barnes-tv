@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Barnes Television Broadcasting System - 24/7 cable-style TV channels from your own Jellyfin library.
+"""Bumperline - 24/7 cable-style TV channels from your own Jellyfin library.
 
     python broadcast.py                 # serve on port 8420, data in ./data
     python broadcast.py --port 9000 --data D:\\Broadcast\\data
@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 if sys.version_info < (3, 8):
-    sys.exit("Barnes Television Broadcasting System needs Python 3.8 or newer (3.12 recommended). You have " + sys.version.split()[0])
+    sys.exit("Bumperline needs Python 3.8 or newer (3.12 recommended). You have " + sys.version.split()[0])
 
 try:
     import PIL  # noqa: F401
@@ -123,7 +123,7 @@ def supervise():
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Barnes Television Broadcasting System")
+    ap = argparse.ArgumentParser(description="Bumperline")
     ap.add_argument("--host", default=os.environ.get("JFB_HOST", "0.0.0.0"))
     ap.add_argument("--port", type=int, default=int(os.environ.get("JFB_PORT", 8420)))
     ap.add_argument("--data", default=os.environ.get("JFB_DATA", os.path.join(HERE, "data")))

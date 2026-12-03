@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from . import fontlib
 
-DEFAULT_THEME = "barnes"
+DEFAULT_THEME = "classic"
 
 # Colour keys (all "#rrggbb"):
 #   bg/head1/head2 ..... guide background and header gradient       panel/panel2/line/input ... admin + TV panels
@@ -19,8 +19,8 @@ DEFAULT_THEME = "barnes"
 #   cells .............. programme cell colours (cycled)               filler ..................... station breaks
 #   cell_border/cell_text/timebar/timebar_text/spot_bg/spot_border/track
 THEMES = {
-    "barnes": {
-        "name": "Barnes Classic", "desc": "The original navy and gold Barnes look.",
+    "classic": {
+        "name": "Bumperline Classic", "desc": "The original navy and gold look.",
         "fonts": {"ui": "system", "display": "inter", "guide": "inter", "guide_display": "inter", "clock": "system"},
         "c": {"bg": "#081238", "head1": "#18266e", "head2": "#0a1442", "panel": "#121a33", "panel2": "#18234a",
               "line": "#263465", "input": "#0a0f22", "page": "#0b1020", "text": "#ffffff", "muted": "#bfdbfe",
@@ -290,7 +290,7 @@ THEMES = {
 # How each built-in theme is finished: "sheen" (modern: lit from above, glossy time bar, lit edges), "foil" (a metallic
 # sheen in the accent colour), "glass" (frosted), "matte" (flat design, no gloss) or "flat" (retro: exactly as drawn).
 # shadow: panels and cards cast a soft shadow.
-FINISH = {"barnes": ("sheen", True), "retro_cable": ("flat", False), "groovy70s": ("sheen", True), "futuristic": ("sheen", True),
+FINISH = {"classic": ("sheen", True), "retro_cable": ("flat", False), "groovy70s": ("sheen", True), "futuristic": ("sheen", True),
           "artdeco": ("foil", True), "memphis": ("matte", False), "synthwave": ("sheen", True), "teletext": ("flat", False),
           "tokyo": ("matte", True), "aero": ("sheen", True), "phosphor": ("flat", False), "atomic": ("matte", True),
           "arcade": ("flat", False), "streamline": ("sheen", True), "newsroom": ("sheen", True), "saturday": ("matte", False),

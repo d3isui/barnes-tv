@@ -59,7 +59,7 @@ def export(app, ch, version):
     for kind in _kinds(out):
         sid, sname = _server(app, kind)
         servers[kind] = {"id": sid, "name": sname}
-    doc = {"barnes_channel": FORMAT, "app_version": version, "exported": time.time(), "channel": out,
+    doc = {"bumperline_channel": FORMAT, "app_version": version, "exported": time.time(), "channel": out,
            "jellyfin": servers.get("jellyfin"), "servers": servers, "logo_png": None, "theme": None}
     logo = app.store.data_dir / "logos" / f"{ch['id']}.png"
     if (ch.get("logo") or {}).get("file") and logo.is_file():
@@ -72,7 +72,7 @@ def export(app, ch, version):
 
 def file_name(doc):
     name = "".join(c if c.isalnum() or c in " -_" else "" for c in doc["channel"].get("name") or "channel").strip()
-    return f"{name or 'channel'}.barnes-channel.json"
+    return f"{name or 'channel'}.bumperline-channel.json"
 
 
 def counts(chd):
@@ -105,9 +105,9 @@ def parse(raw):
         doc = json.loads(raw.decode("utf-8-sig") if isinstance(raw, bytes) else raw)
     except (ValueError, UnicodeDecodeError):
         raise ShareError("That isn't a channel file.")
-    if not isinstance(doc, dict) or not isinstance(doc.get("channel"), dict) or "barnes_channel" not in doc:
+    if not isinstance(doc, dict) or not isinstance(doc.get("channel"), dict) or not (doc.get("bumperline_channel") or doc.get("barnes_channel")):   # (files from before the rename)
         raise ShareError("That isn't a channel file from this app.")
-    if int(doc.get("barnes_channel") or 0) > FORMAT:
+    if int(doc.get("bumperline_channel") or doc.get("barnes_channel") or 0) > FORMAT:
         raise ShareError("That channel was exported by a newer version of the app. Update this server first.")
     if doc.get("logo_png"):
         try:

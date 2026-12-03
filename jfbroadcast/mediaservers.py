@@ -59,7 +59,7 @@ class Emby(Jellyfin):
     def headers(self):
         name = _safe(branding.short()) + " Broadcast"
         return {"X-Emby-Token": self.key, "Accept": "application/json",
-                "X-Emby-Authorization": f'MediaBrowser Client="{name}", Device="{name} Server", DeviceId="barnes-tv-broadcast", '
+                "X-Emby-Authorization": f'MediaBrowser Client="{name}", Device="{name} Server", DeviceId="bumperline-broadcast", '
                                         f'Version="{__version__}"'}
 
     @property
@@ -105,7 +105,7 @@ class Plex:
 
     # ---- plumbing
     def headers(self):
-        return {"X-Plex-Token": self.key, "Accept": "application/json", "X-Plex-Client-Identifier": "barnes-tv-broadcast",
+        return {"X-Plex-Token": self.key, "Accept": "application/json", "X-Plex-Client-Identifier": "bumperline-broadcast",
                 "X-Plex-Product": _safe(branding.short()) + " Broadcast", "X-Plex-Version": __version__}
 
     def header_lines(self):

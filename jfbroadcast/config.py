@@ -15,14 +15,14 @@ IS_WINDOWS = os.name == "nt"
 
 DEFAULT_SETTINGS = {
     "bumper_packs": [],              # built-in bumper packs already added to this install
-    "station_short": "",             # short station name ("Barnes TV"); empty = made from the full name
-    "brand_color": "",               # app icon / TV app background colour; empty = Barnes navy
-    "brand_recolor": None,           # tint the logos to each theme (None = yes for the Barnes art, no for uploads)
+    "station_short": "",             # short station name ("Bumperline"); empty = made from the full name
+    "brand_color": "",               # app icon / TV app background colour; empty = Bumperline navy
+    "brand_recolor": None,           # tint the logos to each theme (None = yes for the Bumperline art, no for uploads)
     "bumper_music_path": "",         # default music (file or folder) under text bumpers that don't set their own
     "music_match_loudness": True,    # bring music beds (bumpers, Up Next cards, guide, weather) down to TV loudness
     "music_volume_db": 0,            # the user's own adjustment on top, in dB (-30 .. +10)
-    "station_name": "Barnes Television Broadcasting System",
-    "theme": "barnes",               # station look: guide channel, slates, admin page, TV page (see themes.py)
+    "station_name": "Bumperline",
+    "theme": "classic",              # station look: guide channel, slates, admin page, TV page (see themes.py)
     "ui_font": "theme",              # admin / TV page font: "theme" or a font id
     "jellyfin_url": "http://localhost:8096",
     "jellyfin_api_key": "",
@@ -75,7 +75,7 @@ DEFAULT_SETTINGS = {
     "update_repo": "",               # where updates come from (GitHub owner/repo); empty = the project's own
     "update_source": "branch",       # branch: every version pushed to update_branch | releases: published releases only
     "update_branch": "main",
-    "tvapp_rebuild": True,           # rebuild web/app/BarnesTV.apk after an update brings a newer TV app (if possible)
+    "tvapp_rebuild": True,           # rebuild web/app/Bumperline.apk after an update brings a newer TV app (if possible)
     "tvapp_prompt": True,            # the TV app offers to install a newer APK from this server
 }
 
@@ -300,8 +300,21 @@ class Store:
                         if "radar_future" not in sl:
                             sl.insert(sl.index("radar_regional") + 1 if "radar_regional" in sl else len(sl), "radar_future")
                         w["slides"], w["slides_version"] = sl, 2
-                if self._settings.get("station_name") in ("", "Jellyfin Broadcast"):   # rebrand old installs
-                    self._settings["station_name"] = "Barnes Television Broadcasting System"
+                # rebrand old installs: the earlier default names become Bumperline (a name you typed yourself stays)
+                if self._settings.get("station_name") in ("", "Jellyfin Broadcast", "Barnes Television Broadcasting System",
+                                                          "Barnes Television Broadcasting Service"):
+                    self._settings["station_name"] = "Bumperline"
+                if self._settings.get("station_short") == "Barnes TV":
+                    self._settings["station_short"] = ""
+                # the original theme's id was "barnes" before the rename
+                if self._settings.get("theme") == "barnes":
+                    self._settings["theme"] = "classic"
+                for c in self._channels:
+                    if c.get("theme") == "barnes":
+                        c["theme"] = "classic"
+                for t in raw.get("themes", []):
+                    if t.get("base") == "barnes":
+                        t["base"] = "classic"
                 self._themes = [themes.normalize(t, t.get("id")) for t in raw.get("themes", []) if t.get("id")]
                 themes.set_custom(self._themes)
                 if "bumpers" in raw:

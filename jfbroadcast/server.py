@@ -43,7 +43,7 @@ def ch_uses_youtube(ch):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = f"BarnesTV/{__version__}"
+    server_version = f"Bumperline/{__version__}"
     protocol_version = "HTTP/1.1"
     app = None  # set by serve()
 
@@ -190,12 +190,12 @@ class Handler(BaseHTTPRequestHandler):
             if path in ("/tv", "/tv/", "/watch", "/remote", "/remote/"):
                 mode = "remote" if path.startswith("/remote") else "tv"
                 return self.page("tv.html", mode)
-            # branding: the artwork and icons follow Appearance -> Branding (the Barnes files are the default)
+            # branding: the artwork and icons follow Appearance -> Branding (the Bumperline files are the default)
             if path in ("/favicon.ico", "/favicon.png", "/favicon.svg"):
                 return self.brand_file("favicon")
-            m = re.fullmatch(r"/(?:static/)?brand/(barnes-wordmark|orbital-b|wordmark|mark)\.png", path)
+            m = re.fullmatch(r"/(?:static/)?brand/(wordmark|mark)\.png", path)
             if m:
-                return self.brand_file({"barnes-wordmark": "wordmark", "orbital-b": "mark"}.get(m.group(1), m.group(1)))
+                return self.brand_file(m.group(1))
             m = re.fullmatch(r"/static/icon-(192|512)\.png", path)
             if m:
                 return self.brand_file("icon", int(m.group(1)))
@@ -209,16 +209,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.static(path[len("/static/"):])
             if path in ("/app", "/app/"):
                 return self.send(200, self.app_page(), "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
-            if path in ("/app/BarnesTV.apk", "/BarnesTV.apk", "/app.apk"):
-                apk = WEB / "app" / "BarnesTV.apk"
+            if path in ("/app/Bumperline.apk", "/Bumperline.apk", "/app.apk"):
+                apk = WEB / "app" / "Bumperline.apk"
                 if not apk.is_file():
                     return self.error(404, "The TV app hasn't been built yet - see /app")
                 return self.send(200, apk.read_bytes(), "application/vnd.android.package-archive",
-                                 {"Content-Disposition": 'attachment; filename="BarnesTV.apk"', "Cache-Control": "no-cache"})
+                                 {"Content-Disposition": 'attachment; filename="Bumperline.apk"', "Cache-Control": "no-cache"})
             if path == "/api/tvapp/latest":     # the TV app asks whether this server has a newer APK for it
                 return self.json(app.updater.tvapp_latest())
             if path == "/api/tvapp/hello":      # how the TV app finds this server on the network
-                return self.json({"app": "barnes-tv", "name": branding.name(),
+                # "compat" lets TV apps installed before the rename (which look for their old id) still find it
+                return self.json({"app": "bumperline", "compat": "barnes-tv", "name": branding.name(),
                                   "version": __version__, "tv": "/tv?app=1"})
             if path == "/theme.css":
                 T = themes.get(qs.get("theme") or app.store.settings.get("theme"))
@@ -1347,13 +1348,13 @@ class Handler(BaseHTTPRequestHandler):
     def app_page(self):
         base = self.base
         short = self._h(branding.short())
-        app_name = short if not branding.is_default() else "Barnes TV"
-        has_apk = (WEB / "app" / "BarnesTV.apk").is_file()
-        dl = (f'<p><a class="btn primary" href="/app/BarnesTV.apk">⬇ Download BarnesTV.apk</a></p>'
+        app_name = short if not branding.is_default() else "Bumperline"
+        has_apk = (WEB / "app" / "Bumperline.apk").is_file()
+        dl = (f'<p><a class="btn primary" href="/app/Bumperline.apk">⬇ Download Bumperline.apk</a></p>'
               f'<p>Short link to type on the TV: <code>{base}/app.apk</code></p>') if has_apk else (
               '<p class="warn">The app file isn\'t in this copy yet. Build it from the <code>android-tv</code> folder '
               '(open it in Android Studio and choose <b>Build → Build APK(s)</b>), then copy the APK to '
-              '<code>web/app/BarnesTV.apk</code>. See GUIDE.md → “TV app for Google TV and Android TV”.</p>')
+              '<code>web/app/Bumperline.apk</code>. See GUIDE.md → “TV app for Google TV and Android TV”.</p>')
         return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{short} app</title><link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/static/app.css"><link rel="stylesheet" href="/theme.css"></head>
 <body><main><h1>📺 {short} for Google TV &amp; Android TV</h1><div class="card stack">
@@ -1368,7 +1369,7 @@ and Android asks you to confirm.</p>
 <li><b>Settings → Apps → Security &amp; restrictions → Unknown sources</b>: allow <b>Downloader</b>.</li>
 <li>Open Downloader, type <code>{base}/app.apk</code> and press Go, then <b>Install</b>.</li>
 <li>Open <b>{app_name}</b> from your apps. It finds this server on its own the first time.</li></ol>
-<p class="sub">Phone instead? Any “send files to TV” app works too: send BarnesTV.apk to the TV and open it there.</p>
+<p class="sub">Phone instead? Any “send files to TV” app works too: send Bumperline.apk to the TV and open it there.</p>
 </div></main></body></html>"""
 
     def theme_preview(self, tid, kind, qs, spec=None):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds BarnesTV.apk (the Android TV / Google TV app) without Android Studio.
+"""Builds Bumperline.apk (the Android TV / Google TV app) without Android Studio.
 
 Needs Java 11+ and these files (paths via environment variables or the defaults below):
   ANDROID_JAR  android.jar of any API level >= 28       (e.g. from an Android SDK: platforms/android-28/android.jar)
@@ -7,7 +7,7 @@ Needs Java 11+ and these files (paths via environment variables or the defaults 
   APKTOOL_JAR  apktool_2.10.0.jar                       (github.com/iBotPeaches/Apktool/releases)
   SIGNER_JAR   uber-apk-signer-1.3.0.jar                (github.com/patrickfav/uber-apk-signer/releases)
 
-    python build.py                                   -> ../web/app/BarnesTV.apk (Barnes branding)
+    python build.py                                   -> ../web/app/Bumperline.apk (Bumperline branding)
     python build.py --brand tv-app-branding.zip       your name, icon and banner (Appearance -> Branding ->
     python build.py --brand http://server:8420        "TV app branding kit", or straight from your server)
     python build.py --brand kit.zip --apply           also write that branding into res/ (for Android Studio builds)
@@ -29,8 +29,21 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parent / "web" / "app" / "BarnesTV.apk"
-TOOLS = Path(os.environ.get("BTV_TOOLS") or Path.home() / ".cache" / "barnes-tv-tools")
+OUT = HERE.parent / "web" / "app" / "Bumperline.apk"
+def _tools():
+    env = os.environ.get("BUMPERLINE_TOOLS") or os.environ.get("BTV_TOOLS")
+    if env:
+        return Path(env)
+    new, old = Path.home() / ".cache" / "bumperline-tools", Path.home() / ".cache" / "barnes-tv-tools"
+    if old.is_dir() and not new.exists():      # downloaded before the project was renamed: move them
+        try:
+            old.rename(new)
+        except OSError:
+            return old
+    return new
+
+
+TOOLS = _tools()
 ANDROID_JAR = os.environ.get("ANDROID_JAR") or str(TOOLS / "ap" / "android-28" / "android.jar")
 DX_JAR = os.environ.get("DX_JAR") or str(next(TOOLS.glob("d2j/*/lib/dx-*.jar"), ""))
 APKTOOL_JAR = os.environ.get("APKTOOL_JAR", str(TOOLS / "apktool.jar"))
@@ -61,7 +74,7 @@ def get_tools():
             print("+ have", rel)
             continue
         print("+ downloading", url)
-        data = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "barnes-tv-build"}), timeout=300).read()
+        data = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "bumperline-build"}), timeout=300).read()
         got = hashlib.sha256(data).hexdigest()
         if got != sha:
             sys.exit(f"{rel}: the download doesn't match its checksum (got {got}); not using it")
@@ -163,7 +176,7 @@ def signing_key():
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Build the Android TV app (web/app/BarnesTV.apk)")
+    ap = argparse.ArgumentParser(description="Build the Android TV app (web/app/Bumperline.apk)")
     ap.add_argument("--brand", help="branding kit: .zip, folder, or your server's address")
     ap.add_argument("--apply", action="store_true", help="also save the branding into res/ (for Android Studio)")
     ap.add_argument("--keystore-only", action="store_true", help="just create the signing key (for Android Studio)")
@@ -194,14 +207,14 @@ def main():
          f"--output={apkdir / 'classes.dex'}", classes])
     manifest = (HERE / "AndroidManifest.xml").read_text().replace(
         "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">",
-        f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tv.barnes.broadcast" '
+        f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tv.bumperline.app" '
         f'android:versionCode="{code}" android:versionName="{name}">')
     (apkdir / "AndroidManifest.xml").write_text(manifest)
     shutil.copytree(HERE / "res", apkdir / "res")
     if kit:
         apply_kit(kit, apkdir / "res")
     (apkdir / "apktool.yml").write_text(f"""!!brut.androlib.meta.MetaInfo
-apkFileName: BarnesTV.apk
+apkFileName: Bumperline.apk
 compressionType: false
 doNotCompress:
 - resources.arsc

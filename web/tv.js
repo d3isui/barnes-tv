@@ -6,8 +6,10 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const REMOTE_ONLY = document.body.classList.contains("mode-remote");
-// running inside the Barnes TV app on a Google TV / Android TV box: driven by the TV remote, no mouse or touch
+// running inside the Bumperline app on a Google TV / Android TV box: driven by the TV remote, no mouse or touch
 const APP = new URLSearchParams(location.search).has("app");
+// the TV app's bridge (apps installed before the project's rename call it by their old name)
+const NATIVE = window.BumperlineApp || window.BarnesApp || null;
 if (APP) document.body.classList.add("app");
 // one icon set everywhere: fill the menu-bar icons and swap the page's remaining emoji for icons
 if (window.ic) {
@@ -510,10 +512,10 @@ async function toggleGuide(force) {
   renderGuide();
 }
 // extra rows at the bottom of the guide
-const guideExtras = () => [APP && prof ? "profile" : null, !castDev && !REMOTE_ONLY ? "screen" : null, APP && window.BarnesApp ? "server" : null].filter(Boolean);
+const guideExtras = () => [APP && prof ? "profile" : null, !castDev && !REMOTE_ONLY ? "screen" : null, APP && NATIVE ? "server" : null].filter(Boolean);
 const guideRows = () => channels.length + guideExtras().length;
 function guideExtra(key) {
-  if (key === "server") return window.BarnesApp && BarnesApp.changeServer();
+  if (key === "server") return NATIVE && NATIVE.changeServer();
   if (key === "profile") return profileMenu();
   if (key === "screen") { toggleGuide(false); screenOff(true, "guide row"); }
 }
@@ -530,7 +532,7 @@ function renderGuide() {
       ? `<div class="n"><img class="pav" src="${esc(prof.avatar_url)}" alt=""></div><div></div><div><b>${esc(prof.name)}</b><small>Switch profile or edit this one</small></div><div></div></div>`
       : key === "screen"
       ? `<div class="n">${ic("moon")}</div><div></div><div><b>Turn the screen off</b><small>The picture goes black, the sound keeps playing. Any button brings it back.</small></div><div></div></div>`
-      : `<div class="n">${ic("settings")}</div><div></div><div><b>Switch server</b><small>Connect this TV to a different ${esc((window.BRAND && window.BRAND.short) || "Barnes TV")} server</small></div><div></div></div>`)).join("");
+      : `<div class="n">${ic("settings")}</div><div></div><div><b>Switch server</b><small>Connect this TV to a different ${esc((window.BRAND && window.BRAND.short) || "Bumperline")} server</small></div><div></div></div>`)).join("");
   $$(".gi").forEach((el) => (el.onclick = () => {
     haptic();
     if (el.dataset.x) return guideExtra(el.dataset.x);
@@ -999,7 +1001,7 @@ async function powerOn() {
 if (APP) $("#guide .hint").textContent = "▲▼ choose · OK watch · Back close";
 
 // ---------------------------------------------------------------- TV app updates
-// The server keeps the newest BarnesTV.apk; when it's newer than this app, offer to install it. Apps from 1.5 on
+// The server keeps the newest Bumperline.apk; when it's newer than this app, offer to install it. Apps from 1.5 on
 // download and install it themselves (Android asks to confirm); older ones are told where to get it.
 const auOpen = () => $("#appupd").classList.contains("on");
 let auLatest = null;
@@ -1009,9 +1011,9 @@ function auClose(snooze) {
   if (document.activeElement) document.activeElement.blur();
 }
 async function checkAppUpdate() {
-  if (!APP || !window.BarnesApp) return;
+  if (!APP || !NATIVE) return;
   if (!on || dark || whoOpen()) { setTimeout(checkAppUpdate, 15000); return; }     // once someone is watching
-  const mine = typeof BarnesApp.appVersion === "function" ? Number(BarnesApp.appVersion()) || 0 : 0;
+  const mine = typeof NATIVE.appVersion === "function" ? Number(NATIVE.appVersion()) || 0 : 0;
   let d;
   try { d = await (await fetch("/api/tvapp/latest", { cache: "no-store" })).json(); } catch { return; }
   // apps before 1.5 (build 6) can't say their version; they're at most build 5, so only a newer build is news to them
@@ -1031,7 +1033,7 @@ async function checkAppUpdate() {
 $("#aunow").onclick = () => {
   $("#appupd").classList.add("working");
   $("#aumsg").textContent = "Starting the download…";
-  try { BarnesApp.installUpdate(auLatest.url); } catch (e) { $("#aumsg").textContent = "This app can't update itself: " + e.message; }
+  try { NATIVE.installUpdate(auLatest.url); } catch (e) { $("#aumsg").textContent = "This app can't update itself: " + e.message; }
 };
 $("#aulater").onclick = () => auClose(auLatest && $("#aunow").style.display === "none" ? 3650 * 864e5 : 3 * 864e5);
 window.tvAppUpdate = (state, msg) => {      // progress from the app's installer

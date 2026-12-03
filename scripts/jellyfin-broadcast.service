@@ -2,7 +2,7 @@
 #   sudo cp scripts/jellyfin-broadcast.service /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now jellyfin-broadcast
 [Unit]
-Description=Barnes Television Broadcasting System (24/7 TV channels from Jellyfin)
+Description=Bumperline (24/7 TV channels from Jellyfin)
 After=network-online.target jellyfin.service
 Wants=network-online.target
 

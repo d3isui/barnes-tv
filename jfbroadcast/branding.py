@@ -1,9 +1,9 @@
 """Station branding: the name and artwork shown everywhere (guide, weather, slates, TV page, admin page, Jellyfin,
-web-app icons and the Android TV app). The Barnes look is the default; Appearance -> Branding replaces it.
+web-app icons and the Android TV app). The Bumperline look is the default; Appearance -> Branding replaces it.
 
 Artwork:
-  wordmark  the wide logo (guide header, TV page start screen, welcome screen)       default web/brand/barnes-wordmark.png
-  mark      the small logo / bug (admin header, Up Next cards, weather header)      default web/brand/orbital-b.png
+  wordmark  the wide logo (guide header, TV page start screen, welcome screen)       default web/brand/wordmark.png
+  mark      the small logo / bug (admin header, Up Next cards, weather header)      default web/brand/mark.png
   icon      a square app icon (browser tab, phone home screen, TV app)               default: made from the mark
 Uploads live in <data>/brand/. One-colour artwork on a transparent background can follow each theme's colours
 ("recolor"); full-colour logos are better left as they are.
@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageOps
 from . import BRAND, BRAND_SHORT
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-DEFAULT_FILES = {"wordmark": WEB / "brand" / "barnes-wordmark.png", "mark": WEB / "brand" / "orbital-b.png"}
+DEFAULT_FILES = {"wordmark": WEB / "brand" / "wordmark.png", "mark": WEB / "brand" / "mark.png"}
 KINDS = ("wordmark", "mark", "icon")
 DEFAULT_COLOR = "#0b1a4a"
 
@@ -59,7 +59,7 @@ def color():
 
 
 def recolor():
-    """Tint the artwork to each theme (right for one-colour artwork like the Barnes logo)."""
+    """Tint the artwork to each theme (right for one-colour artwork like the Bumperline logo)."""
     st = _settings()
     if st.get("brand_recolor") is not None:
         return bool(st["brand_recolor"])
@@ -77,7 +77,7 @@ def custom(kind):
 
 
 def path(kind):
-    """The file to use for wordmark / mark (custom upload, else the Barnes default)."""
+    """The file to use for wordmark / mark (custom upload, else the Bumperline default)."""
     p = custom(kind)
     if p:
         return p

@@ -1,5 +1,5 @@
 <#
-  Runs Barnes Television Broadcasting System automatically when Windows starts (no console window) and opens
+  Runs Bumperline automatically when Windows starts (no console window) and opens
   Windows Firewall so your other devices can reach it. Run from an *administrator* PowerShell in the folder:
       powershell -ExecutionPolicy Bypass -File scripts\install-windows-startup.ps1
   Options:
@@ -10,16 +10,18 @@
 #>
 param([int]$Port = 8420, [switch]$Uninstall, [switch]$Check, [switch]$AnyAddress)
 $ErrorActionPreference = "Stop"
-$Name = "Barnes TV Broadcast"
-$OldName = "Jellyfin Broadcast"   # tasks created by earlier versions
+$Name = "Bumperline"
+$OldNames = @("Barnes TV Broadcast", "Jellyfin Broadcast")   # the startup task's name in earlier versions
 $Root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "firewall-common.ps1")
 
-if ($Check) { Show-BarnesStatus $Root $Port $Name; exit 0 }
+if ($Check) { Show-BumperlineStatus $Root $Port $Name; exit 0 }
 
 if ($Uninstall) {
-    Unregister-ScheduledTask -TaskName $Name -Confirm:$false -ErrorAction SilentlyContinue
-    foreach ($n in @($Name, "$Name (Chromecast discovery)", "$Name (Python)")) { Remove-NetFirewallRule -DisplayName $n -ErrorAction SilentlyContinue }
+    foreach ($t in @($Name) + $OldNames) { Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction SilentlyContinue }
+    foreach ($n in @($Name) + $OldNames) {
+        foreach ($r in @($n, "$n (Chromecast discovery)", "$n (Python)")) { Remove-NetFirewallRule -DisplayName $r -ErrorAction SilentlyContinue }
+    }
     Write-Host "Removed the startup task and firewall rules."
     exit 0
 }
@@ -33,7 +35,7 @@ if (-not (Test-Path $Py)) {
 }
 
 # stop a running copy, then bring the Python packages up to date (the startup task doesn't do this itself)
-Stop-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue
+foreach ($t in @($Name) + $OldNames) { Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 2
 Write-Host "Installing / updating Python packages..."
 & (Join-Path $Root ".venv\Scripts\python.exe") -m pip install --disable-pip-version-check -q -r (Join-Path $Root "requirements.txt")
@@ -45,7 +47,7 @@ if ($LASTEXITCODE -ne 0) {
     }
 }
 
-Unregister-ScheduledTask -TaskName $OldName -Confirm:$false -ErrorAction SilentlyContinue
+foreach ($o in $OldNames) { Unregister-ScheduledTask -TaskName $o -Confirm:$false -ErrorAction SilentlyContinue }
 $action = New-ScheduledTaskAction -Execute $Py -Argument "`"$Root\broadcast.py`" --port $Port" -WorkingDirectory $Root
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
@@ -53,13 +55,13 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
     -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
 Register-ScheduledTask -TaskName $Name -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 
-Set-BarnesFirewall $Root $Port ([bool]$AnyAddress)
+Set-BumperlineFirewall $Root $Port ([bool]$AnyAddress)
 
 Start-ScheduledTask -TaskName $Name
 Start-Sleep -Seconds 4
 Write-Host ""
-Show-BarnesStatus $Root $Port $Name
+Show-BumperlineStatus $Root $Port $Name
 Write-Host ""
-Write-Host "Installed. Barnes Television Broadcasting System starts with Windows (before anyone signs in)."
+Write-Host "Installed. Bumperline starts with Windows (before anyone signs in)."
 Write-Host "Close any start.bat window: only one copy can use port $Port."
 Write-Host "Note: it runs as the SYSTEM account. If you use 'direct' media access with network shares, use UNC paths (\\server\share)."

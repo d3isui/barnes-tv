@@ -1,6 +1,6 @@
 {
-  "name": "Barnes TV \u2014 Barnes Television Broadcasting System",
-  "short_name": "Barnes TV",
+  "name": "Bumperline",
+  "short_name": "Bumperline",
   "start_url": "/tv",
   "scope": "/",
   "display": "standalone",

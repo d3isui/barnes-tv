@@ -1,6 +1,6 @@
-/* Barnes Television Broadcasting System admin UI (no build step, no dependencies). */
+/* Bumperline admin UI (no build step, no dependencies). */
 // the station's branding (Appearance -> Branding); the page template fills window.BRAND in
-const BRAND = Object.assign({ name: "Barnes Television Broadcasting System", short: "Barnes TV", version: "" }, window.BRAND || {});
+const BRAND = Object.assign({ name: "Bumperline", short: "Bumperline", version: "" }, window.BRAND || {});
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -527,7 +527,7 @@ function wireSourcePicker(id, list, onChange = () => { }) {
 
 async function showChannel(id) {
   const [ch, TH] = await Promise.all([api("GET", "channels/" + id), loadThemes(), STATUS ? null : loadStatus()]);   // status: which media servers
-  const stationTheme = TH.current || "barnes";
+  const stationTheme = TH.current || "classic";
   const chTheme = () => TH.themes.find((t) => t.id === ($("#theme")?.value || stationTheme)) || TH.themes[0];
   const weather = ch.type === "weather";
   const guide = ch.type === "guide" || weather;      // channels drawn live instead of playing a schedule
@@ -1815,7 +1815,7 @@ async function showGuide() {
 // --------------------------------------------------------------------------- appearance
 async function showAppearance() {
   const [TH, s] = await Promise.all([loadThemes(true), api("GET", "settings")]);
-  let cur = s.theme || "barnes", uiFont = s.ui_font || "theme", saved = { cur, uiFont };
+  let cur = s.theme || "classic", uiFont = s.ui_font || "theme", saved = { cur, uiFont };
   const T = () => TH.themes.find((t) => t.id === cur) || TH.themes[0];
   view.innerHTML = `<div class="row" style="margin-bottom:16px"><h1 style="margin:0">Appearance</h1><span class="spacer"></span>
       <span class="sub" id="unsaved" style="display:none;color:var(--accent)">Previewing — not saved yet</span>
@@ -1823,7 +1823,7 @@ async function showAppearance() {
     <div class="stack pagestack">
     <div class="card" id="branding"><h2>Branding</h2>
       <p class="sub" style="margin-top:0">Your station's name and logos, everywhere: the guide and weather channels, Up Next cards, bumpers' <code>{station}</code>,
-        the TV page and remote, this page, browser and phone icons, and the name Jellyfin shows for the tuner. Leave everything as it is for the Barnes look.</p>
+        the TV page and remote, this page, browser and phone icons, and the name Jellyfin shows for the tuner. Leave everything as it is for the Bumperline look.</p>
       <div class="form">
         <label class="f">Station name<input type="text" id="br_name" value="${esc(s.station_name || BRAND.name)}" maxlength="80"></label>
         <label class="f">Short name (app name, tab title)<input type="text" id="br_short" value="${esc(s.station_short || "")}" placeholder="${esc(BRAND.short)}" maxlength="30"></label>
@@ -1842,7 +1842,7 @@ async function showAppearance() {
       </div>
       <div class="row" style="margin-top:12px"><button class="btn primary" id="br_save">Save branding</button>
         <a class="btn" href="/api/brand/tvapp-kit.zip" title="Icon, banner and name for building the Android TV app with your branding">⬇ TV app branding kit</a>
-        <span class="spacer"></span><button class="btn small danger" id="br_reset">Back to the Barnes default</button></div></div>
+        <span class="spacer"></span><button class="btn small danger" id="br_reset">Back to the Bumperline default</button></div></div>
     <div class="card"><h2>Station theme</h2>
       <p class="sub" style="margin-top:0">One look for the guide channel, the “Up Next” and standby cards, the Up Next banner, this admin page, the TV page and the phone remote.
         Each channel can pick a different theme in its own settings.</p>
@@ -1850,7 +1850,7 @@ async function showAppearance() {
         <div class="sw">${t.swatch.map((c) => `<i style="background:${c}"></i>`).join("")}</div>
         <b style="font-family:${fontCss(t.fonts.display)}">${esc(t.name)}${t.custom ? ' <span class="badge">yours</span>' : ""}</b><small>${esc(t.desc || "")}</small>
         <span class="row" style="gap:6px;margin-top:auto">${t.custom ? `<a class="btn small" href="#/theme/${t.id}" data-edit>✎ Edit</a>` : ""}<a class="btn small" href="#/theme/new~${t.id}" data-edit>⧉ Copy &amp; customise</a></span></div>`).join("")}
-        <a class="theme" href="#/theme/new~${esc(s.theme || "barnes")}" style="text-decoration:none;align-items:center;justify-content:center;min-height:150px;border-style:dashed">
+        <a class="theme" href="#/theme/new~${esc(s.theme || "classic")}" style="text-decoration:none;align-items:center;justify-content:center;min-height:150px;border-style:dashed">
           <b style="font-size:34px;line-height:1">＋</b><b>Create a theme</b><small>Start from the current theme and change anything: colours, fonts, boxes, decorations.</small></a></div></div>
     <div class="card"><h2>Preview: <span id="pvname"></span></h2>
       <div class="prevpair"><div><div class="sub">Guide channel</div><img id="pv_guide" alt=""></div><div><div class="sub">Up Next card</div><img id="pv_slate" alt=""></div></div></div>
@@ -1890,14 +1890,14 @@ async function showAppearance() {
   $("#br_save").onclick = async () => {
     const name = $("#br_name").value.trim();
     try {
-      await api("POST", "settings", { station_name: name === "Barnes Television Broadcasting System" ? "" : name, station_short: $("#br_short").value.trim(),
+      await api("POST", "settings", { station_name: name === "Bumperline" ? "" : name, station_short: $("#br_short").value.trim(),
         brand_color: $("#br_color").value, brand_recolor: $("#br_recolor").checked });
       brandRefresh(await api("GET", "brand")); toast("Branding saved");
     } catch (e) { toast(e.message, true); }
   };
   $("#br_reset").onclick = async () => {
-    if (!confirm("Remove your logos and name and go back to the Barnes branding?")) return;
-    try { const b = await api("POST", "brand/reset"); $("#br_name").value = b.name; $("#br_short").value = ""; $("#br_color").value = b.color; brandRefresh(b); toast("Barnes branding restored"); }
+    if (!confirm("Remove your logos and name and go back to the Bumperline branding?")) return;
+    try { const b = await api("POST", "brand/reset"); $("#br_name").value = b.name; $("#br_short").value = ""; $("#br_color").value = b.color; brandRefresh(b); toast("Bumperline branding restored"); }
     catch (e) { toast(e.message, true); }
   };
   const apply = () => {
@@ -2059,7 +2059,7 @@ async function apiImage(path, body) {
 async function showThemeBuilder(arg) {
   await loadThemes(true);
   const isNew = !arg || arg.startsWith("new");
-  const from = isNew ? (arg || "new~barnes").split("~")[1] || "barnes" : arg;
+  const from = isNew ? (arg || "new~classic").split("~")[1] || "classic" : arg;
   let t = await api("GET", `themes/${from}/spec`);
   if (isNew) { t = { ...t, id: "", desc: "" }; if (!t.name.includes("(copy)")) t.name += " (copy)"; }
   const colorInput = (k, label) => `<label class="f">${label}<input type="color" data-c="${k}" value="${esc(t.c[k])}"></label>`;
@@ -2460,7 +2460,7 @@ async function showSettings(arg) {
       <label class="f">Back up automatically<select id="backup_auto">${[["daily", "Every day"], ["weekly", "Every week"], ["off", "Off"]]
         .map(([v, l]) => `<option value="${v}" ${(s.backup_auto || "daily") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="f">Keep the last<input type="number" id="backup_keep" min="1" max="100" value="${s.backup_keep || 7}"></label>
-      <label class="f wide">Also copy them to this folder (optional: another drive or a NAS share)<input type="text" id="backup_folder" value="${esc(s.backup_folder || "")}" placeholder="e.g. D:\\Backups\\Barnes TV or \\\\NAS\\backups"></label>
+      <label class="f wide">Also copy them to this folder (optional: another drive or a NAS share)<input type="text" id="backup_folder" value="${esc(s.backup_folder || "")}" placeholder="e.g. D:\\Backups\\Bumperline or \\\\NAS\\backups"></label>
     </div>
     <h3>Backups on this server</h3>
     <div id="bk_list" class="sub">Loading…</div></div>
@@ -2473,7 +2473,7 @@ async function showSettings(arg) {
         new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</option>`).join("")}</select></label>
       <label class="f">Which versions<select id="update_source">${[["branch", "Every new version (the main branch)"], ["releases", "Published releases only"]]
         .map(([v, l]) => `<option value="${v}" ${(s.update_source || "branch") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <label class="f wide">Get updates from (GitHub owner/repo; leave empty for the official project)<input type="text" id="update_repo" value="${esc(s.update_repo || "")}" placeholder="d3isui/barnes-tv"></label>
+      <label class="f wide">Get updates from (GitHub owner/repo; leave empty for the official project)<input type="text" id="update_repo" value="${esc(s.update_repo || "")}" placeholder="d3isui/bumperline"></label>
     </div>
     <p class="sub up_auto">Updates install at that hour once nobody is watching, then the server restarts (about 10 seconds). A backup of your settings is made first,
       and <b>Roll back</b> puts the previous version back.</p>
@@ -2738,7 +2738,7 @@ function exportDialog(ch) {
   document.body.appendChild(wrap);
   $("#ex_cancel", wrap).onclick = () => wrap.remove();
   $("#ex_go", wrap).onclick = async () => {
-    try { await downloadBlob(`/api/channels/${ch.id}/export`, "channel.barnes-channel.json"); wrap.remove(); }
+    try { await downloadBlob(`/api/channels/${ch.id}/export`, "channel.bumperline-channel.json"); wrap.remove(); }
     catch (e) { toast(e.message, true); }
   };
 }
@@ -2829,7 +2829,7 @@ function wireBackups() {
     : "Passwords and keys are left out. Restoring it keeps the ones the server already has.");
   $("#bk_download").onclick = async () => {
     const b = $("#bk_download"); b.disabled = true; b.textContent = "Preparing…";
-    try { await downloadBlob(`/api/backup.zip?secrets=${$("#bk_secrets").checked ? 1 : 0}`, "barnes-tv-backup.zip"); }
+    try { await downloadBlob(`/api/backup.zip?secrets=${$("#bk_secrets").checked ? 1 : 0}`, "bumperline-backup.zip"); }
     catch (e) { toast(e.message, true); }
     b.disabled = false; b.textContent = "⬇ Download a backup";
   };

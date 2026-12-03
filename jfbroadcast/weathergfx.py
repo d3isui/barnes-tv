@@ -232,7 +232,7 @@ class WeatherRenderer:
         hmode = self.header.get("mode", "station")
         if hmode in ("channel", "custom") or (hmode == "station" and brand != "text"):
             tint = readable(c["chan"], brand, c["chan_text"]) if isinstance(brand, tuple) else None
-            mark = corner_logo(self.header, "orbital-b.png", (96 * s, 52 * s), (220 * s, 56 * s), tint,
+            mark = corner_logo(self.header, "mark.png", (96 * s, 52 * s), (220 * s, 56 * s), tint,
                                tint or readable(c["chan"], c["accent"], c["chan_text"]))
             if mark is not None:
                 if mark.height > band - 10 * s or mark.width > 360 * s:     # never taller than the top band

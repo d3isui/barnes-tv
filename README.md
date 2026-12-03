@@ -1,13 +1,13 @@
 <p align="center"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="web/brand/barnes-wordmark.png">
-  <img src="docs/wordmark-light-mode.png" alt="Barnes Television Broadcasting System" width="460">
+  <source media="(prefers-color-scheme: dark)" srcset="web/brand/wordmark.png">
+  <img src="docs/wordmark-light-mode.png" alt="Bumperline" width="460">
 </picture></p>
 
-# Barnes Television Broadcasting Service 📺
+# Bumperline 📺
 
 **Turn your YouTube vids and Jellyfin/Emby/Plex library into 24/7 cable TV.**
 
-Barnes Television Broadcasting Service (BTBS) runs next to Jellyfin, Emby or Plex (or all three at once) and turns your
+Bumperline runs next to Jellyfin, Emby or Plex (or all three at once) and turns your
 movies and shows into real, always-on TV channels: Saturday morning cartoons, a sitcom channel, Japanese TV, a movie channel, whatever you like.
 Every channel has a real schedule, so when you tune in you land in the middle of whatever is "on", complete with
 commercial breaks, station bumpers, a channel logo in the corner and a scrolling guide channel like the old cable boxes.

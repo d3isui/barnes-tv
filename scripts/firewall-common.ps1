@@ -1,6 +1,6 @@
 <#
   Shared by install-windows-startup.ps1 and open-firewall.ps1: lets other devices on your network reach
-  Barnes Television Broadcasting System through Windows Firewall.
+  Bumperline through Windows Firewall.
 
   Why it's more than one rule:
   * A venv's python.exe / pythonw.exe is only a launcher: the program that actually listens is the Python it was
@@ -11,7 +11,7 @@
     any network type but only accept devices on your own local network (unless -AnyAddress).
 #>
 
-function Get-BarnesPrograms([string]$Root) {
+function Get-BumperlinePrograms([string]$Root) {
     $venv = Join-Path $Root ".venv\Scripts"
     $list = @((Join-Path $venv "python.exe"), (Join-Path $venv "pythonw.exe"))
     $vpy = Join-Path $venv "python.exe"
@@ -27,14 +27,15 @@ function Get-BarnesPrograms([string]$Root) {
     return $list | Where-Object { Test-Path $_ } | Select-Object -Unique
 }
 
-function Set-BarnesFirewall([string]$Root, [int]$Port, [bool]$AnyAddress = $false) {
-    $Name = "Barnes TV Broadcast"
+function Set-BumperlineFirewall([string]$Root, [int]$Port, [bool]$AnyAddress = $false) {
+    $Name = "Bumperline"
     $remote = if ($AnyAddress) { "Any" } else { "LocalSubnet" }
-    foreach ($n in @($Name, "$Name (Chromecast discovery)", "$Name (Python)", "Jellyfin Broadcast", "Jellyfin Broadcast (Chromecast discovery)")) {
+    foreach ($n in @($Name, "$Name (Chromecast discovery)", "$Name (Python)", "Barnes TV Broadcast", "Barnes TV Broadcast (Chromecast discovery)", "Barnes TV Broadcast (Python)",
+                 "Jellyfin Broadcast", "Jellyfin Broadcast (Chromecast discovery)")) {
         Remove-NetFirewallRule -DisplayName $n -ErrorAction SilentlyContinue
     }
-    $progs = @(Get-BarnesPrograms $Root)
-    Write-Host "Python programs used by Barnes TV:"
+    $progs = @(Get-BumperlinePrograms $Root)
+    Write-Host "Python programs used by Bumperline:"
     $progs | ForEach-Object { Write-Host "   $_" }
 
     # 1. block rules for this Python (left over from a Windows Firewall prompt) beat every allow rule: remove them
@@ -73,7 +74,7 @@ function Set-BarnesFirewall([string]$Root, [int]$Port, [bool]$AnyAddress = $fals
     foreach ($ip in $ips) { Write-Host "From other devices, try:  http://${ip}:$Port/" -ForegroundColor Green }
 }
 
-function Show-BarnesStatus([string]$Root, [int]$Port, [string]$TaskName) {
+function Show-BumperlineStatus([string]$Root, [int]$Port, [string]$TaskName) {
     $t = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     if ($t) { Write-Host "Startup task: $($t.State)" } else { Write-Host "Startup task: not installed" }
     $l = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -83,7 +84,7 @@ function Show-BarnesStatus([string]$Root, [int]$Port, [string]$TaskName) {
     } else {
         Write-Host "Port ${Port}: nothing is listening (the server isn't running)" -ForegroundColor Yellow
     }
-    Get-NetFirewallRule -DisplayName "Barnes TV Broadcast*" -ErrorAction SilentlyContinue |
+    Get-NetFirewallRule -DisplayName "Bumperline*" -ErrorAction SilentlyContinue |
         ForEach-Object { Write-Host "Firewall rule: $($_.DisplayName) [$($_.Action), $($_.Profile), enabled=$($_.Enabled)]" }
     foreach ($net in @(Get-NetConnectionProfile -ErrorAction SilentlyContinue)) {
         Write-Host "Network '$($net.Name)' is set to: $($net.NetworkCategory)"

@@ -1,19 +1,19 @@
-// Barnes TV for Google TV / Android TV. Open this folder in Android Studio and use Build > Build APK(s),
+// Bumperline for Google TV / Android TV. Open this folder in Android Studio and use Build > Build APK(s),
 // or run build.py (no Android Studio needed). The app has no third-party libraries.
 plugins {
     id 'com.android.application' version '8.7.3'
 }
 
 android {
-    namespace 'tv.barnes.broadcast'
+    namespace 'tv.bumperline.app'
     compileSdk 35
 
     defaultConfig {
-        applicationId "tv.barnes.broadcast"
+        applicationId "tv.bumperline.app"
         minSdk 21
         targetSdk 35          // current Android: no "built for an older version of Android" warning
-        versionCode 6
-        versionName "1.5"
+        versionCode 7
+        versionName "2.0"
     }
 
     sourceSets {
