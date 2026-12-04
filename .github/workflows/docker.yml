@@ -32,6 +32,39 @@ jobs:
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
+      # try the image before publishing it: it has to start, answer, have its tools, and survive a restart
+      - name: Build for a test run (amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: bumperline:test
+          cache-from: type=gha
+
+      - name: Test run
+        run: |
+          set -eux
+          mkdir -p testdata && sudo chown 1000:1000 testdata
+          docker run -d --name bl -p 8420:8420 -e TZ=America/Chicago -v "$PWD/testdata:/data" bumperline:test
+          up() { for i in $(seq 1 60); do curl -sf http://127.0.0.1:8420/api/tvapp/hello && return 0; sleep 2; done; return 1; }
+          up | grep -q '"bumperline"'
+          docker exec bl ffmpeg -hide_banner -version | head -1
+          docker exec bl javac -version
+          docker exec bl keytool -help >/dev/null 2>&1 || docker exec bl which keytool
+          docker exec bl python -c "import PIL, pychromecast, yt_dlp, truststore; print('python packages ok')"
+          docker exec bl deno --version | head -1
+          docker exec bl sh -c 'test -w /data && ls -d /data/tvapp /data/keys /data/tools /data/home && test -f /data/config.json'
+          curl -sf http://127.0.0.1:8420/api/update | grep -q '"docker": true'
+          curl -sf -X POST http://127.0.0.1:8420/api/server/restart
+          sleep 3
+          up >/dev/null
+          test "$(docker inspect -f '{{.State.Restarting}} {{.RestartCount}}' bl)" = "false 0"
+          docker logs bl 2>&1 | tail -25
+
+      - name: Container log
+        if: failure()
+        run: docker logs bl || true
+
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
