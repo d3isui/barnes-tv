@@ -1,0 +1,35 @@
+# Example schedule file for Bumperline's programming blocks (GUIDE.md, "Programming blocks (advanced)").
+# Change the names to shows and collections on your own server, then use ⬆ Import YAML… on a channel's Scheduling tab.
+version: 1
+collections:                       # names for what segments play: any channel source
+  simpsons: {series: The Simpsons}
+  futurama: {series: Futurama}
+  promos: {collection: Station Promos}
+  cartoons: {collection: Saturday Cartoons}
+  # several sources in one:  toons: [{series: Animaniacs}, {series: Tiny Toon Adventures}]
+  # exactly that one:        who: {series: Doctor Who, id: "f27c…"}   (also server: emby / plex)
+  # YouTube:                 talks: {youtube: "https://www.youtube.com/@channel", limit: 200}
+
+blocks:
+  - name: Prime Time
+    between: promos                # optional: one of these before every program
+    segments:
+      - {collection: simpsons, count: 1}
+      - {collection: futurama, count: 1, on_end: restart}
+  - name: Saturday Morning
+    segments:
+      - {collection: cartoons, order: rotate, count: 4}
+      - {collection: promos, role: interstitial, count: 2}
+
+regular: standard                  # or a block's name: it becomes the regular programming
+
+lineup:                            # airings: a date (once) or days (every week)
+  - {days: weekdays, at: "20:00", end: "22:00", block: Prime Time}
+  - {days: [Sun], at: "8:00 am", end: "11:00 am", block: Saturday Morning, starts: cut}
+
+days:                              # a whole day: each airing ends where the next one starts
+  - date: 1994-09-17
+    lineup:
+      - {at: "07:00", block: Saturday Morning}
+      - {at: "09:00", play: [{collection: simpsons, items: [S02E05, "The Simpsons S01E01"]}]}
+      - {at: "10:00", end: "10:30", collection: futurama, order: sequential}

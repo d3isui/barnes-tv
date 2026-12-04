@@ -18,7 +18,7 @@ FORMAT = 1
 FIELDS = ("kids", "screen_off_minutes", "number", "name", "group", "sources", "exclude", "item_types", "include_specials",
           "min_minutes", "max_minutes", "order", "no_repeat_show", "slots", "balance", "padding_minutes", "filler_sources",
           "audio_language", "subtitles", "normalize_audio", "logo", "clock", "up_next", "music", "theme", "guide_font",
-          "guide_display_font")
+          "guide_display_font", "blocks", "regular_block")
 SOURCE_LISTS = ("sources", "exclude", "filler_sources")
 
 
@@ -37,6 +37,9 @@ def _kinds(chd):
         out |= {(s.get("server") or "jellyfin") for s in chd.get(key) or [] if _jellyfin(s)}
     for sl in chd.get("slots") or []:
         out |= {(s.get("server") or "jellyfin") for s in sl.get("sources") or [] if _jellyfin(s)}
+    for b in chd.get("blocks") or []:
+        for sg in b.get("segments") or []:
+            out |= {(s.get("server") or "jellyfin") for s in sg.get("sources") or [] if _jellyfin(s)}
     return sorted(out)
 
 
@@ -93,6 +96,14 @@ def counts(chd):
                 where.add("marathons" if sl.get("kind") == "marathon" else "time slots")
             else:
                 yt += 1
+    for b in chd.get("blocks") or []:
+        for sg in b.get("segments") or []:
+            for s in sg.get("sources") or []:
+                if _jellyfin(s):
+                    jf += 1
+                    where.add("programming blocks")
+                else:
+                    yt += 1
     return {"youtube": yt, "jellyfin": jf, "jellyfin_in": sorted(where)}
 
 
@@ -159,10 +170,14 @@ def import_channel(app, doc, youtube_only=False, number=None):
     if youtube_only:
         for key in SOURCE_LISTS:
             chd[key] = [s for s in chd.get(key) or [] if not _jellyfin(s)]
+        for b in chd.get("blocks") or []:
+            for sg in b.get("segments") or []:
+                sg["sources"] = [s for s in sg.get("sources") or [] if not _jellyfin(s)]
+            b["segments"] = [sg for sg in b.get("segments") or [] if sg["sources"]]
         slots = []
         for sl in chd.get("slots") or []:
             sl["sources"] = [s for s in sl.get("sources") or [] if not _jellyfin(s)]
-            if sl["sources"]:
+            if sl["sources"] or sl.get("block"):
                 slots.append(sl)
         chd["slots"] = slots
     if number not in (None, ""):

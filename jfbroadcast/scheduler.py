@@ -16,6 +16,7 @@ from .config import SCHEDULE_KEYS, _atomic_write
 from . import youtube
 from .jellyfin import Jellyfin, JellyfinError
 from .timeslots import all_occurrences, clean_slots
+from . import blocks as blockmod
 
 log = logging.getLogger("scheduler")
 
@@ -42,7 +43,11 @@ def keep_through_current(tl, now):
 
 
 def schedule_hash(ch):
-    return hashlib.sha1(json.dumps({k: ch.get(k) for k in SCHEDULE_KEYS}, sort_keys=True).encode()).hexdigest()[:16]
+    d = {k: ch.get(k) for k in SCHEDULE_KEYS}
+    for k in ("blocks", "regular_block"):      # newer settings: unused ones leave the fingerprint as it always was
+        if not d.get(k):
+            d.pop(k)
+    return hashlib.sha1(json.dumps(d, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def pool_hash(ch):
@@ -54,6 +59,9 @@ def pool_hash(ch):
     d["breaks"] = {k: br.get(k) for k in ("enabled", "sources", "split", "split_over_seconds")}
     d["bumpers"] = {k: bu.get(k) for k in ("enabled", "sources")}
     d["slots"] = [[s.get("id"), s.get("sources"), bool(s.get("exclusive"))] for s in ch.get("slots") or []]
+    sets = sorted(blockmod.all_sets(ch))
+    if sets:                         # programming blocks (only when the channel has any: old hashes stay the same)
+        d["sets"] = sets
     return hashlib.sha1(json.dumps(d, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -158,8 +166,9 @@ class Pool:
     """The playable items for one channel (cached on disk, refreshed periodically)."""
 
     def __init__(self, items=None, fillers=None, fetched=0, error="", commercials=None, bumpers=None, compilations=None,
-                 slots=None, hash=""):
+                 slots=None, hash="", sets=None):
         self.hash = hash
+        self.sets = sets or {}       # programming blocks: source set key -> its items
         self.items = items or []
         self.slots = slots or {}     # time slot id -> its items
         self.compilations = compilations or []
@@ -169,7 +178,7 @@ class Pool:
         self.fetched = fetched
         self.error = error
         self.by_id = {i["id"]: i for i in self.items}
-        for its in self.slots.values():
+        for its in list(self.slots.values()) + list(self.sets.values()):
             for i in its:
                 self.by_id.setdefault(i["id"], i)
 
@@ -289,6 +298,9 @@ class ScheduleManager:
                     if not ch.get("include_specials"):
                         its = [i for i in its if not (i["type"] == "Episode" and i["season"] == 0)]
                     slots[sl["id"]] = its
+            sets = {}
+            for key, srcs in blockmod.all_sets(ch).items():      # programming blocks
+                sets[key] = self._resolve(jf, srcs, ch, ["Movie", "Episode", "MusicVideo", "Video", "Trailer"])
             excl = {i["id"] for sl in clean_slots(ch.get("slots")) if sl["exclusive"] for i in slots.get(sl["id"], [])}
             if excl and any(i["id"] not in excl for i in items):     # only in their time slots
                 items = [i for i in items if i["id"] not in excl]
@@ -301,21 +313,22 @@ class ScheduleManager:
             vbumpers = [c for c in self._resolve(jf, bu.get("sources") or [], ch, short_types)
                         if c["duration"] <= 5 * 60] if bu.get("enabled") and bu.get("sources") else []
             pool = Pool(items, fillers, time.time(), commercials=commercials, bumpers=vbumpers, compilations=compilations,
-                        slots=slots, hash=pool_hash(ch), error="; ".join(self.source_errors.get(cid) or []))
+                        slots=slots, hash=pool_hash(ch), error="; ".join(self.source_errors.get(cid) or []), sets=sets)
             _atomic_write(self._pool_path(cid), json.dumps({"items": items, "fillers": fillers, "fetched": pool.fetched,
-                                                            "slots": slots,
+                                                            "slots": slots, "sets": sets,
                                                             "commercials": commercials, "bumpers": vbumpers,
                                                             "compilations": compilations,
                                                             "hash": pool_hash(ch)}))
             log.info("channel %s (%s): %d items, %d fillers, %d commercials, %d video bumpers%s", ch["number"],
                      ch["name"], len(items), len(fillers), len(commercials), len(vbumpers),
-                     f", {len(slots)} time slots ({sum(len(v) for v in slots.values())} items)" if slots else "")
+                     (f", {len(slots)} time slots ({sum(len(v) for v in slots.values())} items)" if slots else "") +
+                     (f", {len(sets)} block collections ({sum(len(v) for v in sets.values())} items)" if sets else ""))
         except (JellyfinError, OSError) as e:
             log.warning("pool refresh failed for %s: %s", ch["name"], e)
             old = self.pools.get(cid) or self._load_pool(ch, any_hash=True)
             pool = Pool(old.items if old else [], old.fillers if old else [], old.fetched if old else 0, str(e),
                         old.commercials if old else [], old.bumpers if old else [], old.compilations if old else [],
-                        old.slots if old else {}, hash=pool_hash(ch))
+                        old.slots if old else {}, hash=pool_hash(ch), sets=old.sets if old else {})
         self.pools[cid] = pool
         return pool
 
@@ -329,7 +342,7 @@ class ScheduleManager:
                 return None
             return Pool(d["items"], d.get("fillers", []), d.get("fetched", 0), commercials=d.get("commercials", []),
                         bumpers=d.get("bumpers", []), compilations=d.get("compilations", []), slots=d.get("slots") or {},
-                        hash=d.get("hash", ""))
+                        hash=d.get("hash", ""), sets=d.get("sets") or {})
         except Exception:
             return None
 
@@ -358,7 +371,7 @@ class ScheduleManager:
                 with self._fetch_slots:
                     return self.refresh_pool(ch)
         max_age = float(self.store.settings.get("library_refresh_hours") or 6) * 3600
-        if not p.items and not any(p.slots.values()):
+        if not p.items and not any(p.slots.values()) and not any(p.sets.values()):
             max_age = 120   # empty channel: look again soon (sources may have just been added or scanned)
         if stale or time.time() - p.fetched > max_age:
             self._refresh_later(ch)
@@ -541,6 +554,8 @@ class ScheduleManager:
                     break
             while j > i + 1 and tl[j - 1]["k"] != "program":    # breaks after its last part belong to what follows
                 j -= 1
+            if cur.get("bx"):           # a block's place moves past it even if it's taken out of the timeline
+                self._bx_apply(st.setdefault("blk_aired", {}), cur["bx"])
             cut = max(at, cur["s"])
             if cut - cur["s"] < 10:              # failed right at the start: take it out of the guide altogether
                 cut = cur["s"]
@@ -981,9 +996,12 @@ class ScheduleManager:
 
     # ---------- time slots ----------
     @staticmethod
-    def slot_label(sl, pool):
+    def slot_label(sl, pool, ch=None):
         if sl.get("name"):
             return sl["name"]
+        if sl.get("block"):
+            b = blockmod.find(ch or {}, sl["block"])
+            return b["name"] if b else "Special programming"
         its = pool.slots.get(sl["id"]) or []
         titles = list(dict.fromkeys(i["title"] for i in its))
         if len(titles) == 1:
@@ -1050,6 +1068,8 @@ class ScheduleManager:
     def _play_slot(self, ch, st, pool, o, t, tl, new, shift=0.0):
         """Plan one airing of a time slot from time t. Returns the time regular programming picks up again."""
         sl = o["slot"]
+        if sl.get("block"):
+            return self._play_block_slot(ch, st, pool, o, t, tl, new, shift)
         items = pool.slots.get(sl["id"]) or []
         if not items:
             return t               # nothing found for it in Jellyfin: regular programming carries on
@@ -1087,6 +1107,321 @@ class ScheduleManager:
             st["last_show"] = show_key(last_it)
         return t
 
+    # ---------- programming blocks (blocks.py) ----------
+    # Where a block is (which segment, how far into it) and where each of its shows is (the last episode played) are
+    # read back from the timeline itself: every block entry carries a small "bx" record, and the ones that have aired
+    # are summed up in st["blk_aired"] (the timeline only keeps a few hours of the past). So anything that cuts the
+    # planned future short (a settings change, a skip, a time slot picking a different episode) can't make a block
+    # skip ahead or lose its place: planning simply carries on from the last entry that's still there.
+    EXHAUSTED = "exhausted"
+
+    @staticmethod
+    def _bx_apply(ix, bx):
+        b, gn = bx["b"], bx.get("gn", 0)
+        if gn > ix.get("g:" + b, 0):
+            ix["g:" + b] = gn
+        if bx.get("reg") and "sg" in bx:
+            ix["p:" + b] = {"sg": bx["sg"], "sn": bx["sn"], "ss": bx["ss"], "gn": gn}
+        if bx.get("ck"):
+            ix["c:" + bx["ck"]] = {"id": bx["id"], "gn": gn}
+        if bx.get("rk"):
+            ix["r:" + bx["rk"]] = {"show": bx["rs"], "gn": gn}
+
+    def _block_index(self, st, tl, new=()):
+        ix = dict(st.get("blk_aired") or {})
+        for e in list(tl) + list(new):
+            if e.get("bx"):
+                self._bx_apply(ix, e["bx"])
+        return ix
+
+    def _note_block_airings(self, st, now, ch):
+        aired = st.setdefault("blk_aired", {})
+        for e in st["timeline"]:
+            if e.get("bx") and e["s"] <= now:
+                self._bx_apply(aired, e["bx"])
+        ids = {b.get("id") for b in ch.get("blocks") or []}
+        for k in [k for k in aired if k.split(":", 1)[1].split("/")[0] not in ids]:     # deleted blocks
+            del aired[k]
+        decks = st.get("blk_deck") or {}
+        for k in [k for k in decks if k.split("/")[0] not in ids]:
+            del decks[k]
+
+    def _seg_lists(self, ch, pool, seg):
+        """(items in play order, {show: its items in order} for rotations) - cached per pool."""
+        skey = blockmod.set_key(seg["sources"])
+        key = (pool.hash, pool.fetched, skey, seg["order"], tuple(seg["items"]) if seg["order"] == "fixed" else (),
+               bool(ch.get("include_specials")))
+        cache = getattr(self, "_segc", None)
+        if cache is None or len(cache) > 400:
+            cache = self._segc = {}
+        hit = cache.get(key)
+        if hit:
+            return hit
+        items = pool.sets.get(skey) or []
+        if seg["order"] == "fixed":
+            by = {i["id"]: i for i in items}
+            lst = [by[x] for x in seg["items"] if x in by]
+        else:
+            if not ch.get("include_specials"):
+                items = [i for i in items if not (i["type"] == "Episode" and i.get("season") == 0)]
+            keep = any(s.get("type") == "playlist" for s in seg["sources"])
+            lst = list(items) if keep or seg["order"] in ("shuffle", "random") else sorted(items, key=sort_key)
+        shows = {}
+        if seg["order"] == "rotate":
+            for i in lst:
+                shows.setdefault(show_key(i), []).append(i)
+        pos = {i["id"]: n for n, i in enumerate(lst)}
+        spos = {k: {i["id"]: n for n, i in enumerate(v)} for k, v in shows.items()}
+        cache[key] = (lst, shows, pos, spos)
+        return cache[key]
+
+    def _seg_pick(self, ch, st, pool, bk, seg, gen, work):
+        """The next item of a segment: (item, bx fields), (EXHAUSTED, None) when it ran out, or (None, None) when it's
+        empty."""
+        lst, shows, pos, spos = self._seg_lists(ch, pool, seg)
+        if not lst:
+            return None, None
+        ix, end = work["ix"], seg["on_end"]
+        base = f"{bk}/{blockmod.set_key(seg['sources'])}" + (f"/f{seg['id']}" if seg["order"] == "fixed" else "")
+
+        def after(ck, where, first=0):
+            info = ix.get("c:" + ck)
+            if info and info.get("gn") == gen and info.get("id") in where:
+                return where[info["id"]] + 1
+            return first
+
+        order = seg["order"]
+        if order in ("sequential", "fixed"):
+            first = pos.get(seg.get("start_id"), 0) if order == "sequential" else 0
+            n = after(base, pos, first)
+            if n >= len(lst):
+                if end != "loop":
+                    return self.EXHAUSTED, None
+                n = 0
+            return lst[n], {"ck": base, "id": lst[n]["id"]}
+        if order == "rotate":
+            keys = list(shows)
+            info = ix.get("r:" + base)
+            start = keys.index(info["show"]) + 1 if info and info.get("gn") == gen and info.get("show") in shows else 0
+            for step in range(len(keys)):
+                show = keys[(start + step) % len(keys)]
+                eps, ck = shows[show], base + "|" + show
+                n = after(ck, spos[show])
+                if n >= len(eps):
+                    if end == "restart":
+                        return self.EXHAUSTED, None
+                    if end == "drop":
+                        continue            # this show is done: the others carry on without it
+                    n = 0
+                return eps[n], {"ck": ck, "id": eps[n]["id"], "rk": base, "rs": show}
+            return self.EXHAUSTED, None
+        if order == "random":
+            last = (ix.get("c:" + base) or {}).get("id")
+            it = random.choice([i for i in lst if i["id"] != last] or lst)
+            return it, {"ck": base, "id": it["id"]}
+        # shuffle: every item once before any repeats
+        deck = work["decks"].get(base) or (st.get("blk_deck") or {}).get(base)
+        cards = [x for x in (deck or {}).get("ids", []) if x in pos] if deck and deck.get("gn") == gen else None
+        if cards is None:
+            cards = list(reversed(spread_shuffle(lst)))
+        elif not cards:
+            if end != "loop":
+                return self.EXHAUSTED, None
+            cards = list(reversed(spread_shuffle(lst)))
+            last = (ix.get("c:" + base) or {}).get("id")
+            if len(cards) > 1 and cards[-1] == last:        # not the same one twice across decks
+                cards[-1], cards[0] = cards[0], cards[-1]
+        iid = cards.pop()
+        work["decks"][base] = {"gn": gen, "ids": cards}
+        return lst[pos[iid]], {"ck": base, "id": iid}
+
+    @staticmethod
+    def _seg_next_pos(blk, pos, t, gen):
+        """Where a block goes next: (segment, number within it, time the segment started). `gen` isn't used: a
+        restart starts every show over but the sequence carries on where it is."""
+        segs = blk["segments"]
+        if not pos or pos.get("sg", 0) >= len(segs):
+            return 0, 0, t
+        seg = segs[pos["sg"]]
+        if not pos.get("end"):
+            if seg.get("minutes"):
+                if t < pos["ss"] + seg["minutes"] * 60 - MIN_GAP:
+                    return pos["sg"], pos["sn"] + 1, pos["ss"]
+            elif pos["sn"] + 1 < seg["count"]:
+                return pos["sg"], pos["sn"] + 1, pos["ss"]
+        return (pos["sg"] + 1) % len(segs), 0, t
+
+    def _block_step(self, ch, st, pool, blk, t, work, local=None):
+        """The next stretch of a block from time t: its interstitials up to and including the next program, as
+        [(segment, item, bx)]. local = {"pos": ...} for a time slot's own airing (else the regular position)."""
+        bk, segs, ix = blk["id"], blk["segments"], work["ix"]
+        gen = ix.get("g:" + bk, 0)
+        drops = {n for n, sg in enumerate(segs) if sg["on_end"] == "drop" and sg["role"] == "program"}
+        units, dead, bumped, tt = [], set(), False, t
+
+        def setpos(p):
+            if local is not None:
+                local["pos"] = p
+            else:
+                ix["p:" + bk] = p
+        for _ in range(3 * len(segs) + 3):
+            cur = local["pos"] if local is not None else ix.get("p:" + bk)
+            sg, sn, ss = self._seg_next_pos(blk, cur, tt, gen)
+            seg = segs[sg]
+            it, info = self._seg_pick(ch, st, pool, bk, seg, gen, work)
+            if it is None or it is self.EXHAUSTED:
+                if it is self.EXHAUSTED and not bumped and (seg["on_end"] == "restart" or (drops and drops <= dead | {sg})):
+                    # everything in the block starts over: every show from its first episode (the sequence carries on
+                    # from here, so the show that just aired doesn't come straight back)
+                    gen, bumped = gen + 1, True
+                    ix["g:" + bk] = gen
+                    if seg["on_end"] != "restart":       # everything ran out: the block begins again from the top
+                        setpos(None)
+                    dead.clear()
+                    continue
+                dead.add(sg)
+                setpos({"sg": sg, "sn": sn, "ss": ss, "gn": gen, "end": True})     # skip to the next segment
+                if len(dead) >= len(segs):
+                    break
+                continue
+            bx = dict(info, b=bk, gn=gen, sg=sg, sn=sn, ss=round(ss, 3))
+            if local is None:
+                bx["reg"] = True
+            self._bx_apply(ix, bx)
+            setpos({"sg": sg, "sn": sn, "ss": ss, "gn": gen})
+            units.append((seg, it, bx))
+            tt += it["duration"]
+            if seg["role"] == "program":
+                break
+        return units
+
+    def _block_between(self, ch, st, pool, blk, work):
+        """The block's "between programs" interstitials."""
+        if not blk.get("between") or not blk.get("between_count"):
+            return []
+        seg = blockmod.clean_segment({"id": "between", "sources": blk["between"], "order": "shuffle",
+                                      "role": "interstitial"})
+        out, gen = [], work["ix"].get("g:" + blk["id"], 0)
+        for _ in range(blk["between_count"]):
+            it, info = self._seg_pick(ch, st, pool, blk["id"], seg, gen, work)
+            if it is None or it is self.EXHAUSTED:
+                break
+            bx = dict(info, b=blk["id"], gn=gen)
+            self._bx_apply(work["ix"], bx)
+            out.append((seg, it, bx))
+        return out
+
+    def _block_entries(self, ch, st, pool, units, t, out, slot_id=None, breaks=True, pad=0, limit=None, prev=None):
+        """Timeline entries for a block step: interstitials, then the "next" bumper, then the program (lined up on
+        the channel's start times when it has any). Returns the end time."""
+        br = ch.get("breaks") or {}
+        prog = units[-1] if units and units[-1][0]["role"] == "program" else None
+        pre = units[:-1] if prog else units
+        bump = []
+        bu = ch.get("bumpers") or {}
+        if prog and prev and bu.get("enabled") and bu.get("between_programs", True):
+            self._add_bumper(ch, st, pool, "next", t, bump, {"show": prev, "next": prog[1]["title"]})
+        lead = sum(it["duration"] for _, it, _ in pre) + (bump[0]["d"] if bump else 0)
+        if prog and pad:
+            target = align_up(t + lead, pad) - lead
+            if limit is not None:
+                target = min(target, limit - lead)
+            if target - t >= MIN_GAP:
+                t = self._fill_gap(st, pool, t, target - t, out)
+        for seg, it, bx in pre:
+            e = {"s": t, "d": it["duration"], "k": "filler", "i": self._slim(it), "promo": True, "bx": bx}
+            if slot_id:
+                e["slot"] = slot_id
+            out.append(e)
+            t += it["duration"]
+        if bump:
+            b = bump[0]
+            b["s"] = t
+            b["ctx"]["next_start"] = t + b["d"]
+            if slot_id:
+                b["slot"] = slot_id
+            out.append(b)
+            t += b["d"]
+        if prog:
+            seg, it, bx = prog
+            n0 = len(out)
+            t = self._program(ch, st, pool, it, t, out, br, slot_id=slot_id, breaks=breaks and seg["breaks"])
+            out[n0]["bx"] = bx
+        return t
+
+    def _block_regular(self, ch, st, pool, blk, t, new, o, limit, shift, run):
+        """One step of a block that is the channel's regular programming. Returns the new time."""
+        if run.get("ix") is None:
+            run["ix"] = self._block_index(st, st["timeline"], new)
+        work = {"ix": dict(run["ix"]), "decks": {}}
+        pad = int(ch.get("padding_minutes") or 0)
+        units = self._block_step(ch, st, pool, blk, align_up(t, pad) if pad else t, work)
+        if not units:
+            d = NO_CONTENT_BLOCK if limit is None else max(MIN_GAP, min(NO_CONTENT_BLOCK, limit - t))
+            new.append({"s": t, "d": d, "k": "slate", "i": None, "msg": "nocontent"})
+            return t + d
+        has_prog = units[-1][0]["role"] == "program"
+        if has_prog and run.get("prev"):
+            units = self._block_between(ch, st, pool, blk, work) + units
+        tmp = []
+        t2 = self._block_entries(ch, st, pool, units, t, tmp, pad=pad, limit=limit,
+                                 prev=run.get("prev"))
+        if limit is not None and t2 > limit + 1:            # it would still be on when a time slot starts
+            how = o["slot"]["lead_in"]
+            if how == "late":
+                shift[o["key"]] = t2 - limit
+            elif how == "cut":
+                t2 = self._truncate(tmp, limit)
+            else:          # start the slot on time: this waits until after it (the block keeps its place)
+                return self._fill_gap(st, pool, t, limit - t, new)
+        new += tmp
+        run["ix"] = work["ix"]
+        st.setdefault("blk_deck", {}).update(work["decks"])
+        if has_prog:
+            run["prev"] = units[-1][1]["title"]
+            st["last_show"] = show_key(units[-1][1])
+        return t2
+
+    def _play_block_slot(self, ch, st, pool, o, t, tl, new, shift=0.0):
+        """A time slot that plays a block: from the block's first segment, until the end time (or one time through
+        the block). The shows keep their places from one airing to the next."""
+        sl = o["slot"]
+        blk = blockmod.find(ch, sl.get("block"))
+        if not blk or not blk.get("segments"):
+            return t
+        fill, end = sl["play"] == "fill", o["end"] + shift
+        ix, local, prev, steps = self._block_index(st, tl, new), {"pos": None}, None, 0
+        while steps < 300:
+            if fill and end - t < MIN_GAP:
+                break
+            if not fill and local["pos"] is not None and \
+                    self._seg_next_pos(blk, local["pos"], t, ix.get("g:" + blk["id"], 0))[:2] == (0, 0):
+                break                                     # once through the block
+            work, saved = {"ix": dict(ix), "decks": {}}, dict(local)
+            units = self._block_step(ch, st, pool, blk, t, work, local)
+            if not units:
+                break
+            if units[-1][0]["role"] == "program" and prev:
+                units = self._block_between(ch, st, pool, blk, work) + units
+            tmp = []
+            t2 = self._block_entries(ch, st, pool, units, t, tmp, slot_id=sl["id"], breaks=sl["breaks"], prev=prev)
+            if fill and t2 > end + 1:
+                if sl["overrun"] == "cut":
+                    t2 = self._truncate(tmp, end)
+                elif sl["overrun"] == "fit" and steps > 0:
+                    local.clear()
+                    local.update(saved)
+                    break                                 # the first program of a slot always airs, in full
+            new += tmp
+            t, ix, steps = t2, work["ix"], steps + 1
+            st.setdefault("blk_deck", {}).update(work["decks"])
+            if units[-1][0]["role"] == "program":
+                prev = units[-1][1]["title"]
+                st["last_show"] = show_key(units[-1][1])
+        if fill and end - t >= MIN_GAP:
+            t = self._fill_gap(st, pool, t, end - t, new)
+        return t
+
     def slot_next(self, ch, sid, item_id):
         """Pick the episode an in-order slot plays next (re-plans the future after what's on now)."""
         with self.lock(ch["id"]):
@@ -1106,6 +1441,13 @@ class ScheduleManager:
         out = []
         for sl in clean_slots(ch.get("slots")):
             items = pool.slots.get(sl["id"]) or []
+            if sl.get("block"):
+                b = blockmod.find(ch, sl["block"]) or {}
+                seen = {}
+                for sg in b.get("segments") or []:
+                    for i in pool.sets.get(blockmod.set_key(sg["sources"])) or []:
+                        seen[i["id"]] = i
+                items = list(seen.values())
             airings, cur = [], None
             for e in tl:
                 if e.get("slot") != sl["id"] or e["k"] != "program" or e.get("p") or e["s"] + e["d"] < now:
@@ -1117,8 +1459,8 @@ class ScheduleManager:
                                         "subtitle": _ep_label(e["i"])})
                 cur["end"] = e["s"] + e["i"]["duration"]
             info = {"id": sl["id"], "items": len(items), "hours": round(sum(i["duration"] for i in items) / 3600, 1),
-                    "label": self.slot_label(sl, pool), "airings": airings[:4]}
-            if sl["order"] == "sequential" and items:
+                    "label": self.slot_label(sl, pool, ch), "airings": airings[:4]}
+            if sl["order"] == "sequential" and items and not sl.get("block"):
                 eps = self._slot_sorted(sl, items)
                 info["episodes"] = [{"id": i["id"], "label": (_ep_label(i) + " · " if i["type"] == "Episode" else "") +
                                      (i.get("episode_title") or i["title"]) if i["type"] == "Episode" else i["title"]}
@@ -1162,6 +1504,8 @@ class ScheduleManager:
             tl = st["timeline"]
             if ch.get("slots") or st.get("slot_aired"):
                 self._note_slot_airings(st, now)
+            if ch.get("blocks") or st.get("blk_aired"):
+                self._note_block_airings(st, now, ch)
             tl[:] = [e for e in tl if e["s"] + e["d"] > now - KEEP_PAST]
             # the channel was empty before (no sources yet, or Jellyfin unreachable) but now has media: replace
             # the "no programming" placeholders right away instead of waiting for them to run out
@@ -1177,7 +1521,7 @@ class ScheduleManager:
                 self.rebuild_async(cid, mode="fetch")
                 return list(tl)
             pool = self.pool(ch)
-            if placeholders and pool.items:
+            if placeholders and (pool.items or any(pool.sets.values())):
                 tl[:] = keep_through_current(tl, now)
                 log.info("channel %s now has programming; replacing placeholders", ch["name"])
             if tl and tl[-1]["s"] + tl[-1]["d"] >= horizon - 3600:
@@ -1198,13 +1542,22 @@ class ScheduleManager:
             # airings already behind us (they're in the part of the timeline that's kept) don't get planned again
             done = {o["key"] for o in occs if o["start"] < t - MIN_GAP and (o["slot"]["play"] == "one" or o["end"] <= t + MIN_GAP)}
             shift = {}
+            rblk, run = blockmod.regular(ch), {}          # a programming block as the regular programming (advanced)
+            if rblk:
+                queued = None
+                last_b = next((e for e in reversed(tl) if e["k"] == "program" and e.get("bx")), None)
+                run["prev"] = last_b["i"]["title"] if last_b else None
             while t < horizon:
                 o = next((o for o in occs if o["key"] not in done and o["end"] > t), None)
                 if o and t >= o["start"] - MIN_GAP:            # a time slot is on
                     done.add(o["key"])
                     t = self._play_slot(ch, st, pool, o, t, tl, new, shift.get(o["key"], 0.0))
+                    run.pop("ix", None)                       # a block in the slot may have moved shows along
                     continue
                 limit = o["start"] if o else None             # regular programming has to make way at this time
+                if rblk:
+                    t = self._block_regular(ch, st, pool, rblk, t, new, o, limit, shift, run)
+                    continue
                 if queued:
                     st["last_show"] = show_key(queued)
                 before = st.get("last_show")
@@ -1237,7 +1590,7 @@ class ScheduleManager:
                     queued = self._next_regular(ch, st, pool)
                     nxt = queued["title"] if queued else ""
                     if limit is not None and (not queued or t + queued["duration"] > limit):
-                        nxt = self.slot_label(o["slot"], pool)    # the time slot is what's on next
+                        nxt = self.slot_label(o["slot"], pool, ch)    # the time slot is what's on next
                     ctx = {"show": it["title"], "next": nxt}
                     probe = []
                     self._add_bumper(ch, st, pool, "next", t, probe, ctx)

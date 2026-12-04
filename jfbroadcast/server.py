@@ -39,7 +39,32 @@ def entry_json(e):
 
 
 def ch_uses_youtube(ch):
-    return any((src or {}).get("type") == "youtube" for src in ch.get("sources") or [])
+    srcs = list(ch.get("sources") or []) + [x for b in ch.get("blocks") or [] for g in b.get("segments") or []
+                                            for x in g.get("sources") or []]
+    return any((src or {}).get("type") == "youtube" for src in srcs)
+
+
+class _BlockLookup:
+    """What a schedule file's validation asks the media servers (blocks.build)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    def find_source(self, server, kind, name):
+        return self.app.media.source_client({"server": server}).list_sources(kind, name)
+
+    def items(self, sources):
+        from . import youtube
+        out = []
+        for src in sources:
+            if src.get("type") == "youtube":
+                out += youtube.list_source(src["id"], youtube.source_limit(src))[1]
+            else:
+                out += [it for it, _ in self.app.media.resolve(src, ["Movie", "Episode", "MusicVideo", "Video", "Trailer"])]
+        return out
+
+    def servers(self):
+        return self.app.media.configured()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1223,6 +1248,46 @@ class Handler(BaseHTTPRequestHandler):
             sched.slot_next(ch, sid, item)
             app.sessions.reload(cid)
             return self.json(sched.slots_info(ch))
+        if action == "blocks/export" and method == "GET":      # programming blocks as a YAML file
+            from . import blocks
+            pool = sched._pool_ready(ch)
+
+            def label(iid):
+                it = pool.by_id.get(iid) if pool else None
+                if not it:
+                    return None
+                from .scheduler import _ep_label
+                return f"{it['title']} {_ep_label(it)}".strip() if it["type"] == "Episode" else it["title"]
+            text = blocks.to_text(blocks.export(ch, label))
+            fname = re.sub(r"[^A-Za-z0-9._-]+", "-", f"{ch.get('number')}-{ch.get('name')}").strip("-") + "-schedule.yaml"
+            return self.send(200, text.encode("utf-8"), "text/yaml; charset=utf-8", {
+                "Content-Disposition": f'attachment; filename="{fname}"', "Cache-Control": "no-store"})
+        if action == "blocks/import" and method == "POST":     # check a schedule file (and with apply: use it)
+            from . import blocks
+            body = self.body_json() or {}
+            doc, err = blocks.parse_text(body.get("text") or "")
+            if err:
+                return self.json({"ok": False, "errors": [{"where": "file", "msg": err}], "warnings": []})
+            patch, rep = blocks.build(doc, _BlockLookup(app), ch.get("slots") or [], ch.get("blocks") or [])
+            out = {"ok": not rep.errors, "errors": rep.errors, "warnings": rep.warnings, "summary": blocks.summary(patch)}
+            old = [b for b in ch.get("blocks") or [] if not b.get("hidden")]
+            gone = [b["name"] for b in old if b["id"] not in {x["id"] for x in patch["blocks"]}]
+            if gone:
+                out["warnings"].append({"where": "blocks", "msg": "Importing replaces the channel's blocks: " +
+                                        ", ".join(f"“{n}”" for n in gone) + " isn't in this file and will be removed."})
+            old_y = [s for s in ch.get("slots") or [] if s.get("yaml")]
+            if old_y:
+                out["warnings"].append({"where": "lineup", "msg": f"This file's airings replace the {len(old_y)} from the last "
+                                        f"imported file. Time slots and marathons made on the channel page stay."})
+            if body.get("apply") and not rep.errors:
+                used = {s.get("block") for s in blocks.merge_slots(ch.get("slots"), patch["slots"])}
+                keep = [b for b in patch["blocks"] if not b.get("hidden") or b["id"] in used]
+                new = store.update_channel(cid, {"blocks": keep, "regular_block": patch["regular_block"],
+                                                 "slots": blocks.merge_slots(ch.get("slots"), patch["slots"])})
+                sched.rebuild_async(cid, on_done=lambda: app.sessions.reload(cid))
+                out["applied"] = True
+                out["channel"] = self.channel_summary(new)
+            return self.json(out)
         if action in ("rebuild_now", "rebuild") and method == "POST":     # runs in the background
             sched.rebuild_async(cid, on_done=lambda: app.sessions.reload(cid),
                                 mode="now" if action == "rebuild_now" else "refresh")

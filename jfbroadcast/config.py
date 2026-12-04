@@ -163,6 +163,8 @@ CHANNEL_DEFAULT = {
     "no_repeat_show": True,          # never the same show twice in a row (when there's anything else to play)
     # share of airtime per show (off by default: every episode/movie gets its fair turn, so big shows air more)
     "slots": [],                     # time slots: shows that air at set times (see timeslots.py)
+    "blocks": [],                    # advanced: programming blocks (see blocks.py); nothing changes until one is used
+    "regular_block": "",             # "" = the usual scheduling above; a block id = that block is the regular programming
     "balance": {"strength": 0,       # 0 = as the pool is, 100 = every show gets the same airtime
                 "weights": {}},      # per-show fine tuning: {group key: multiplier, 1 = normal}
     "padding_minutes": 0,            # 0 = back-to-back, otherwise start programs on :00/:15/:30 boundaries
@@ -220,7 +222,8 @@ def clean_balance(b):
 
 
 SCHEDULE_KEYS = ("sources", "exclude", "item_types", "include_specials", "min_minutes", "no_repeat_show",
-                 "max_minutes", "order", "padding_minutes", "filler_sources", "type", "breaks", "bumpers", "balance", "slots")
+                 "max_minutes", "order", "padding_minutes", "filler_sources", "type", "breaks", "bumpers", "balance", "slots",
+                 "blocks", "regular_block")
 
 # A bumper can be limited to a time of day (checked when it's scheduled) or to the current weather (checked when
 # it airs, from the weather channel's forecast).
@@ -458,6 +461,9 @@ class Store:
                     if "slots" in data:
                         from .timeslots import clean_slots
                         self._channels[i]["slots"] = clean_slots(data["slots"])
+                    if "blocks" in data:
+                        from .blocks import clean_blocks
+                        self._channels[i]["blocks"] = clean_blocks(data["blocks"])
                     if "balance" in data:       # replaced whole, so a show set back to "normal" really goes back
                         self._channels[i]["balance"] = clean_balance(data["balance"])
                     self.save()

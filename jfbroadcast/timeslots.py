@@ -8,7 +8,9 @@ A slot is part of the channel's config:
      "order": "sequential" | "shuffle" | "random",
      "lead_in": "fit" (start on time) | "cut" (cut off what's on) | "late" (let it finish; the slot starts late),
      "overrun": "fit" (end on time) | "finish" (let the last one finish) | "cut" (cut off at the end time),
-     "breaks": True (the channel's commercial breaks), "exclusive": False (keep it out of regular programming)}
+     "breaks": True (the channel's commercial breaks), "exclusive": False (keep it out of regular programming),
+     "block": optional id of a programming block (blocks.py) that plays instead of the sources,
+     "yaml": True when it came from an imported schedule file}
 
 A marathon is a one-time slot with "kind": "marathon": one show from "date" + "start" for "hours" (1-24) in a row,
 starting from "start_id" (an episode) or the first episode. Marathons win over regular time slots: a slot that's
@@ -52,6 +54,10 @@ def clean_slot(s, n=0):
            "start": _hm(s.get("start"), "20:00"), "end": _hm(s.get("end"), "21:00"),
            "breaks": s.get("breaks", True) is not False, "exclusive": bool(s.get("exclusive")),
            "kind": "marathon" if s.get("kind") == "marathon" else "slot", "start_id": str(s.get("start_id") or "")[:80]}
+    if s.get("block") and out["kind"] == "slot":       # plays a programming block (blocks.py) instead of its sources
+        out["block"] = str(s["block"])[:40]
+    if s.get("yaml"):                                  # came from an imported schedule file (replaced on re-import)
+        out["yaml"] = True
     for k, opts in CHOICES.items():
         out[k] = s.get(k) if s.get(k) in opts else opts[0]
     if out["kind"] == "marathon":
@@ -121,7 +127,7 @@ def all_occurrences(slots, t0, t1):
     def collect(marathons):
         occ = []
         for n, sl in enumerate(slots):
-            if sl.get("enabled", True) and sl.get("sources") and (sl.get("kind") == "marathon") == marathons:
+            if sl.get("enabled", True) and (sl.get("sources") or sl.get("block")) and (sl.get("kind") == "marathon") == marathons:
                 occ += [{"slot": sl, "start": s, "end": e, "key": f"{sl['id']}@{int(s)}", "n": n} for s, e in occurrences(sl, t0, t1)]
         occ.sort(key=lambda o: (o["start"], o["n"]))
         out = []

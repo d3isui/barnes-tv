@@ -32,6 +32,8 @@ ffmpeg that already comes with Jellyfin.
 - Programs start on the hour or half hour if you like, with filler and "Up Next" cards in the gaps.
 - **Time slots** put a show on at set times ("The Simpsons, weeknights at 8"), picking up with the next episode.
 - **Marathons** run one show back to back for up to 24 hours.
+- **Programming blocks** (optional, advanced): repeating sequences like "1 episode of one show, a promo, 2 cartoons",
+  shows rotating in lockstep, and whole broadcast days written as YAML files you can import, export and keep in git.
 - **Airtime balancing** keeps a 300-episode show from drowning out a 10-episode one, with a pie chart of what each
   channel is made of.
 
@@ -136,6 +138,7 @@ Want it to start with Windows, survive power cuts, or reach your other devices t
 | Install it and connect Jellyfin, Emby or Plex | [Getting started](GUIDE.md#getting-started) |
 | Build channels: sources, order, start times | [Building a channel](GUIDE.md#building-a-channel) |
 | Put a show on at set times, or run a marathon | [Time slots](GUIDE.md#time-slots) · [Marathons](GUIDE.md#marathons) |
+| Program exact sequences, or recreate a broadcast day from a file | [Programming blocks](GUIDE.md#programming-blocks-advanced) |
 | Add YouTube videos, playlists or channels | [YouTube](GUIDE.md#youtube) |
 | Add commercial breaks and bumpers | [Commercials tab](GUIDE.md#commercials-tab) · [The bumper library](GUIDE.md#the-bumper-library) |
 | Set up the guide or weather channel | [Guide channel](GUIDE.md#the-guide-channel) · [Weather channel](GUIDE.md#the-weather-channel) |

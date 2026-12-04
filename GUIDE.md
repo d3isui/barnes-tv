@@ -20,6 +20,7 @@ then [Building a channel](#building-a-channel). For a quick overview of what the
   - [Balancing shows](#balancing-shows)
   - [Time slots](#time-slots)
   - [Marathons](#marathons)
+  - [Programming blocks (advanced)](#programming-blocks-advanced)
   - [The live schedule](#the-live-schedule)
   - [Commercials tab](#commercials-tab)
   - [Bumpers tab](#bumpers-tab)
@@ -448,6 +449,116 @@ planned, and any warnings. The channel's schedule marks marathon programs with �
 include an upcoming marathon, so it's in the guide and the EPG as soon as you save, even if it's further out than
 **Days of schedule to plan ahead**. Finished marathons stay in the list until you delete them.
 
+### Programming blocks (advanced)
+
+Most channels never need this: the settings above already make a good channel, and **nothing changes until you use a
+block**. Blocks are for when you want exact control over what follows what.
+
+A **block** is a sequence that repeats, made of **segments**. Each segment plays something (any source you can add to a
+channel), a number of times or for a number of minutes, in an order you choose. For example:
+
+1. 1 episode of *The Simpsons*, in order
+2. 1 station promo, shuffled (an **interstitial**)
+3. 2 cartoons from a "Saturday Cartoons" collection, **taking turns** between its shows
+
+and then back to 1. Each show keeps its own place, so the next time round you get the next episode of each.
+
+Open **🧩 Programming blocks** at the bottom of the Scheduling tab (marked **Advanced**). Then:
+
+- **+ New block**, name it, and **+ Add a segment** for each part. **+ Add an interstitial** is a shortcut for promos,
+  bumpers and shorts. Use ↑ ↓ to change the order. Under **Something between every program** you can pick promos or
+  station IDs to play before every program of the block.
+- **Regular programming** at the top of the card: **Standard** (the default) uses the settings on the Programming
+  card, exactly as before. Pick a block to make it the channel's regular programming around the clock. The Programming
+  card then says so; its sources, order and balancing aren't used while a block is, but start times, filler, audio
+  and subtitles still apply.
+- **Time slots** can play a block too: in the time slot editor, set **What plays** to the block. Each airing starts
+  at the block's first segment, and its shows carry on from where they were last time. With **One… at the start
+  time**, the slot plays the block once through.
+
+**Each segment has:**
+
+| Setting | Choices |
+|---|---|
+| **Kind** | **Program**, or **Interstitial**: a promo, bumper or short. Interstitials get no commercial breaks and the guide folds them into the program before them. |
+| **Each time round** | A number of items (1 to 50), or **minutes' worth** (it keeps starting items until that much time has passed). |
+| **Order** | **In order** (episode 1, 2, 3…), **Take turns between its shows** (a collection of shows plays one episode of each in turn, each show keeping its own place: lockstep), **Shuffle**, **Random**, or **Exactly the items I pick, in that order**. In order can start at an episode you pick. |
+| **When it runs out** | **Start it over by itself**; **Leave it out** until everything else in the block that can run out has, then start the block over from the top; or **Start everything in the block over together**, every show from its first episode, so shows that air side by side stay lined up. |
+| **Commercial breaks** | The channel's own break settings, inside these programs. |
+
+**How places are kept.** Segments of the same block with the same sources share their place: *Show A, a promo, Show
+A* plays A1, the promo, then A2. Each block keeps its own places, separate from other blocks and from the standard
+scheduling. Places are read back from the schedule itself, so skipping a program, changing a setting or restarting the
+server never makes a block jump ahead or lose its place. Everything is planned the same way every time: given the same
+settings and the same library, a block plays the same sequence (only **Shuffle** and **Random** segments vary).
+
+**Before a time slot.** When a block program wouldn't finish before a time slot starts, the slot's **When it's time to
+start** setting decides, as it does for regular programming: wait (the block keeps its place and the gap gets filler
+or an Up Next card), cut it off, or let it finish and start the slot late.
+
+![Programming blocks](docs/screenshots/admin-blocks.png)
+
+#### Schedule files (YAML)
+
+**⬇ Export YAML** saves the channel's blocks, its regular programming and the time slots that play blocks as a text
+file. **⬆ Import YAML…** reads one back: paste it, open a file, start from the channel's current blocks, or insert an
+example. **Check** looks everything up on your media servers and lists any problems with where they are in the file
+(`blocks[0].segments[2]`), for example a show that isn't on the server, a typo in a setting's name ("did you mean
+`order`?"), a block that doesn't exist, an episode that isn't in the collection, a setting value that isn't supported
+or two airings at the same time (a one-off date that overlaps a weekly airing is only a warning: that day, the one that
+starts first plays). **Import** is only possible once the file checks out. It replaces the channel's blocks
+and the airings from the last imported file; time slots and marathons you made on the channel page stay. Use files to
+recreate a historical broadcast day minute by minute, to share a schedule, or to keep it under version control.
+JSON works too. [docs/examples/programming-blocks.yaml](docs/examples/programming-blocks.yaml) is the example below as a
+file.
+
+![Checking a schedule file](docs/screenshots/admin-blocks-import.png)
+
+```yaml
+version: 1
+collections:                       # names for what segments play: any channel source
+  simpsons: {series: The Simpsons}
+  futurama: {series: Futurama}
+  promos: {collection: Station Promos}
+  cartoons: {collection: Saturday Cartoons}
+  # several sources in one:  toons: [{series: Animaniacs}, {series: Tiny Toon Adventures}]
+  # exactly that one:        who: {series: Doctor Who, id: "f27c…"}   (also server: emby / plex)
+  # YouTube:                 talks: {youtube: "https://www.youtube.com/@channel", limit: 200}
+
+blocks:
+  - name: Prime Time
+    between: promos                # optional: one of these before every program
+    segments:
+      - {collection: simpsons, count: 1}
+      - {collection: futurama, count: 1, on_end: restart}
+  - name: Saturday Morning
+    segments:
+      - {collection: cartoons, order: rotate, count: 4}
+      - {collection: promos, role: interstitial, count: 2}
+
+regular: standard                  # or a block's name: it becomes the regular programming
+
+lineup:                            # airings: a date (once) or days (every week)
+  - {days: weekdays, at: "20:00", end: "22:00", block: Prime Time}
+  - {days: [Sun], at: "8:00 am", end: "11:00 am", block: Saturday Morning, starts: cut}
+
+days:                              # a whole day: each airing ends where the next one starts
+  - date: 1994-09-17
+    lineup:
+      - {at: "07:00", block: Saturday Morning}
+      - {at: "09:00", play: [{collection: simpsons, items: [S02E05, "The Simpsons S01E01"]}]}
+      - {at: "10:00", end: "10:30", collection: futurama, order: sequential}
+```
+
+| Where | Settings |
+|---|---|
+| A source | One of `library`, `collection`, `playlist`, `series`, `genre`, `tag`, `studio` with the name, or `youtube` with a link. Optional: `id` (exactly that one, when two share a name), `server` (`jellyfin`, `emby`, `plex`); for YouTube `limit`, `min_minutes`, `max_minutes`. |
+| A block | `name`, `segments`, optional `between` (a collection name or sources) and `between_count` (1–5), `id` (export keeps it, so a block keeps its places). |
+| A segment | `collection` (a name from `collections:`) or `sources`; `role` (`program`, `interstitial`); `count` (1–50) or `minutes`; `order` (`sequential`, `rotate`, `shuffle`, `random`, `fixed`); `items` (for `fixed`: `S02E05`, `Show Name S02E05`, an episode title or `{id: …}`); `start` (where `sequential` begins); `on_end` (`loop`, `drop`, `restart`); `breaks` (`false` for none); `label`. A segment can also be just a collection's name. |
+| An airing | `date` or `days` (`[Mon, Wed]`, `weekdays`, `weekends`, `daily`), `at`, `end` (leave it out for one program, or a block once through), and what plays: `block`, `play` (a list of segments just for this airing) or `collection` (with `order`). Optional: `name`, `starts` (`on_time`, `cut`, `late`), `ends` (`on_time`, `finish`, `cut`), `breaks`, `from_date` / `until_date` for weekly airings. |
+
+Write times in quotes (`"20:00"`, `"8:00 pm"`). An airing can end past midnight (`at: "23:00", end: "01:00"`).
+
 ### The live schedule
 
 The **Schedule** card on the Scheduling tab shows the next 24 hours, with the program that's on now highlighted, and
@@ -606,7 +717,8 @@ Send a channel you've built to someone else, or bring one in that they made.
 **Exporting:** in the channel editor, click **⬇ Export channel** (next to **Log**), then **⬇ Download**. You get a
 small `.bumperline-channel.json` file to send however you like. It holds everything on the **Appearance** and
 **Scheduling** tabs: the name, number, logo, theme (a theme from the theme builder comes along too), clock, banners,
-music-channel and subtitle settings, sources, order, start times, balancing, time slots and marathons. It leaves out
+music-channel and subtitle settings, sources, order, start times, balancing, time slots, marathons and programming
+blocks. It leaves out
 commercial breaks, bumpers and music folders on your computer. Save your changes first: the file is what's saved.
 
 **Importing:** on the **Channels** page, click **⬆ Import channel** and pick the file. Before anything is added you

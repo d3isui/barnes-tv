@@ -536,6 +536,7 @@ async function showChannel(id) {
     ["radar_regional", "Regional radar"], ["radar_future", "Future radar (forecast, US only)"], ["almanac", "Sun & moon"], ["alerts", "Weather alerts (only when there are any)"]];
   const sources = [...(ch.sources || [])], exclude = [...(ch.exclude || [])], fillers = [...(ch.filler_sources || [])];
   const slots = (ch.slots || []).map((s) => ({ ...s, sources: [...(s.sources || [])], days: [...(s.days || [])] }));
+  const blocks = JSON.parse(JSON.stringify(ch.blocks || []));      // programming blocks (advanced, optional)
   const logo = ch.logo || {}, clock = ch.clock || {}, un = ch.up_next || {}, hl = ch.header_logo || {}, mu = ch.music || {}, pg = mu.progress || {};
   const sel = (id, label, opts, val, cls = "", bare = false) => {
     const s = `<select id="${id}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(val) === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
@@ -626,7 +627,8 @@ async function showChannel(id) {
       <p class="sub" style="margin-top:0">How each channel appears here, on the Guide page and in Jellyfin's guide. <b>One block</b> folds short videos into
         readable half-hour blocks (“Music Videos: Madonna, Prince & 6 more”). Changes save right away.</p>
       <div id="gl_table" class="stack" style="gap:6px" data-nodirty><p class="sub">Loading…</p></div></div>` : `
-    <div class="card" data-tab="scheduling"><h2>Programming</h2><div class="form">
+    <div class="card" data-tab="scheduling"><h2>Programming</h2>
+      <div class="warnbox" id="reg_blk_note" style="display:none;margin-bottom:12px"></div><div class="form">
       ${sourcePicker("src", "What plays on this channel", "Mix and match libraries, genres, collections, single shows, playlists, tags or studios/networks.")}
       ${sourcePicker("exc", "Never play", "Optional: anything matching these is removed (e.g. exclude the Horror genre from a kids channel).")}
       <div class="wide"><h3>Item types</h3><div class="row">${["Movie", "Episode", "MusicVideo", "Video"].map((t) =>
@@ -656,6 +658,18 @@ async function showChannel(id) {
       <div id="maralist"></div>
       <div id="maraed" class="slotedit" style="display:none"></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="mara_add">+ Schedule a marathon</button></div></div>
+    <div class="card" data-tab="scheduling" id="blockcard"><details id="blk_adv" ${blocks.length || ch.regular_block ? "open" : ""}>
+      <summary><h2 style="display:inline">🧩 Programming blocks</h2> <span class="badge">Advanced</span></summary>
+      <p class="sub">Optional. A block is a sequence that repeats, like “1 episode of one show, a promo, 2 cartoons”, with each show
+        keeping its own place. Use one as the regular programming, or have a time slot play it. Without blocks, the channel schedules
+        exactly as set above. Blocks can also be written as a YAML file (import / export below), to recreate a whole broadcast day or keep
+        it under version control.</p>
+      <div class="form"><label class="f wide">Regular programming<select id="regular_block"></select></label></div>
+      <div id="blklist" style="margin-top:8px"></div>
+      <div id="blked" class="slotedit" style="display:none"></div>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn" id="blk_add">+ New block</button>
+        <span class="spacer"></span><button class="btn" id="blk_import">⬆ Import YAML…</button><button class="btn" id="blk_export">⬇ Export YAML</button></div>
+    </details></div>
     ${guide ? "" : `<div class="card" data-tab="appearance"><h2>🎵 Music channel</h2>
       <label class="check"><input type="checkbox" id="mu_on" ${mu.enabled ? "checked" : ""}> This is a music channel: show what's playing (song, artist, length)</label>
       <div class="form" id="mu_opts" style="margin-top:12px">
@@ -950,6 +964,7 @@ async function showChannel(id) {
       include_specials: $("#include_specials").checked, min_minutes: +$("#min_minutes").value || 0,
       max_minutes: +$("#max_minutes").value || 0, order: $("#order").value, no_repeat_show: $("#no_repeat_show").checked,
       balance: poolBalance(), slots: slots.map((s) => ({ ...s })),
+      blocks: blocks.map((b) => ({ ...b })), regular_block: $("#regular_block") ? $("#regular_block").value : (ch.regular_block || ""),
       padding_minutes: +$("#padding_minutes").value,
       audio_language: $("#audio_language").value, normalize_audio: $("#normalize_audio").checked,
       subtitles: { mode: $("#sub_mode").value, language: $("#sub_lang").value, size: $("#sub_size").value, font: $("#sub_font").value,
@@ -1000,6 +1015,7 @@ async function showChannel(id) {
       $("h1").textContent = `${d.number} · ${d.name}`;
     }
     ch.slots = d.slots;
+    if (d.blocks) { ch.blocks = d.blocks; ch.regular_block = d.regular_block; }
     if (r && r.rebuilding) {
       trackReplan(ch.id, d.name, refreshPanels);
       if (!quiet) toast("Saved. The schedule is being updated in the background: you can leave this page.");
@@ -1229,7 +1245,9 @@ async function showChannel(id) {
   const fmtHM = (s) => { const [h, m] = (s || "0:0").split(":").map(Number); return new Date(2000, 0, 1, h % 24, m).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
   const daysText = (d) => { const k = [...d].sort().join("");
     return k === "0123456" ? "Every day" : k === "01234" ? "Mon–Fri" : k === "56" ? "Weekends" : k === "" ? "No days picked" : [...d].sort().map((x) => DAYN[x]).join(", "); };
-  const slotName = (s) => s.name || (SLOTINFO[s.id] && SLOTINFO[s.id].label) || s.sources.map((x) => x.name).join(", ") || "New time slot";
+  const blockOf = (s) => s.block && blocks.find((b) => b.id === s.block);
+  const slotName = (s) => s.name || (SLOTINFO[s.id] && SLOTINFO[s.id].label) || (blockOf(s) ? "🧩 " + blockOf(s).name : "") ||
+    s.sources.map((x) => x.name).join(", ") || "New time slot";
   const slotWhen = (s) => (s.repeat === "once" ? (s.date ? new Date(s.date + "T12:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "No date picked") : daysText(s.days)) +
     " · " + (s.play === "one" ? `at ${fmtHM(s.start)}, one ${s.order === "sequential" ? "episode" : "program"}` : `${fmtHM(s.start)} – ${fmtHM(s.end)}`);
   function slotRanges(s) {    // [[weekday, startMin, endMin]] in "minutes of the week", for overlap warnings
@@ -1271,7 +1289,8 @@ async function showChannel(id) {
       if (inf && s.sources.length && !inf.items && !dirty) w.push("Nothing found on the media server for this yet.");
       return w;
     }
-    if (!s.sources.length) w.push("Pick what plays in this slot.");
+    if (s.block && !blockOf(s)) w.push("The programming block this slot played was deleted: pick what plays.");
+    else if (!s.sources.length && !s.block) w.push("Pick what plays in this slot.");
     if (s.repeat === "weekly" && !s.days.length) w.push("Pick at least one day.");
     if (s.repeat === "once" && !s.date) w.push("Pick a date.");
     if (s.play === "fill" && s.start === s.end) w.push("Start and end are the same time.");
@@ -1299,10 +1318,11 @@ async function showChannel(id) {
     $("#slotlist").innerHTML = reg.length ? reg.map(([s, i]) => {
       const inf = SLOTINFO[s.id] || {}, warn = slotWarnings(i);
       const next = (inf.airings || [])[0];
+      if (s.block) inf.items = 0;           // a block's collections: counted on the Programming blocks card
       return `<div class="slotrow ${s.enabled ? "" : "off"} ${editing === i ? "editing" : ""}">
         <label class="check" title="On / off"><input type="checkbox" data-slon="${i}" ${s.enabled ? "checked" : ""}></label>
-        <div class="slotmain"><b>${esc(slotName(s))}</b> <span class="sub">${esc(slotWhen(s))}</span>
-          <div class="sub">${s.play === "fill" ? esc(SLOT_ORDER[s.order].split(":")[0]) : ""}${inf.items ? `${s.play === "fill" ? " · " : ""}${inf.items} item${inf.items > 1 ? "s" : ""} (${inf.hours} h)` : ""}${s.exclusive ? " · only in this slot" : ""}</div>
+        <div class="slotmain"><b>${esc(slotName(s))}</b>${s.yaml ? ' <span class="badge" title="From an imported schedule file: importing again replaces it">file</span>' : ""} <span class="sub">${esc(slotWhen(s))}</span>
+          <div class="sub">${s.block ? "Programming block" : s.play === "fill" ? esc(SLOT_ORDER[s.order].split(":")[0]) : ""}${inf.items ? `${s.play === "fill" ? " · " : ""}${inf.items} item${inf.items > 1 ? "s" : ""} (${inf.hours} h)` : ""}${s.exclusive ? " · only in this slot" : ""}</div>
           ${next && s.enabled ? `<div class="sub">Next: <b>${fmtDay(next.start)} ${fmtTime(next.start)}</b> · ${next.programs.map((p) => esc(p.subtitle ? `${p.subtitle}${p.title && s.order !== "sequential" ? " " + p.title : ""}` : p.title)).join(", ")}</div>` : ""}
           ${inf.episodes && s.enabled ? `<div class="sub" data-nodirty>Next episode: <select data-slnext="${i}" class="small">${inf.episodes.map((e) =>
             `<option value="${esc(e.id)}" ${e.id === inf.next_id ? "selected" : ""}>${esc(e.label)}</option>`).join("")}</select></div>` : ""}
@@ -1357,7 +1377,7 @@ async function showChannel(id) {
         <span class="row sub" style="justify-content:space-between"><span>1 hour</span><span>24 hours</span></span></label>
       <label class="f wide">Start with<select id="sl_first"><option value="">The first episode</option></select>
         <span class="sub" id="sl_first_note">Pick the show first.</span></label>
-      <label class="f wide">Order<select id="sl_order"><option value="sequential">In order, from there</option><option value="shuffle" ${s.order === "shuffle" ? "selected" : ""}>Shuffled</option></select></label>
+      <label class="f wide" id="mr_order_w">Order<select id="sl_order"><option value="sequential">In order, from there</option><option value="shuffle" ${s.order === "shuffle" ? "selected" : ""}>Shuffled</option></select></label>
       <label class="f wide">When it's time to start<select id="sl_lead">${Object.entries(SLOT_LEAD).map(([k, v]) => `<option value="${k}" ${s.lead_in === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <label class="f wide">If the last episode would run past the end<select id="sl_over">${Object.entries(SLOT_OVER).map(([k, v]) => `<option value="${k}" ${s.overrun === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <label class="check wide"><input type="checkbox" id="sl_breaks" ${s.breaks ? "checked" : ""}> Commercial breaks during the marathon (the channel's own break settings)</label>
@@ -1382,7 +1402,10 @@ async function showChannel(id) {
   function slotForm(s) {
     return `<div class="form">
       <label class="f wide">Name (optional, shown in this list)<input type="text" id="sl_name" value="${esc(s.name)}" placeholder="e.g. Prime time Simpsons"></label>
-      ${sourcePicker("sl", "What plays", "A series, a collection, a playlist, a genre… anything you can add to a channel. It doesn't have to be in the channel's regular programming.")}
+      ${blocks.some((b) => !b.hidden || b.id === s.block) ? `<label class="f wide">What plays<select id="sl_block"><option value="">A show, collection or playlist (pick below)</option>
+        ${blocks.filter((b) => !b.hidden || b.id === s.block).map((b) => `<option value="${esc(b.id)}" ${s.block === b.id ? "selected" : ""}>🧩 Programming block: ${esc(b.name)}</option>`).join("")}</select>
+        <span class="sub">A block starts from its first segment at the start time; its shows keep their places from one airing to the next.</span></label>` : ""}
+      <div class="wide" id="sl_src_w">${sourcePicker("sl", "What plays", "A series, a collection, a playlist, a genre… anything you can add to a channel. It doesn't have to be in the channel's regular programming.")}</div>
       <label class="f">Repeats<select id="sl_repeat"><option value="weekly">Every week</option><option value="once" ${s.repeat === "once" ? "selected" : ""}>Just once</option></select></label>
       <label class="f" id="sl_date_w">Date<input type="date" id="sl_date" value="${esc(s.date)}"></label>
       <div class="wide" id="sl_days_w"><h3>Days</h3><div class="row" style="gap:6px;flex-wrap:wrap">
@@ -1391,10 +1414,10 @@ async function showChannel(id) {
         <button type="button" class="btn small" data-sdays="01234">Mon–Fri</button><button type="button" class="btn small" data-sdays="56">Weekends</button>
         <button type="button" class="btn small" data-sdays="0123456">Every day</button></div></div>
       <label class="f">Plays<select id="sl_play"><option value="fill">From the start time to the end time</option>
-        <option value="one" ${s.play === "one" ? "selected" : ""}>One episode or movie at the start time</option></select></label>
+        <option value="one" ${s.play === "one" ? "selected" : ""}>One episode or movie at the start time (a block: once through)</option></select></label>
       <label class="f">Starts at<input type="time" id="sl_start" value="${esc(s.start)}"></label>
       <label class="f" id="sl_end_w">Ends at<input type="time" id="sl_end" value="${esc(s.end === "24:00" ? "00:00" : s.end)}"><span class="sub">Earlier than the start = past midnight</span></label>
-      <label class="f wide">Order<select id="sl_order">${Object.entries(SLOT_ORDER).map(([k, v]) => `<option value="${k}" ${s.order === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label class="f wide" id="sl_order_w">Order<select id="sl_order">${Object.entries(SLOT_ORDER).map(([k, v]) => `<option value="${k}" ${s.order === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <label class="f wide">When it's time to start<select id="sl_lead">${Object.entries(SLOT_LEAD).map(([k, v]) => `<option value="${k}" ${s.lead_in === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <label class="f wide" id="sl_over_w">If the next one would run past the end<select id="sl_over">${Object.entries(SLOT_OVER).map(([k, v]) => `<option value="${k}" ${s.overrun === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         <span class="sub">Leftover time before the end gets the channel's filler and an “Up Next” card.</span></label>
@@ -1433,6 +1456,9 @@ async function showChannel(id) {
       s.start = $("#sl_start").value || "20:00"; s.end = $("#sl_end").value || "21:00"; s.order = $("#sl_order").value; s.lead_in = $("#sl_lead").value;
       s.overrun = $("#sl_over").value; s.breaks = $("#sl_breaks").checked; s.exclusive = $("#sl_excl").checked;
       s.from_date = $("#sl_from").value; s.until_date = $("#sl_until").value;
+      if ($("#sl_block")) { if ($("#sl_block").value) s.block = $("#sl_block").value; else delete s.block; }
+      $("#sl_src_w").style.display = s.block ? "none" : ""; $("#sl_order_w").style.display = s.block ? "none" : "";
+      $("#sl_excl").closest("label").style.display = s.block ? "none" : "";
       const once = s.repeat === "once", one = s.play === "one";
       $("#sl_date_w").style.display = once ? "" : "none"; $("#sl_days_w").style.display = once ? "none" : "";
       $("#sl_range_w").style.display = once ? "none" : ""; $("#sl_end_w").style.display = one ? "none" : ""; $("#sl_over_w").style.display = one ? "none" : "";
@@ -1476,6 +1502,213 @@ async function showChannel(id) {
       $("#sl_cancel").onclick = () => { slots.pop(); closeSlot(); };
     };
     drawSlots(); loadSlots();
+  }
+
+  // ---- programming blocks (advanced)
+  const B_ORDER = { sequential: "In order (episode 1, 2, 3…)", rotate: "Take turns between its shows, each keeping its place (lockstep)",
+    shuffle: "Shuffle: everything once before repeats", random: "Random", fixed: "Exactly the items I pick, in that order" };
+  const B_END = { loop: "Start it over by itself", drop: "Leave it out until everything else that can run out has, then start the block over",
+    restart: "Start everything in the block over together: every show from its first episode (keeps shows lined up)" };
+  const B_ROLE = { program: "Program", interstitial: "Interstitial: a promo, bumper or short (no breaks, not listed as a program)" };
+  let blkEdit = -1, blkCopy = null, segEdit = -1;
+  const EPS = {};            // source -> [{id, label}] (for picking exact items and where to start)
+  const srcKey = (x) => `${x.server || "jellyfin"}|${x.type}|${x.id}`;
+  async function segItems(seg) {
+    const out = [];
+    for (const x of seg.sources) {
+      if (x.type === "youtube") continue;
+      const k = srcKey(x);
+      if (!EPS[k]) {
+        try { EPS[k] = await api("GET", `media/episodes?server=${x.server || "jellyfin"}&type=${x.type}&id=${encodeURIComponent(x.id)}&name=${encodeURIComponent(x.name || "")}`); }
+        catch { EPS[k] = []; }
+      }
+      out.push(...EPS[k]);
+    }
+    return out;
+  }
+  const itemLabel = (id) => { for (const v of Object.values(EPS)) { const e = v.find((x) => x.id === id); if (e) return e.label; } return null; };
+  const segWhat = (g) => g.label || g.sources.map((x) => x.name).join(" + ") || "nothing picked yet";
+  const segText = (g) => `${g.minutes ? `${g.minutes} min of ` : g.order === "fixed" && g.count >= g.items.length ? "" : `${g.count} × `}${segWhat(g)}` +
+    (g.order === "rotate" ? " (taking turns)" : g.order === "shuffle" ? " (shuffled)" : g.order === "random" ? " (random)" : g.order === "fixed" ? ` (${g.items.length} picked)` : "") +
+    (g.role === "interstitial" ? " ✦" : "");
+  const blkUses = (b) => slots.filter((s) => s.block === b.id);
+  function blockWarnings(b) {
+    const w = [];
+    if (!b.segments.length) w.push("Add at least one segment.");
+    b.segments.forEach((g, n) => {
+      if (!g.sources.length) w.push(`Segment ${n + 1}: pick what it plays.`);
+      if (g.order === "fixed" && !g.items.length) w.push(`Segment ${n + 1}: pick the items to play.`);
+    });
+    if (b.segments.length && !b.segments.some((g) => g.role === "program")) w.push("Only interstitials: the guide shows no programs while this block is on.");
+    return w;
+  }
+  function drawRegular() {
+    const sel = $("#regular_block");
+    if (!sel) return;
+    const cur = sel.options.length ? sel.value : (ch.regular_block || "");
+    const shown = blocks.filter((b) => !b.hidden);
+    sel.innerHTML = `<option value="">Standard: the Programming settings above (recommended)</option>` +
+      shown.map((b) => `<option value="${esc(b.id)}" ${cur === b.id ? "selected" : ""}>🧩 Block: ${esc(b.name)}</option>`).join("");
+    if (!shown.some((b) => b.id === cur)) sel.value = "";
+    const b = blocks.find((x) => x.id === sel.value);
+    const note = $("#reg_blk_note");
+    note.style.display = b ? "" : "none";
+    if (b) note.innerHTML = `🧩 <b>Regular programming comes from the block “${esc(b.name)}”</b> (Programming blocks, below). What plays, the order and
+      airtime balancing set here aren't used while it is; start times, filler, audio and subtitles still apply.`;
+  }
+  function drawBlocks() {
+    if (!$("#blklist")) return;
+    drawRegular();
+    const reg = $("#regular_block").value;
+    const shown = blocks.map((b, i) => [b, i]).filter(([b]) => !b.hidden);
+    $("#blklist").innerHTML = shown.length ? shown.map(([b, i]) => {
+      const uses = blkUses(b), warn = blockWarnings(b);
+      return `<div class="slotrow ${blkEdit === i ? "editing" : ""}"><div class="slotmain"><b>${esc(b.name)}</b>
+        ${reg === b.id ? '<span class="badge ok">Regular programming</span>' : ""}${uses.length ? ` <span class="badge">${uses.length} time slot${uses.length > 1 ? "s" : ""}</span>` : ""}
+        <div class="sub">${b.segments.map((g) => esc(segText(g))).join(" → ") || "No segments yet"}${b.between?.length ? ` · between programs: ${esc(b.between.map((x) => x.name).join(", "))}` : ""}</div>
+        ${warn.map((x) => `<div class="sub warn">⚠ ${esc(x)}</div>`).join("")}</div>
+        <div class="row" style="gap:6px"><button class="btn small" data-bked="${i}">Edit</button><button class="btn small" data-bkdup="${i}" title="Copy" aria-label="Copy">⧉</button><button class="btn small" data-bkdel="${i}" title="Delete" aria-label="Delete">✕</button></div></div>`;
+    }).join("") : '<p class="sub">No blocks yet.</p>';
+    const hid = blocks.filter((b) => b.hidden).length;
+    if (hid) $("#blklist").insertAdjacentHTML("beforeend", `<p class="sub">Plus ${hid} airing${hid > 1 ? "s" : ""} from an imported schedule file (in Time slots).</p>`);
+    $$("[data-bked]").forEach((x) => (x.onclick = () => openBlock(+x.dataset.bked)));
+    $$("[data-bkdup]").forEach((x) => (x.onclick = () => {
+      const c = JSON.parse(JSON.stringify(blocks[+x.dataset.bkdup]));
+      c.id = "bk" + Date.now().toString(36); c.name += " (copy)"; delete c.hidden;
+      blocks.push(c); markDirty(); drawBlocks();
+    }));
+    $$("[data-bkdel]").forEach((x) => (x.onclick = () => {
+      const i = +x.dataset.bkdel, b = blocks[i], uses = blkUses(b);
+      if (!confirm(`Delete the block “${b.name}”?` + (uses.length ? `\n\n${uses.length} time slot${uses.length > 1 ? "s play" : " plays"} it; ${uses.length > 1 ? "they" : "it"} will need something else to play.` : "")
+        + ($("#regular_block").value === b.id ? "\n\nIt's the regular programming: the channel goes back to the standard settings." : ""))) return;
+      if (blkEdit === i) closeBlock();
+      blocks.splice(i, 1); markDirty(); drawBlocks(); drawSlots();
+    }));
+  }
+  function segForm(g) {
+    return `<div class="form">
+      ${sourcePicker("sg", "What it plays", "Any channel source. Segments of this block with the same sources share their place (show A, a promo, show A again plays A1, then A2).")}
+      <label class="f wide">Label (optional)<input type="text" id="sg_label" value="${esc(g.label)}" placeholder="e.g. Station promos"></label>
+      <label class="f">Kind<select id="sg_role">${Object.entries(B_ROLE).map(([k, v]) => `<option value="${k}" ${g.role === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
+      <label class="f">Each time round<span class="row" style="gap:6px"><input type="number" id="sg_n" min="1" max="${g.minutes ? 720 : 50}" value="${g.minutes || g.count}" style="width:90px">
+        <select id="sg_unit"><option value="count">item(s)</option><option value="minutes" ${g.minutes ? "selected" : ""}>minutes' worth</option></select></span></label>
+      <label class="f wide">Order<select id="sg_order">${Object.entries(B_ORDER).map(([k, v]) => `<option value="${k}" ${g.order === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
+      <div class="wide" id="sg_fixed_w"><h3>Items, in order</h3><div class="chips" id="sg_items"></div>
+        <div class="searchbox" style="margin-top:8px"><select id="sg_itempick" class="big" aria-label="Item to add"><option value="">Loading…</option></select><button type="button" class="btn small" id="sg_itemadd">Add</button></div></div>
+      <label class="f wide" id="sg_start_w">A fresh start begins at<select id="sg_start"><option value="">The first episode</option></select></label>
+      <label class="f wide">When it runs out<select id="sg_end">${Object.entries(B_END).map(([k, v]) => `<option value="${k}" ${g.on_end === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
+      <label class="check wide" id="sg_breaks_w"><input type="checkbox" id="sg_breaks" ${g.breaks ? "checked" : ""}> Commercial breaks inside these programs (the channel's own break settings)</label>
+    </div><div class="row" style="margin-top:10px"><button class="btn primary small" id="sg_done">Done with this segment</button></div>`;
+  }
+  function openSeg(n) {
+    const b = blocks[blkEdit], g = b.segments[n];
+    segEdit = n; drawSegs();
+    const ed = $("#sged");
+    ed.innerHTML = segForm(g); ed.style.display = "";
+    const drawItems = () => {
+      $("#sg_items").innerHTML = g.items.length ? g.items.map((id, k) => `<span class="chip"><b>${k + 1}</b>${esc(itemLabel(id) || id)}<button type="button" data-it="${k}" aria-label="Remove">×</button></span>`).join("") : '<span class="sub">None yet</span>';
+      $$("[data-it]", $("#sg_items")).forEach((x) => (x.onclick = () => { g.items.splice(+x.dataset.it, 1); markDirty(); drawItems(); drawSegs(); }));
+    };
+    const loadSegItems = async () => {
+      const its = g.sources.length ? await segItems(g) : [];
+      if (!$("#sg_itempick")) return;
+      $("#sg_itempick").innerHTML = `<option value="">${its.length ? `Choose… (${its.length})` : g.sources.length ? "Nothing found" : "Pick what it plays first"}</option>` +
+        its.map((e) => `<option value="${esc(e.id)}">${esc(e.label)}</option>`).join("");
+      $("#sg_start").innerHTML = `<option value="">The first episode</option>` + its.map((e) => `<option value="${esc(e.id)}" ${g.start_id === e.id ? "selected" : ""}>${esc(e.label)}</option>`).join("");
+      drawItems();
+    };
+    wireSourcePicker("sg", g.sources, () => { markDirty(); drawSegs(); loadSegItems(); });
+    const sync = () => {
+      g.label = $("#sg_label").value.trim(); g.role = $("#sg_role").value; g.order = $("#sg_order").value; g.on_end = $("#sg_end").value;
+      g.breaks = g.role === "program" && $("#sg_breaks").checked;
+      const v = Math.max(1, Math.round(+$("#sg_n").value || 1));
+      if ($("#sg_unit").value === "minutes") { g.minutes = Math.min(720, v); } else { g.minutes = 0; g.count = Math.min(50, v); }
+      $("#sg_n").max = g.minutes ? 720 : 50;
+      if ($("#sg_start").options.length > 1 || !g.start_id) g.start_id = g.order === "sequential" ? $("#sg_start").value : "";
+      $("#sg_fixed_w").style.display = g.order === "fixed" ? "" : "none";
+      $("#sg_start_w").style.display = g.order === "sequential" ? "" : "none";
+      $("#sg_breaks_w").style.display = g.role === "program" ? "" : "none";
+      drawSegs();
+    };
+    $("#sg_itemadd").onclick = () => {
+      const v = $("#sg_itempick").value; if (!v) return;
+      g.items.push(v);
+      if (!g.minutes && g.count < g.items.length) { g.count = Math.min(50, g.items.length); $("#sg_n").value = g.count; }
+      markDirty(); drawItems(); drawSegs();
+    };
+    $$("input, select", ed).forEach((x) => { if (!/^sg-|^sg_itempick$/.test(x.id)) x.addEventListener(x.type === "text" ? "input" : "change", sync); });
+    $("#sg_done").onclick = () => { segEdit = -1; ed.style.display = "none"; ed.innerHTML = ""; drawSegs(); };
+    sync(); drawItems(); loadSegItems();
+    ed.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  function drawSegs() {
+    const b = blocks[blkEdit];
+    if (!b || !$("#seglist")) return;
+    $("#seglist").innerHTML = b.segments.length ? b.segments.map((g, n) => `<div class="slotrow ${segEdit === n ? "editing" : ""}">
+      <b style="min-width:22px">${n + 1}</b><div class="slotmain">${esc(segText(g))}<div class="sub">${g.role === "interstitial" ? "Interstitial · " : ""}${esc(B_ORDER[g.order].split(" (")[0].split(":")[0])}${g.on_end !== "loop" ? " · when it runs out: " + (g.on_end === "drop" ? "leave it out" : "restart the block") : ""}</div></div>
+      <div class="row" style="gap:6px"><button class="btn small" data-sgup="${n}" ${n ? "" : "disabled"} title="Move up" aria-label="Move up">↑</button><button class="btn small" data-sgdn="${n}" ${n < b.segments.length - 1 ? "" : "disabled"} title="Move down" aria-label="Move down">↓</button>
+      <button class="btn small" data-sged="${n}">Edit</button><button class="btn small" data-sgdel="${n}" title="Delete" aria-label="Delete">✕</button></div></div>`).join("")
+      : '<p class="sub">No segments yet: add what this block plays, in order.</p>';
+    const mv = (n, d) => { const [x] = b.segments.splice(n, 1); b.segments.splice(n + d, 0, x); if (segEdit === n) segEdit = n + d; else if (segEdit === n + d) segEdit = n; markDirty(); drawSegs(); };
+    $$("[data-sgup]").forEach((x) => (x.onclick = () => mv(+x.dataset.sgup, -1)));
+    $$("[data-sgdn]").forEach((x) => (x.onclick = () => mv(+x.dataset.sgdn, 1)));
+    $$("[data-sged]").forEach((x) => (x.onclick = () => openSeg(+x.dataset.sged)));
+    $$("[data-sgdel]").forEach((x) => (x.onclick = () => {
+      const n = +x.dataset.sgdel; b.segments.splice(n, 1);
+      if (segEdit === n) { segEdit = -1; $("#sged").style.display = "none"; $("#sged").innerHTML = ""; } else if (segEdit > n) segEdit--;
+      markDirty(); drawSegs();
+    }));
+    drawBlocks();
+  }
+  function openBlock(i) {
+    if (blkEdit >= 0) closeBlock();
+    blkEdit = i; blkCopy = JSON.parse(JSON.stringify(blocks[i])); segEdit = -1;
+    const b = blocks[i];
+    b.between = b.between || []; b.between_count = b.between_count ?? (b.between.length ? 1 : 0);
+    const ed = $("#blked");
+    ed.innerHTML = `<div class="form"><label class="f wide">Block name<input type="text" id="bk_name" value="${esc(b.name)}" placeholder="e.g. Prime Time"></label></div>
+      <h3 style="margin-bottom:2px">Segments, in order</h3><p class="sub" style="margin-top:0">After the last one, the block starts again from the top.</p>
+      <div id="seglist"></div><div id="sged" class="slotedit" style="display:none"></div>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="btn small" id="sg_add">+ Add a segment</button>
+        <button class="btn small" id="sg_add_promo">+ Add an interstitial (promo, bumper…)</button></div>
+      <details style="margin-top:12px" ${b.between.length ? "open" : ""}><summary class="sub">Something between every program (promos, station IDs…)</summary>
+        <div class="form" style="margin-top:8px">${sourcePicker("bb", "Between programs", "One of these (shuffled) plays before every program of this block, after the first.")}
+        <label class="f">How many each time<input type="number" id="bb_n" min="1" max="5" value="${b.between_count || 1}"></label></div></details>
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="bk_done">Done</button><button class="btn" id="bk_cancel">Cancel</button>
+        <span class="sub">Then <b>Save</b> the channel.</span></div>`;
+    ed.style.display = "";
+    wireSourcePicker("bb", b.between, () => { b.between_count = b.between.length ? Math.max(1, +$("#bb_n").value || 1) : 0; markDirty(); drawBlocks(); });
+    $("#bb_n").onchange = () => { b.between_count = b.between.length ? Math.max(1, Math.min(5, +$("#bb_n").value || 1)) : 0; };
+    $("#bk_name").oninput = () => { b.name = $("#bk_name").value.trim() || "Block"; drawBlocks(); drawSlots(); };
+    const add = (role) => {
+      b.segments.push({ id: "sg" + Date.now().toString(36), label: "", sources: [], role, count: 1, minutes: 0,
+        order: role === "interstitial" ? "shuffle" : "sequential", items: [], start_id: "", on_end: "loop", breaks: role === "program" });
+      markDirty(); openSeg(b.segments.length - 1);
+    };
+    $("#sg_add").onclick = () => add("program");
+    $("#sg_add_promo").onclick = () => add("interstitial");
+    $("#bk_done").onclick = closeBlock;
+    $("#bk_cancel").onclick = () => { if (blkCopy) blocks[blkEdit] = blkCopy; if (blkCopy && blkCopy._new) blocks.splice(blkEdit, 1); closeBlock(); };
+    drawSegs(); ed.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  function closeBlock() {
+    if (blkEdit >= 0 && blocks[blkEdit]) delete blocks[blkEdit]._new;
+    blkEdit = -1; blkCopy = null; segEdit = -1;
+    $("#blked").style.display = "none"; $("#blked").innerHTML = "";
+    drawBlocks(); drawSlots();
+  }
+  if (!guide) {
+    $("#regular_block").onchange = () => drawBlocks();
+    $("#blk_add").onclick = () => {
+      blocks.push({ id: "bk" + Date.now().toString(36), name: `Block ${blocks.filter((b) => !b.hidden).length + 1}`, segments: [], between: [], between_count: 0, _new: true });
+      markDirty(); openBlock(blocks.length - 1);
+    };
+    $("#blk_export").onclick = async () => {
+      if (dirty) toast("The file has the channel as it was last saved: save first to include your changes.");
+      try { await downloadBlob(`/api/channels/${ch.id}/blocks/export`, "schedule.yaml"); } catch (e) { toast(e.message, true); }
+    };
+    $("#blk_import").onclick = () => blockImportDialog(ch, () => dirty);
+    drawBlocks();
   }
 
   // ---- pool breakdown & airtime balancing
@@ -2741,6 +2974,101 @@ function wireEncoders(enc) {
   };
 }
 
+// --------------------------------------------------------------------------- programming blocks: YAML import
+function blockExample(ch) {
+  const srcs = (ch.sources || []).filter((x) => x.type !== "youtube").slice(0, 2);
+  const spec = (x) => `{${x.type}: ${JSON.stringify(x.name || x.id)}, id: ${JSON.stringify(x.id)}${x.server ? `, server: ${x.server}` : ""}}`;
+  const a = srcs[0] ? spec(srcs[0]) : '{series: "The Simpsons"}', b = srcs[1] ? spec(srcs[1]) : '{series: "Futurama"}';
+  return `# A schedule for this channel. Names are looked up on your media server when you click Check.
+version: 1
+collections:
+  show_a: ${a}
+  show_b: ${b}
+  # promos: {collection: "Station Promos"}
+
+blocks:
+  - name: Prime Time
+    segments:
+      - {collection: show_a, count: 1}              # in order, one episode each time round
+      # - {collection: promos, role: interstitial}  # a promo between them
+      - {collection: show_b, count: 1}              # add  on_end: restart  to start both over together
+
+# standard keeps the channel's usual scheduling around the clock; a block's name makes it the regular programming
+regular: standard
+
+lineup:
+  - {days: weekdays, at: "20:00", end: "22:00", block: Prime Time}
+
+# Recreate a day exactly: each airing ends where the next one starts.
+# days:
+#   - date: 1994-09-17
+#     lineup:
+#       - {at: "07:00", block: Prime Time}
+#       - {at: "09:00", play: [{collection: show_a, items: [S02E05]}]}
+#       - {at: "09:30", end: "10:00", collection: show_b}
+`;
+}
+function blockImportDialog(ch, isDirty) {
+  const wrap = document.createElement("div");
+  wrap.className = "modal-wrap";
+  wrap.innerHTML = `<div class="card modal" style="width:min(820px,96vw)"><h2>Import a schedule file</h2>
+    <p class="sub" style="margin-top:0">YAML (or JSON) with collections, programming blocks, the regular programming and a lineup of airings.
+      The format is in the guide under “Programming blocks”. Nothing changes until you click <b>Import</b>; importing replaces this channel's
+      blocks and the airings from the last imported file (time slots and marathons made on this page stay).</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px"><label class="btn small">📄 Open a file…<input type="file" id="bi_file" accept=".yaml,.yml,.json,.txt" hidden></label>
+      <button class="btn small" id="bi_current">Start from this channel's blocks</button><button class="btn small" id="bi_example">Insert an example</button></div>
+    <textarea id="bi_text" spellcheck="false" aria-label="Schedule file" style="width:100%;min-height:300px;margin-top:10px;font-family:ui-monospace,Consolas,monospace;font-size:13px;tab-size:2"></textarea>
+    <div id="bi_report" aria-live="polite" style="margin-top:10px"></div>
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="btn" id="bi_cancel">Cancel</button>
+      <button class="btn" id="bi_check">Check</button><button class="btn primary" id="bi_go" disabled>Import</button></div></div>`;
+  document.body.appendChild(wrap);
+  const text = $("#bi_text", wrap), rep = $("#bi_report", wrap), go = $("#bi_go", wrap);
+  let checked = null;
+  text.oninput = () => { if (checked !== text.value) go.disabled = true; };
+  text.addEventListener("keydown", (e) => {             // Tab indents (two spaces) instead of leaving the box
+    if (e.key !== "Tab" || e.shiftKey) return;
+    e.preventDefault(); const p = text.selectionStart; text.setRangeText("  ", p, text.selectionEnd, "end"); text.oninput();
+  });
+  $("#bi_cancel", wrap).onclick = () => wrap.remove();
+  $("#bi_example", wrap).onclick = () => { text.value = blockExample(ch); text.oninput(); text.focus(); };
+  $("#bi_current", wrap).onclick = async () => {
+    try {
+      const r = await fetch(`/api/channels/${ch.id}/blocks/export`, { headers: { "X-Unlock": unlockTok() } });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+      text.value = await r.text(); text.oninput();
+    } catch (e) { toast(e.message, true); }
+  };
+  $("#bi_file", wrap).onchange = async (e) => { const f = e.target.files[0]; if (f) { text.value = await f.text(); text.oninput(); } };
+  const show = (r) => {
+    const list = (arr, cls, icon) => arr.map((x) => `<div class="${cls}"><span>${icon}</span><span><code>${esc(x.where)}</code> ${esc(x.msg)}</span></div>`).join("");
+    const s = r.summary || {};
+    rep.innerHTML = (r.ok ? `<div class="bi_ok">✓ <b>Looks good.</b> ${s.blocks ?? 0} block${s.blocks === 1 ? "" : "s"}, ${s.segments ?? 0} segment${s.segments === 1 ? "" : "s"},
+        ${s.airings ?? 0} airing${s.airings === 1 ? "" : "s"}. Regular programming: <b>${esc(s.regular || "standard (unchanged)")}</b>.
+        ${(s.lines || []).length ? `<ul>${s.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}</div>`
+      : `<div class="bi_bad"><b>${r.errors.length} problem${r.errors.length === 1 ? "" : "s"} to fix</b> before this can be imported:</div>`) +
+      list(r.errors || [], "bi_err", "✕") + list(r.warnings || [], "bi_warn", "⚠");
+  };
+  const send = async (apply) => {
+    const btn = apply ? go : $("#bi_check", wrap);
+    btn.disabled = true; const label = btn.textContent; btn.innerHTML = `<span class="spin"></span> ${apply ? "Importing" : "Checking"}…`;
+    try {
+      const v = text.value, r = await api("POST", `channels/${ch.id}/blocks/import`, { text: v, apply });
+      show(r);
+      checked = r.ok ? v : null;
+      if (apply && r.applied) {
+        wrap.remove(); toast("Imported. The schedule is being updated in the background."); route();
+        return;
+      }
+    } catch (e) { rep.innerHTML = `<div class="bi_err"><span>✕</span><span>${esc(e.message)}</span></div>`; }
+    finally { btn.textContent = label; $("#bi_check", wrap).disabled = false; go.disabled = !checked; }
+  };
+  $("#bi_check", wrap).onclick = () => send(false);
+  go.onclick = () => {
+    if (isDirty() && !confirm("This page has unsaved changes. Importing reloads the channel, so they'd be lost. Import anyway?")) return;
+    send(true);
+  };
+}
+
 // --------------------------------------------------------------------------- sharing channels (export / import)
 function exportDialog(ch) {
   const ms = (ch.sources || []).concat(ch.exclude || [], ch.filler_sources || [], ...(ch.slots || []).map((s) => s.sources || []))
@@ -2753,7 +3081,7 @@ function exportDialog(ch) {
     <p>Saves this channel to a small file you can send to someone. They add it with <b>⬆ Import channel</b> on their Channels page.</p>
     <ul class="sub" style="padding-left:18px;line-height:1.6">
       <li><b>Included:</b> everything on the Appearance and Scheduling tabs: name, number, logo, theme, clock, banners, music-channel and
-        subtitle settings, sources, order, start times, balancing, time slots and marathons.</li>
+        subtitle settings, sources, order, start times, balancing, time slots, marathons and programming blocks.</li>
       <li><b>Not included:</b> commercial breaks, bumpers, and music folders on this computer.</li>
       ${jf ? `<li style="color:var(--accent)"><b>${jf} source${jf === 1 ? " comes" : "s come"} from ${esc(names)}.</b> Those point at items on <i>your</i> server,
         so they only work for someone connected to the same ${esc(names)} server. YouTube sources work for anyone.</li>` : `<li>Every source is from YouTube, so it works on anyone's server.</li>`}

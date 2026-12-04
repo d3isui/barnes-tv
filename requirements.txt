@@ -9,3 +9,5 @@ truststore>=0.9
 yt-dlp>=2025.11.12
 yt-dlp-ejs
 deno
+# Programming blocks: reading and writing schedule files in YAML (JSON works without it)
+PyYAML>=6.0
