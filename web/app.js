@@ -2607,10 +2607,11 @@ async function showSettings(arg) {
     <label class="f">Resolution<select id="resolution">${["854x480", "1280x720", "1920x1080"].map((r) => `<option ${s.resolution === r ? "selected" : ""}>${r}</option>`).join("")}</select></label>
     <label class="f">Frame rate<select id="framerate">${[24, 25, 30, 50, 60].map((r) => `<option ${+s.framerate === r ? "selected" : ""}>${r}</option>`).join("")}</select></label>
     <label class="f">Encoder<select id="video_encoder">${enc.map(([v, l]) => `<option value="${v}" ${s.video_encoder === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-    <label class="f">Speed preset<select id="encoder_preset">${["ultrafast", "superfast", "veryfast", "faster", "fast", "medium"].map((p) => `<option ${s.encoder_preset === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>
+    <label class="f">Speed preset<select id="encoder_preset">${["ultrafast", "superfast", "veryfast", "faster", "fast", "medium"].map((p) => `<option ${s.encoder_preset === p ? "selected" : ""}>${p}</option>`).join("")}</select>
+      <span class="sub" id="preset_note"></span></label>
     <label class="f">Video bitrate (kbps)<input type="number" id="video_bitrate_kbps" min="500" value="${s.video_bitrate_kbps}"></label>
     <label class="f">Audio bitrate (kbps)<input type="number" id="audio_bitrate_kbps" min="64" value="${s.audio_bitrate_kbps}"></label>
-    <label class="check wide" id="hwdec_wrap"><input type="checkbox" id="hw_decode" ${s.hw_decode ? "checked" : ""}> Decode the video on the NVIDIA card too (NVDEC)
+    <label class="check wide" id="hwdec_wrap"><input type="checkbox" id="hw_decode" ${s.hw_decode ? "checked" : ""}> Decode the video on the graphics card too
       <span class="sub">(leaves the processor free for more channels; checked when channels start, and skipped if the card can't)</span></label>
     <label class="f" id="vaapi_wrap">Graphics device (Linux VAAPI)<select id="vaapi_device"><option value="">Automatic (AMD first)</option>
       ${s.vaapi_device ? `<option value="${esc(s.vaapi_device)}" selected>${esc(s.vaapi_device)}</option>` : ""}</select></label>
@@ -2971,7 +2972,11 @@ async function waitForRestart(before, message) {
 function wireEncoders(enc) {
   const showDev = () => {
     $("#vaapi_wrap").style.display = $("#video_encoder").value === "h264_vaapi" ? "" : "none";
-    $("#hwdec_wrap").style.display = $("#video_encoder").value === "h264_nvenc" ? "" : "none";
+    $("#hwdec_wrap").style.display = ["", "libx264"].includes($("#video_encoder").value) ? "none" : "";
+    $("#preset_note").textContent = {
+      h264_amf: "AMD: up to veryfast = speed, faster and fast = balanced, medium = quality",
+      h264_nvenc: "NVIDIA: ultrafast and superfast are the same (p1); medium = p5",
+      h264_vaapi: "Not used by VAAPI", h264_videotoolbox: "Not used on a Mac" }[$("#video_encoder").value] || "";
   };
   $("#video_encoder").addEventListener("change", showDev); showDev();
   api("GET", "settings/encoders").then((d) => {        // the graphics devices this computer has
@@ -2990,7 +2995,7 @@ function wireEncoders(enc) {
     const pct = t.total ? Math.round(100 * (t.done || 0) / t.total) : 0;
     const gpuLine = (hw?.gpus || []).map((g) => `${esc(g.name)}${g.memory_gb ? ` (${g.memory_gb} GB)` : ""}${g.driver ? `, driver ${esc(g.driver)}` : ""}`).join(" · ");
     const rows = (t.results || []).map((r) => `<tr class="${rec && r.encoder === rec.encoder && r.res === rec.resolution && (r.preset || "") === (rec.preset_tested || "") && !!r.hwdec === !!rec.hw_decode ? "pick" : ""}">
-        <td>${esc(r.label)}</td><td>${TUNE_RES[r.res] || esc(r.res)}</td><td>${esc(r.preset || "—")}</td>
+        <td>${esc(r.label)}</td><td>${TUNE_RES[r.res] || esc(r.res)}</td><td>${esc(r.preset || "—")}${r.encoder === "h264_amf" && r.preset ? ` <span class="sub">(${{ veryfast: "speed", fast: "balanced", medium: "quality" }[r.preset] || ""})</span>` : ""}</td>
         <td class="num">${r.speed ? r.speed.toFixed(1) + "×" : r.skipped ? "skipped" : "—"}</td>
         <td class="num">${r.cpu ? r.cpu.toFixed(2) : "—"}</td>
         <td class="num">${r.speed ? (r.channels >= 1 ? `about ${r.channels}` : "too slow") : "—"}${r.together ? `<div class="sub">${t.channels} at once: ${r.together.toFixed(2)}×</div>` : ""}</td>
@@ -2999,7 +3004,7 @@ function wireEncoders(enc) {
       ${t.watching ? `<div class="sub warn">⚠ ${t.watching} channel${t.watching > 1 ? "s were" : " was"} running during the test, so the numbers are a bit low.</div>` : ""}
       ${t.running ? `<div class="tuneprog"><div style="width:${pct}%"></div></div><div class="sub"><span class="spin"></span> ${esc(t.step || "")}</div>` : ""}
       ${t.error ? `<div class="warnbox">Tuning stopped: ${esc(t.error)}</div>` : ""}
-      ${rec ? `<div class="tunerec"><div><b>${rec.enough ? "Suggested" : "Closest it gets"}:</b> ${esc(rec.label.replace(" + NVDEC decoding", ""))}${rec.hw_decode ? ", decoding on the card too" : ""} · ${TUNE_RES[rec.resolution] || esc(rec.resolution)} at ${rec.framerate} fps ·
+      ${rec ? `<div class="tunerec"><div><b>${rec.enough ? "Suggested" : "Closest it gets"}:</b> ${esc(rec.label.replace(" + decoding", ""))}${rec.hw_decode ? ", decoding on the card too" : ""} · ${TUNE_RES[rec.resolution] || esc(rec.resolution)} at ${rec.framerate} fps ·
           preset <b>${esc(rec.preset)}</b> · <b>${rec.bitrate} kbps</b><div class="sub">${rec.enough
             ? `Should handle about ${rec.channels} channel${rec.channels === 1 ? "" : "s"} at once${rec.checked && t.channels > 1 ? ` (checked with ${t.channels} running together: ${rec.checked.toFixed(2)}× real time each)` : ""}.`
             : `Nothing here kept up with ${t.channels} channels at once with room to spare; this one manages about ${rec.channels}. Fewer channels at once, a lower resolution, or a graphics card would help.`}

@@ -23,6 +23,7 @@ from pathlib import Path
 from PIL import Image
 
 from .config import NO_WINDOW
+from .ffmpeg import HWDEC_CODECS, hwdec_kind
 from .epg import guide_entries
 from . import branding, musicinfo, themes, youtube, ytrelay
 from .graphics import (readable, GuideRenderer, ImageCache, bumper_vars, bumper_needs_weather, bumper_time_ok,
@@ -308,11 +309,6 @@ class Proc:
                 self.proc.kill()
         except Exception:
             pass
-
-
-# what an NVIDIA card's decoder (NVDEC) handles on every card since 2016 (GTX 10 series). AV1 only arrived with the
-# RTX 30 series, and asking an older card for it fails outright instead of falling back, so it's left to the processor.
-NVDEC_CODECS = {"h264", "hevc", "h265", "mpeg2video", "mpeg1video", "vc1", "vp8", "vp9"}
 
 
 class Play:
@@ -1083,7 +1079,8 @@ class ChannelSession(BaseSession):
                             offset=offset + entry.get("o", 0.0),
                             audio_index=info["audio_index"], has_audio=info["has_audio"], hdr=info["hdr"],
                             up_next=up, initial_burst=burst, subtitle=sub, credits=credits,
-                            hw_decode_ok=info.get("vcodec") in NVDEC_CODECS and item["id"] not in self.no_hwdec, **common)
+                            hw_decode_ok=info.get("vcodec") in HWDEC_CODECS.get(hwdec_kind(b.st), ()) and
+                            item["id"] not in self.no_hwdec, **common)
             label = f"{kind}: {item.get('title')}" + (f" [subtitles: {sub.get('title') or sub['kind']}]" if sub else "")
             self.now_playing = {"entry": entry, "started": now}
         else:
@@ -1340,9 +1337,9 @@ class ChannelSession(BaseSession):
                         cur = self._start_for_now(cur.ts + max(elapsed, 0.0) + 0.3)
                         continue
                     if failed and getattr(cur, "hwdec", False) and cur.entry and cur.entry.get("i"):
-                        # the NVIDIA card couldn't decode this one (a codec or profile it doesn't have): the processor can
+                        # the graphics card couldn't decode this one (a codec or profile it doesn't have): the processor can
                         self.no_hwdec.add(cur.entry["i"]["id"])
-                        self.logf(f"the NVIDIA card couldn't decode {cur.entry['i'].get('title')}; the processor decodes it")
+                        self.logf(f"the graphics card couldn't decode {cur.entry['i'].get('title')}; the processor decodes it")
                         cur = self._start(cur.entry, cur.ts + max(elapsed, 0.0) + GUARD, offset=cur.offset + max(elapsed, 0.0))
                         cur.next_at = end
                         continue

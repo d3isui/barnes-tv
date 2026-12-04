@@ -511,6 +511,22 @@ async function toggleGuide(force) {
   gsel = idx;
   renderGuide();
 }
+// new listings while the guide is open (every 30 s): keep the row that's selected and where the list is scrolled to,
+// instead of jumping back to the channel being watched
+async function refreshGuide() {
+  const old = channels;
+  try { await loadChannels(); } catch { return; }
+  if (!$("#guide").classList.contains("on")) return;
+  if (channels !== old) {
+    if (gsel < old.length) {
+      const i = channels.findIndex((c) => c.id === (old[gsel] || {}).id);
+      gsel = i >= 0 ? i : Math.min(gsel, channels.length - 1);
+    } else gsel = Math.min(channels.length + (gsel - old.length), guideRows() - 1);   // a row under the channels
+  }
+  const list = $("#glist"), top = list.scrollTop;
+  renderGuide(false);
+  list.scrollTop = top;
+}
 // extra rows at the bottom of the guide
 const guideExtras = () => [APP && prof ? "profile" : null, !castDev && !REMOTE_ONLY ? "screen" : null, APP && NATIVE ? "server" : null].filter(Boolean);
 const guideRows = () => channels.length + guideExtras().length;
@@ -519,7 +535,7 @@ function guideExtra(key) {
   if (key === "profile") return profileMenu();
   if (key === "screen") { toggleGuide(false); screenOff(true, "guide row"); }
 }
-function renderGuide() {
+function renderGuide(follow = true) {
   $("#gclock").textContent = new Date().toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
   const tnow = Date.now() / 1000;
   const gpct = (n) => n && n.end > n.start ? Math.min(100, Math.max(0, (tnow - n.start) / (n.end - n.start) * 100)) : 0;
@@ -538,7 +554,7 @@ function renderGuide() {
     if (el.dataset.x) return guideExtra(el.dataset.x);
     toggleGuide(false); tune(+el.dataset.i);
   }));
-  const sel = $(".gi.sel"); if (sel) sel.scrollIntoView({ block: "nearest" });
+  const sel = $(".gi.sel"); if (sel && follow) sel.scrollIntoView({ block: "nearest" });
 }
 $("#gclose").onclick = () => toggleGuide(false);
 
@@ -996,7 +1012,7 @@ async function powerOn() {
   await Promise.all([loadChannels().catch(() => { }), refreshLock()]);
   if (!channels.length) {
     noChannels();
-    setInterval(() => { if ($("#guide").classList.contains("on")) toggleGuide(true); }, 30000);
+    setInterval(() => { if ($("#guide").classList.contains("on")) refreshGuide(); }, 30000);
     return;
   }
   let want = decodeURIComponent(location.hash.slice(1)) || store.get(lastKey()) || store.get("jfb-last");
@@ -1015,7 +1031,7 @@ async function powerOn() {
   if (REMOTE_ONLY) return openCastPicker();
   tune(idx);
   if (!APP) showUI();          // the TV app opens its menu bar with OK
-  setInterval(() => { if ($("#guide").classList.contains("on")) toggleGuide(true); }, 30000);
+  setInterval(() => { if ($("#guide").classList.contains("on")) refreshGuide(); }, 30000);
   setInterval(() => { if (!document.hidden && nowInfoStale(channels[idx])) loadChannels().catch(() => { }); }, 30000);
 }
 if (APP) $("#guide .hint").textContent = "▲▼ choose · OK watch · Back close";

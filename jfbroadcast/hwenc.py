@@ -101,8 +101,8 @@ def find_working(ffmpeg, st):
     return out
 
 
-def test_decode(ffmpeg, cache_dir):
-    """Can ffmpeg decode on the NVIDIA card (-hwaccel cuda)? (works, short reason)"""
+def test_decode(ffmpeg, cache_dir, args=("-hwaccel", "cuda")):
+    """Can ffmpeg decode on the graphics card with these input options (ffmpeg.hwdec_args)? (works, short reason)"""
     from pathlib import Path
     clip = Path(cache_dir) / "hwdec-test.mp4"
     try:
@@ -110,12 +110,12 @@ def test_decode(ffmpeg, cache_dir):
             subprocess.run([ffmpeg, "-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i",
                             "testsrc2=s=640x360:r=30:d=1", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
                             str(clip)], capture_output=True, timeout=60, creationflags=NO_WINDOW)
-        r = subprocess.run([ffmpeg, "-hide_banner", "-nostdin", "-v", "error", "-hwaccel", "cuda", "-i", str(clip),
+        r = subprocess.run([ffmpeg, "-hide_banner", "-nostdin", "-v", "error", *args, "-i", str(clip),
                             "-f", "null", "-"], capture_output=True, text=True, timeout=45, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired) as e:
         return None, str(e)
     if r.returncode == 0:
         return True, ""
     lines = [l.strip() for l in (r.stderr or "").splitlines() if l.strip()]
-    return False, (next((l for l in lines if "cuda" in l.lower() or "device" in l.lower()), lines[0] if lines else
+    return False, (next((l for l in lines if "device" in l.lower() or "hwaccel" in l.lower()), lines[0] if lines else
                         "it didn't start"))[-240:]

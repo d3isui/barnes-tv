@@ -304,20 +304,23 @@ class App:
             self._enc_device = device if use == "h264_vaapi" else None
             return use, problem
 
-    def hw_decode_ok(self):
-        """Settings → Video → "Decode on the NVIDIA card too", checked once per ffmpeg: if it can't (no NVIDIA card
-        or driver here), video is decoded by the processor as before instead of every channel failing."""
+    def hw_decode_ok(self, st):
+        """Settings → Video → "Decode the video on the graphics card too", checked once per ffmpeg, encoder and
+        device: if it can't here (no driver, a backup restored on another computer), the processor decodes as
+        before instead of every channel failing."""
         from . import hwenc
-        st = self.store.settings
-        if not st.get("hw_decode"):
+        from .ffmpeg import hwdec_args
+        args = hwdec_args(st)
+        if not st.get("hw_decode") or not args:
             return False
-        key = self.ffmpeg_path()
+        key = (self.ffmpeg_path(), tuple(args))
         c = getattr(self, "_hwdec_check", None)
         if c and c[0] == key:
             return c[1]
-        ok, why = hwenc.test_decode(key, self.store.data_dir / "cache")
+        ok, why = hwenc.test_decode(self.ffmpeg_path(), self.store.data_dir / "cache", args)
         if ok is False:
-            log.warning("decoding on the NVIDIA card doesn't work here (%s): the processor decodes instead", why)
+            log.warning("decoding on the graphics card (%s) doesn't work here (%s): the processor decodes instead",
+                        args[1], why)
         self._hwdec_check = (key, ok is not False, why)
         return ok is not False
 
@@ -326,10 +329,11 @@ class App:
         use, _ = self.encoder_check()
         if use != (st.get("video_encoder") or "libx264"):
             st = dict(st, video_encoder=use)
-        if st.get("hw_decode") and (use != "h264_nvenc" or not self.hw_decode_ok()):
-            st = dict(st, hw_decode=False)
+
         elif use == "h264_vaapi" and getattr(self, "_enc_device", None):
             st = dict(st, vaapi_device=self._enc_device)      # the graphics device found (or set)
+        if st.get("hw_decode") and not self.hw_decode_ok(st):
+            st = dict(st, hw_decode=False)
         b = Builder(st, self.ffmpeg_path(), self.fonts())
         b.clock_font = self.clock_font
         b.input_queue = self.ffmpeg_input_queue()

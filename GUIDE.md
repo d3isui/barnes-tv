@@ -1756,7 +1756,7 @@ app on the TVs** to stop that.
   and 1080p with a few speed presets (on NVIDIA, ultrafast and superfast are the same setting). It measures two things:
   how fast one channel runs by itself (part of every channel runs on a single core, so that sets a limit however many
   cores there are) and how much of the processor one channel keeps busy (which decides how many fit side by side).
-  With an NVIDIA card it also tries decoding on the card (NVDEC). Then it runs the best candidate that many times at once to check it keeps up,
+  With a graphics-card encoder it also tries decoding on the card. Then it runs the best candidate that many times at once to check it keeps up,
   and suggests the encoder, resolution, preset and bitrate that look best with room to spare: sharper first, a
   graphics card over the processor when both manage, then the better-looking preset. **Use these settings** fills
   them in; **Save settings** switches. It takes one to three minutes; run it while nobody's watching, because channels
@@ -1765,13 +1765,20 @@ app on the TVs** to stop that.
   cards encode at most 8 streams at once for the whole computer, Jellyfin's own transcoding included.
 
   ![Tune for this computer](docs/screenshots/settings-tune.png)
-- **Decode the video on the NVIDIA card too (NVDEC)** (**Settings → Video**, with the NVENC encoder): the card reads the
-  video as well as writing it, so the processor only scales it and draws the logo, clock and subtitles. That leaves
-  room for more channels. It's checked when channels start; if the card can't (no NVIDIA driver here, a backup
-  restored on another computer), the processor decodes as before. Only video the card is sure to handle goes to it
-  (H.264, HEVC, MPEG-2, VC-1, VP8, VP9); AV1 and anything unusual stay with the processor, and a program the card
-  still can't decode is restarted straight away with the processor decoding it. YouTube videos are decoded by the
-  processor.
+- **Decode the video on the graphics card too** (**Settings → Video**, with any graphics-card encoder): the card reads
+  the video as well as writing it, so the processor only scales it and draws the logo, clock and subtitles. That
+  leaves room for more channels. NVIDIA uses NVDEC; on Windows, AMD and Intel cards use DirectX video decoding
+  (D3D11VA); on Linux, VAAPI; on a Mac, VideoToolbox. It's checked when channels start; if the card can't (no driver,
+  a backup restored on another computer), the processor decodes as before. Only video every card of that kind
+  handles goes to it (H.264, HEVC, VP9, MPEG-2 and, depending on the card, VC-1 and VP8); AV1 and anything unusual
+  stay with the processor, and a program the card still can't decode is restarted straight away with the processor
+  decoding it. YouTube videos are decoded by the processor.
+- **AMD on Windows (AMF)** uses the speed preset too: up to **veryfast** is AMF's *speed* setting, **faster** and
+  **fast** are *balanced*, **medium** is *quality*. The tuner tries all three.
+- **Less work on every channel, whatever the encoder**: a source with more frames per second than the channel (a 60 fps
+  video on a 30 fps channel) drops the extra frames before scaling and drawing, which roughly halves that work; HDR
+  video is shrunk before it's tone-mapped, about a quarter of the work for a 4K film; and the logo is prepared once
+  instead of for every frame.
 - **Bitrates** it suggests (and good starting points by hand): 480p 1,800 kbps, 720p 3,500, 1080p 6,500 at 30 fps;
   about one and a half times that at 50 or 60 fps; about 15% more for a graphics-card encoder, which needs a little
   more for the same picture.

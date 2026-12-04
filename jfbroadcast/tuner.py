@@ -33,8 +33,11 @@ PRESET_RANK = {"ultrafast": 0, "superfast": 1, "veryfast": 2, "faster": 3, "fast
 RES_RANK = {"854x480": 0, "1280x720": 1, "1920x1080": 2}
 PRESETS = {"libx264": ["superfast", "veryfast", "faster"],
            # NVIDIA: ultrafast and superfast are the same NVENC preset (p1), so superfast stands for both
-           "h264_nvenc": ["superfast", "veryfast", "fast", "medium"], "h264_qsv": ["veryfast", "medium"]}
-GPU_DECODE_PRESETS = ("fast", "medium")       # NVENC also tried with the video decoded on the card (NVDEC)
+           "h264_nvenc": ["superfast", "veryfast", "fast", "medium"], "h264_qsv": ["veryfast", "medium"],
+           # AMD on Windows: speed / balanced / quality
+           "h264_amf": ["veryfast", "fast", "medium"]}
+# graphics-card encoders are also tried with the video decoded on the card (the presets that matter most)
+GPU_DECODE_PRESETS = {"h264_nvenc": ("fast", "medium"), "h264_amf": ("fast", "medium"), "h264_qsv": ("veryfast", "medium")}
 CPU_SHARE = 0.85           # of the processor's threads that channels may use (the rest: Jellyfin, this app, Windows)
 
 _job = {"running": False}
@@ -223,7 +226,7 @@ def _command(app, ffmpeg, cfg, clip, logo):
 BENCH = re.compile(r"bench: utime=([\d.]+)s stime=([\d.]+)s")
 
 
-def _measure(cmds):
+def _measure(cmds, limit=RUN_LIMIT):
     """Run these ffmpeg commands at once: ([speed of each], [error of each], [processor seconds per media second]).
     Speed = media seconds per wall second (None for a failure)."""
     procs, t0 = [], time.time()
@@ -247,7 +250,7 @@ def _measure(cmds):
     threads = [threading.Thread(target=reader, args=(x,), daemon=True) for x in procs]
     for t in threads:
         t.start()
-    while time.time() - t0 < RUN_LIMIT and any(x["p"].poll() is None for x in procs):
+    while time.time() - t0 < limit and any(x["p"].poll() is None for x in procs):
         time.sleep(0.1)
     for x in procs:
         if x["p"].poll() is None:
@@ -325,10 +328,13 @@ def _tune(app, channels, fps):
     busy = len(app.sessions.active)
     _set(hardware=hw, watching=busy, step="Finding the encoders that work here…")
     encs = [r for r in hwenc.find_working(ffmpeg, st) if r["ok"]]
-    hwdec = False
-    if any(r["encoder"] == "h264_nvenc" for r in encs):
-        _set(step="Checking whether the NVIDIA card can decode video too…")
-        hwdec = hwenc.test_decode(ffmpeg, app.store.data_dir / "cache")[0] is True
+    from .ffmpeg import hwdec_args
+    hwdec = {}                      # encoder -> can its graphics card decode too?
+    for r in encs:
+        args = hwdec_args({"video_encoder": r["encoder"], "vaapi_device": r.get("device")})
+        if args:
+            _set(step=f"Checking whether {r['label']} can decode video too…")
+            hwdec[r["encoder"]] = hwenc.test_decode(ffmpeg, app.store.data_dir / "cache", args)[0] is True
     _set(encoders=[{"encoder": r["encoder"], "label": r["label"], "device": r.get("device")} for r in encs],
          gpu_decode=hwdec)
     threads = hw.get("threads") or os.cpu_count() or 2
@@ -340,11 +346,17 @@ def _tune(app, channels, fps):
             for pre in PRESETS.get(r["encoder"], [""]):
                 cfgs.append({"encoder": r["encoder"], "device": r.get("device"), "label": r["label"], "res": res,
                              "fps": fps, "preset": pre, "hwdec": False})
-            if r["encoder"] == "h264_nvenc" and hwdec:
-                for pre in GPU_DECODE_PRESETS:
-                    cfgs.append({"encoder": r["encoder"], "label": r["label"] + " + NVDEC decoding", "res": res,
-                                 "fps": fps, "preset": pre, "hwdec": True})
+            if hwdec.get(r["encoder"]):
+                for pre in GPU_DECODE_PRESETS.get(r["encoder"], [""]):
+                    cfgs.append({"encoder": r["encoder"], "device": r.get("device"), "label": r["label"] + " + decoding",
+                                 "res": res, "fps": fps, "preset": pre, "hwdec": True})
     _set(total=len(cfgs) + 1)
+    if cfgs:     # a few seconds' warm-up first (files into the disk cache, the processor out of power saving), not counted
+        _set(step="Warming up…")
+        try:
+            _measure([_command(app, ffmpeg, cfgs[0], clip, logo)], limit=4)
+        except Exception:
+            pass
     results, too_slow = [], set()
     for n, cfg in enumerate(cfgs):
         if (cfg["encoder"], cfg["res"], cfg["hwdec"]) in too_slow:       # a faster preset already couldn't keep up: skip the slower

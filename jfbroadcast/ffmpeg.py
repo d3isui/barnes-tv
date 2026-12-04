@@ -29,6 +29,46 @@ NVENC_PRESETS = {"ultrafast": "p1", "superfast": "p1", "veryfast": "p2", "faster
                  "medium": "p5", "slow": "p6", "slower": "p7", "veryslow": "p7"}
 
 
+# Decoding on the graphics card too ("hw_decode"): which of ffmpeg's hardware decoders goes with each encoder, and
+# the codecs it's safe to hand them on every card of that kind. Asking a card for one it lacks (AV1 on older cards)
+# fails outright instead of falling back, so anything else is decoded by the processor (and a program that still
+# fails on the card is restarted with the processor decoding it: streamer.py).
+HWDEC_CODECS = {
+    "cuda": {"h264", "hevc", "h265", "mpeg2video", "mpeg1video", "vc1", "vp8", "vp9"},      # NVIDIA, GTX 10 series on
+    "d3d11va": {"h264", "hevc", "h265", "mpeg2video", "vc1", "vp9"},                       # Windows: AMD, Intel, NVIDIA
+    "vaapi": {"h264", "hevc", "h265", "vp9", "mpeg2video"},                                 # Linux: AMD, Intel
+    "videotoolbox": {"h264", "hevc", "h265"},                                               # Mac
+}
+
+
+def hwdec_kind(st):
+    """The hardware decoder that goes with the encoder in these settings ("" = the processor decodes)."""
+    enc = st.get("video_encoder") or "libx264"
+    if enc == "h264_nvenc":
+        return "cuda"
+    if enc in ("h264_amf", "h264_qsv"):
+        return "d3d11va" if os.name == "nt" else "vaapi"
+    if enc == "h264_vaapi":
+        return "vaapi"
+    if enc == "h264_videotoolbox":
+        return "videotoolbox"
+    return ""
+
+
+def hwdec_args(st):
+    """Input options to decode on the graphics card (frames come back to the processor for the logo, clock...)."""
+    kind = hwdec_kind(st)
+    if not kind:
+        return []
+    if kind == "vaapi":
+        return ["-hwaccel", "vaapi", "-hwaccel_device", st.get("vaapi_device") or "/dev/dri/renderD128"]
+    return ["-hwaccel", kind]
+
+
+AMF_QUALITY = {"ultrafast": "speed", "superfast": "speed", "veryfast": "speed", "faster": "balanced",
+               "fast": "balanced", "medium": "quality", "slow": "quality", "slower": "quality", "veryslow": "quality"}
+
+
 TAGS = "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709"
 COLOR_ARGS = ["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
 
@@ -51,8 +91,9 @@ def encoder_args(st):
                 "-profile:v", "high", "-g", g] + rate
     elif enc == "h264_amf":
         tail = ",format=nv12"
-        args = ["-c:v", "h264_amf", "-usage", "transcoding", "-quality", "speed", "-rc", "cbr",
-                "-profile:v", "high", "-g", g] + rate
+        # AMD on Windows: the speed preset picks AMF's quality setting (speed / balanced / quality)
+        args = ["-c:v", "h264_amf", "-usage", "transcoding", "-quality", AMF_QUALITY.get(preset, "speed"), "-rc", "cbr",
+                "-profile:v", "high", "-bf", "0", "-g", g] + rate
     elif enc == "h264_vaapi":
         pre = ["-vaapi_device", st.get("vaapi_device") or "/dev/dri/renderD128"]
         tail = ",format=nv12,hwupload"
@@ -224,7 +265,7 @@ class Builder:
             x = str(m) if "left" in logo_pos else str(W - lw - m)
             y = str(m + top_off) if "top" in logo_pos else str(H - lh - m - bot_off)
             parts.append(f"[1:v]format=rgba,scale={lw}:{lh},colorchannelmixer=aa={op:.2f}[lg]")
-            parts.append(f"[{cur}][lg]overlay={x}:{y}:format=auto[ov]")
+            parts.append(f"[{cur}][lg]overlay={x}:{y}:format=auto:eof_action=repeat[ov]")
             cur = "ov"
         texts = []
         if ticker:
@@ -448,13 +489,15 @@ class Builder:
                 cmd += ["-ss", f"{offset:.3f}"]
             if initial_burst and re_:
                 cmd += ["-readrate_initial_burst", f"{initial_burst:.1f}"]
-            if st.get("hw_decode") and st.get("video_encoder") == "h264_nvenc" and not preview and hw_decode_ok:
-                cmd += ["-hwaccel", "cuda"]    # decode on the card too (frames come back for the logo, clock...)
+            if st.get("hw_decode") and not preview and hw_decode_ok:
+                cmd += hwdec_args(st)          # decode on the graphics card too (frames come back for the logo, clock...)
             cmd += self._in_queue(1024) + re_ + ["-i", source]
         n_in = 1
         # input 1: logo
         if logo_path and os.path.isfile(logo_path):
-            cmd += ["-loop", "1", "-i", str(logo_path)]
+            # one picture, not a looped stream: the overlay keeps showing its last frame, so the PNG is decoded,
+            # scaled and faded once instead of 30 times a second
+            cmd += ["-i", str(logo_path)]
             n_in += 1
         else:
             logo_path = None
@@ -492,7 +535,13 @@ class Builder:
             chain = []
             if st.get("deinterlace", True):
                 chain.append("bwdif=mode=send_frame:parity=auto:deint=interlaced")
+            # to the channel's frame rate first: a 60 fps source on a 30 fps channel then only has half its frames
+            # scaled, tone-mapped and drawn on
+            chain.append(f"fps={fps}")
             if hdr and st.get("tonemap_hdr", True):
+                # shrink first, then tone-map: the (floating-point) tone mapping at 720p is a small fraction of
+                # the work at 4K
+                chain.append(f"scale={W}:{H}:force_original_aspect_ratio=decrease:flags=bicubic")
                 chain.append("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
                              "tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv")
             chain += [f"scale={W}:{H}:force_original_aspect_ratio=decrease:flags=bicubic:out_color_matrix=bt709:out_range=tv",
@@ -509,7 +558,6 @@ class Builder:
                 if sub.get("style"):
                     opts += f":force_style={esc(sub['style'])}"
                 chain += [f"setpts=PTS{off:+.3f}/TB", f"subtitles={opts}", f"setpts=PTS{-off:+.3f}/TB"]
-            chain.append(f"fps={fps}")
             if sub.get("kind") == "image":
                 # bitmap subtitles (Blu-ray PGS, DVD VobSub, DVB) come from the file itself: scale to the picture, overlay
                 graph = ["[0:V:0]" + ",".join(chain) + "[vid]",
