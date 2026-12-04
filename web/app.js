@@ -2434,7 +2434,7 @@ async function showSettings(arg) {
     Changes apply at the next radar refresh, within 10 minutes.</p></div>
   <div class="card"><h2>▶ YouTube</h2>
     <p class="sub" style="margin-top:0">Add YouTube videos, playlists and whole channels to any channel: <b>Edit channel → Scheduling → What plays →
-      ▶ YouTube link</b>. They play straight from YouTube, nothing is downloaded, and they never include YouTube's ads.</p>
+      ▶ YouTube link</b>. They never include YouTube's ads.</p>
     <div id="yt_status" class="sub">Checking…</div>
     <h3>Sign in to YouTube (optional)</h3>
     <p class="sub" style="margin-top:0">Needed for age-restricted, members-only and private videos and playlists, for YouTube Premium's higher-quality
@@ -2444,7 +2444,16 @@ async function showSettings(arg) {
     <div class="row" style="gap:8px;flex-wrap:wrap"><input type="file" id="yt_file" accept=".txt,text/plain" style="display:none">
       <button class="btn" id="yt_up">Upload cookies.txt…</button><button class="btn" id="yt_rm">Remove sign-in</button>
       <button class="btn" id="yt_test">Test playback</button><button class="btn" id="yt_update">Update YouTube support</button></div>
-    <div class="sub" id="yt_msg" style="margin-top:6px"></div></div>
+    <div class="sub" id="yt_msg" style="margin-top:6px"></div>
+    <h3>Smooth playback</h3>
+    <label class="check"><input type="checkbox" id="youtube_relay" ${s.youtube_relay !== false ? "checked" : ""}> Stream YouTube through this server</label>
+    <p class="sub" style="margin-top:2px">This server fetches the video from YouTube in pieces, like a browser does. When YouTube refuses a piece
+      (the "403" that used to skip a video), it gets a fresh address and carries on, so the picture doesn't stop.</p>
+    <label class="check"><input type="checkbox" id="youtube_download_next" ${s.youtube_download_next !== false ? "checked" : ""}> Download the next video while one plays</label>
+    <p class="sub" style="margin-top:2px">Only on channels someone is watching. The next YouTube video then plays from this server's disk. Downloads
+      are removed once they've played.</p>
+    <div class="form"><label class="f">Download folder size limit (GB)<input type="number" id="youtube_cache_gb" min="1" max="500" value="${esc(s.youtube_cache_gb ?? 10)}"></label></div>
+    <div class="sub" id="yt_stats"></div></div>
   <div class="card"><h2>🗄 Backup &amp; restore</h2>
     <p class="sub" style="margin-top:0">A backup holds everything you've set up: settings, channels, bumpers, themes, profiles and their pictures,
       logos, branding, fonts, the YouTube sign-in, split commercials and each channel's schedule. Your videos and music stay where they are
@@ -2498,8 +2507,9 @@ async function showSettings(arg) {
     "audio_bitrate_kbps", "vaapi_device", "deinterlace", "tonemap_hdr", "media_access", "ffmpeg_path", "font_path", "font_bold_path", "cjk_font_path",
     "cast_hosts", "cast_hls_format", "cast_watchdog", "map_api_key", "lock_enabled", "lock_unlock_minutes", "lock_hide_in_jellyfin",
     "skip_mode", "skip_limit", "skip_hours", "skip_per_profile", "backup_auto", "backup_keep", "backup_folder",
-    "update_mode", "update_hour", "update_repo", "update_source", "tvapp_prompt", "tvapp_rebuild"];
-  const nums = new Set(["update_hour", "backup_keep", "skip_limit", "skip_hours", "lock_unlock_minutes", "schedule_days", "epg_hours", "library_refresh_hours", "idle_timeout_seconds", "framerate", "video_bitrate_kbps", "audio_bitrate_kbps"]);
+    "update_mode", "update_hour", "update_repo", "update_source", "tvapp_prompt", "tvapp_rebuild",
+    "youtube_relay", "youtube_download_next", "youtube_cache_gb"];
+  const nums = new Set(["youtube_cache_gb", "update_hour", "backup_keep", "skip_limit", "skip_hours", "lock_unlock_minutes", "schedule_days", "epg_hours", "library_refresh_hours", "idle_timeout_seconds", "framerate", "video_bitrate_kbps", "audio_bitrate_kbps"]);
   const skipFields = () => $$(".skiplim").forEach((el) => (el.style.display = $("#skip_mode").value === "limited" ? "" : "none"));
   $("#skip_mode").onchange = skipFields; skipFields();
   const collect = () => {
@@ -2541,6 +2551,10 @@ async function showSettings(arg) {
         " · " + (y.cookies ? "✅ signed in (cookies.txt)" : "not signed in") +
         (y.update.running ? " · <span class='spin'></span> updating…" : y.update.message ? ` · last update: ${esc(y.update.message)}` : "");
       $("#yt_rm").style.display = y.cookies ? "" : "none";
+      const r = y.relay || {}, dl = y.downloads || {};
+      $("#yt_stats").textContent = `Since the server started: ${r.pieces || 0} pieces relayed, ${r.refused || 0} refused by YouTube, ` +
+        `${r.recovered || 0} recovered, ${r.failed || 0} given up. Download folder: ${dl.folder_mb || 0} MB` +
+        (dl.downloading ? `, downloading ${dl.downloading}` : "") + (dl.queued ? ` (${dl.queued} waiting)` : "") + ".";
       if (y.update.running) setTimeout(ytStatus, 3000);
     } catch (e) { $("#yt_status").textContent = e.message; }
   };

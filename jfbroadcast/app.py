@@ -45,6 +45,7 @@ class App:
         except OSError:
             pass
         self.port = port
+        self.bind_host = "0.0.0.0"          # set by broadcast.py
         youtube.init(self.store.data_dir, lambda: self.store.settings)
         self.sched = ScheduleManager(self.store)
         from .mediaservers import MediaHub
@@ -316,6 +317,27 @@ class App:
         b.reconnect_net = self.ffmpeg_http_option("reconnect_on_network_error")
         return b
 
+    def local_base(self):
+        """How this server's own ffmpeg reaches it (the YouTube relay)."""
+        h = self.bind_host if self.bind_host not in ("", "0.0.0.0", "::") else "127.0.0.1"
+        return f"http://{h}:{self.port}"
+
+    def is_local_client(self, ip):
+        ip = (ip or "").removeprefix("::ffff:")
+        return ip.startswith("127.") or ip == "::1" or ip == self.bind_host
+
+    def channel_say(self, cid):
+        """Write to a channel's log (and broadcast.log) from outside its session."""
+        def say(msg):
+            log.info("%s", msg)
+            s = self.sessions.active.get(cid) if cid else None
+            if s is not None:
+                try:
+                    s.logf(msg)
+                except Exception:
+                    pass
+        return say
+
     def public_url(self):
         """Settings -> Server address, else BUMPERLINE_URL from the environment (how a Docker container, which can't
         see the network's own address, is told it), else "" (work it out)."""
@@ -374,5 +396,9 @@ class App:
                     except Exception as e:
                         log.warning("schedule maintenance failed for %s: %s", ch["name"], e)
             self.autobackup.run()              # daily / weekly backups, when they're switched on and due
+            try:
+                youtube.cleanup()                  # YouTube videos downloaded ahead that aren't needed any more
+            except Exception as e:
+                log.warning("cleaning up YouTube downloads failed: %s", e)
             threading.Thread(target=self._update_tick, daemon=True, name="update-check").start()
             self.stop_evt.wait(600)

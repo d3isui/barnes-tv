@@ -27,6 +27,7 @@ PREFIX = "yt-"
 LIST_LIMIT_DEFAULT = 500             # newest videos taken from a channel / playlist (set per source)
 _state = {"data_dir": None, "settings": lambda: {}}
 _resolved = {}                       # (video id, height) -> (expires, result)
+_streams = {}                        # (video id, format id) -> {"url", "headers", "len", "exp", "attempt", "mime"}
 _lock = threading.Lock()
 _inflight = {}
 
@@ -251,29 +252,71 @@ def _headers(h):
                                                                               "accept", "accept-language"))
 
 
-def resolve(item_or_id, height=720):
+# YouTube hands out its streams through several "players" (the website, the TV app, the phone site...). A stream
+# address from one of them is sometimes refused (HTTP 403) while another's works, so a retry asks another player.
+# None = yt-dlp's own choice (usually the best); yt-dlp skips any that can't be used with a cookies file.
+CLIENTS = (None, "tv", "web_safari", "mweb")
+# lookups that fail like this won't work with another player either
+PERMANENT = ("private video", "video unavailable", "has been removed", "members-only", "join this channel",
+             "confirm your age", "copyright", "not available in your country", "this live event", "premieres in")
+
+
+def _client_args(attempt):
+    c = CLIENTS[attempt % len(CLIENTS)]
+    return ["--extractor-args", f"youtube:player_client={c}"] if c else []
+
+
+def client_name(attempt):
+    return CLIENTS[attempt % len(CLIENTS)] or "yt-dlp's choice"
+
+
+def _clen(fmt):
+    """A format's size in bytes, from yt-dlp or the address itself (clen=)."""
+    n = fmt.get("filesize")
+    if not n:
+        try:
+            n = int(urllib.parse.parse_qs(urllib.parse.urlparse(fmt.get("url") or "").query).get("clen", [0])[0])
+        except (ValueError, TypeError):
+            n = 0
+    return int(n or 0) or None
+
+
+def resolve(item_or_id, height=720, attempt=0):
     """Stream addresses for a video: {"video": url, "audio": url or None, "headers": str, "title": ...}.
-    Cached until shortly before YouTube's links expire; concurrent calls for the same video share one lookup."""
+    Cached until shortly before YouTube's links expire; concurrent calls for the same video share one lookup.
+    `attempt` > 0 (a retry after the stream was refused) asks another of YouTube's players. A lookup that fails for
+    a reason another player could get around is tried once more that way before giving up."""
     vid = video_id(item_or_id) if is_youtube(item_or_id) else str(item_or_id)
+    try:
+        return _resolve(vid, height, attempt)
+    except YouTubeError as e:
+        if any(p in str(e).lower() for p in PERMANENT):
+            raise
+        log.info("looking up YouTube video %s with %s failed (%s); asking %s instead", vid, client_name(attempt), e,
+                 client_name(attempt + 1))
+        return _resolve(vid, height, attempt + 1)
+
+
+def _resolve(vid, height, attempt):
     key = (vid, int(height))
     with _lock:
         hit = _resolved.get(key)
-        if hit and hit[0] > time.time() + 600:
+        if hit and hit[0] > time.time() + 600 and hit[1].get("attempt", 0) >= attempt:
             return hit[1]
         ev = _inflight.get(key)
         owner = ev is None
         if owner:
             ev = _inflight[key] = threading.Event()
     if not owner:
-        ev.wait(120)
+        ev.wait(240)
         with _lock:
             hit = _resolved.get(key)
         if hit:
             return hit[1]
         raise YouTubeError("looking up the video took too long")
     try:
-        d = _run(["-J", "--no-playlist", "-f", FORMAT.format(h=int(height)),
-                  "https://www.youtube.com/watch?v=" + vid], timeout=90)
+        d = _run(["-J", "--no-playlist", "-f", FORMAT.format(h=int(height))] + _client_args(attempt) +
+                 ["https://www.youtube.com/watch?v=" + vid], timeout=90)
         fmts = d.get("requested_formats") or [d]
         v = fmts[0]
         a = fmts[1] if len(fmts) > 1 else None
@@ -285,10 +328,18 @@ def resolve(item_or_id, height=720):
                "language": (d.get("language") or "").lower(), "subs": _sub_tracks(d),
                "artist": d.get("artist") or ", ".join(d.get("artists") or []) or None, "track": d.get("track"),
                "album": d.get("album"), "release_year": d.get("release_year"),
-               "sub_headers": dict(d.get("http_headers") or {})}
+               "sub_headers": dict(d.get("http_headers") or {}), "duration": d.get("duration"),
+               "v_fmt": str(v.get("format_id")), "a_fmt": str(a.get("format_id")) if a else None, "attempt": attempt}
         exp = min(_expiry(out["video"]), time.time() + 5 * 3600)
         with _lock:
             _resolved[key] = (exp, out)
+            # what the relay needs to fetch these streams (and to fetch them again if YouTube refuses)
+            for f in (v, a):
+                if f:
+                    _streams[(vid, str(f.get("format_id")))] = {
+                        "url": f["url"], "headers": dict(f.get("http_headers") or d.get("http_headers") or {}),
+                        "len": _clen(f), "exp": _expiry(f["url"]), "attempt": attempt,
+                        "mime": ("audio/" if f is a or f.get("vcodec") == "none" else "video/") + (f.get("ext") or "mp4")}
             if len(_resolved) > 300:
                 for k in sorted(_resolved, key=lambda k: _resolved[k][0])[:100]:
                     _resolved.pop(k, None)
@@ -387,6 +438,8 @@ def forget(item_or_id):
     with _lock:
         for key in [k for k in _resolved if k[0] == vid]:
             _resolved.pop(key, None)
+        for key in [k for k in _streams if k[0] == vid]:
+            _streams.pop(key, None)
 
 
 def cached(item_or_id, height=720):
@@ -413,6 +466,214 @@ def prefetch(item, height=720):
         except Exception as e:
             log.info("couldn't look up YouTube video %s ahead of time: %s", key[0], e)
     threading.Thread(target=run, daemon=True, name="yt-prefetch").start()
+
+
+# ---------------------------------------------------------------- the relay's side
+def stream_info(vid, fmt):
+    """What the relay knows about one of a video's streams (from the last lookup), or None."""
+    with _lock:
+        return dict(_streams.get((vid, str(fmt))) or {}) or None
+
+
+def refresh_stream(vid, fmt, attempt):
+    """A fresh address for exactly this stream (the same format), asking YouTube player number `attempt`. Used when
+    the address in hand is refused part-way through: the same format from any player is the same file, so the relay
+    carries on at the same byte."""
+    d = _run(["-J", "--no-playlist", "-f", str(fmt)] + _client_args(attempt) + ["https://www.youtube.com/watch?v=" + vid],
+             timeout=90)
+    f = (d.get("requested_formats") or [d])[0]
+    if not f.get("url"):
+        raise YouTubeError("no address for this stream")
+    info = {"url": f["url"], "headers": dict(f.get("http_headers") or d.get("http_headers") or {}), "len": _clen(f),
+            "exp": _expiry(f["url"]), "attempt": attempt,
+            "mime": ("audio/" if f.get("vcodec") == "none" else "video/") + (f.get("ext") or "mp4")}
+    with _lock:
+        _streams[(vid, str(fmt))] = info
+    return dict(info)
+
+
+# ---------------------------------------------------------------- downloading what's on next
+# On a channel someone is watching, the next YouTube video is downloaded while the current one plays; it then plays
+# from this server's disk (no address to be refused). Files go once they've played (or weren't needed), and the folder
+# never grows past the size set in Settings -> YouTube.
+_dl = {"queue": [], "running": None, "meta": {}, "failed": {}}
+_dl_lock = threading.Lock()
+KEEP_AFTER = 2 * 3600          # a file is kept this long after it was last needed (more for long videos)
+UNUSED_KEEP = 4 * 3600         # one downloaded for a video that never played
+VIDEO_EXTS = (".mkv", ".mp4", ".webm")
+
+
+def cache_dir():
+    d = _state.get("data_dir")
+    return (Path(d) / "cache" / "youtube") if d else None
+
+
+def _final_name(vid, height):
+    return f"{vid}-{int(height)}"
+
+
+def downloaded(item_or_id, height=720, mark_used=True):
+    """The complete downloaded file for this video at this height, or None."""
+    vid = video_id(item_or_id) if is_youtube(item_or_id) else str(item_or_id)
+    d = cache_dir()
+    if not d:
+        return None
+    for ext in VIDEO_EXTS:
+        p = d / (_final_name(vid, height) + ext)
+        if p.is_file() and p.stat().st_size > 100_000:
+            if mark_used:
+                with _dl_lock:
+                    _dl["meta"].setdefault(str(p), {})["used"] = time.time()
+            return p
+    return None
+
+
+def _cache_bytes():
+    d = cache_dir()
+    return sum(p.stat().st_size for p in d.iterdir() if p.is_file()) if d and d.is_dir() else 0
+
+
+def want_download(item, height, ffmpeg, duration=None):
+    """Start downloading this video in the background (one at a time), unless it's already here or on its way, or
+    downloading is turned off."""
+    st = _state["settings"]() or {}
+    if not is_youtube(item) or not st.get("youtube_download_next", True) or not ffmpeg:
+        return
+    vid = video_id(item)
+    if downloaded(vid, height, mark_used=False):
+        return
+    import shutil
+    ffmpeg = shutil.which(str(ffmpeg)) or str(ffmpeg)      # yt-dlp wants a path, not just a name
+    limit = float(st.get("youtube_cache_gb") or 10) * 1e9
+    dur = float(duration or item.get("duration") or 0)
+    if dur > 4 * 3600:
+        return                              # a very long video: stream it
+    with _dl_lock:
+        if time.time() - _dl["failed"].get(vid, 0) < 1800:
+            return                          # it failed lately: don't hammer YouTube
+        if (_dl["running"] or {}).get("vid") == vid or any(q["vid"] == vid for q in _dl["queue"]):
+            return
+        _dl["queue"].append({"vid": vid, "h": int(height), "ffmpeg": ffmpeg, "dur": dur, "limit": limit,
+                             "title": item.get("title") or vid})
+        del _dl["queue"][:-4]               # only the next few matter
+        if _dl["running"] is None:
+            _dl["running"] = {"vid": None}
+            threading.Thread(target=_download_worker, daemon=True, name="yt-download").start()
+
+
+def _download_worker():
+    while True:
+        with _dl_lock:
+            if not _dl["queue"]:
+                _dl["running"] = None
+                return
+            job = _dl["queue"].pop(0)
+            _dl["running"] = job
+        try:
+            _download(job)
+        except Exception as e:
+            log.warning("downloading YouTube video %s failed: %s", job["vid"], e)
+            with _dl_lock:
+                _dl["failed"][job["vid"]] = time.time()
+        cleanup()
+
+
+def _download(job):
+    d = cache_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    vid, h = job["vid"], job["h"]
+    if downloaded(vid, h, mark_used=False):
+        return
+    cleanup(make_room=job["limit"] * 0.85)
+    if _cache_bytes() > job["limit"] * 0.85:
+        log.info("not downloading %s ahead: the YouTube download folder is full", job["title"])
+        return
+    base = _final_name(vid, h)
+    args = ["--no-playlist", "-f", FORMAT.format(h=h), "--merge-output-format", "mkv", "--remux-video", "mkv",
+            "-o", str(d / (base + ".%(ext)s")), "--ffmpeg-location", str(job["ffmpeg"]),
+            "--retries", "10", "--fragment-retries", "10", "--http-chunk-size", "10M", "--no-progress",
+            "--no-mtime", "--no-write-subs", "--no-write-thumbnail", "https://www.youtube.com/watch?v=" + vid]
+    t0 = time.time()
+    kw = {"creationflags": NO_WINDOW} if os.name == "nt" else {}
+    timeout = max(1800, job["dur"] * 1.5)
+    r = None
+    for attempt in (0, 1):
+        r = subprocess.run(_cmd(args[:-1] + _client_args(attempt) + args[-1:]), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=timeout, stdin=subprocess.DEVNULL, **kw)
+        if r.returncode == 0 and downloaded(vid, h, mark_used=False):
+            break
+        _remove_partials(vid, h)
+        err = [l for l in (r.stderr or "").splitlines() if "ERROR" in l]
+        msg = clean_error(err[-1]) if err else f"yt-dlp exited with {r.returncode}"
+        if attempt == 0 and not any(p in msg.lower() for p in PERMANENT):
+            log.info("downloading %s ahead failed (%s); trying %s", job["title"], msg, client_name(1))
+            continue
+        raise YouTubeError(msg)
+    p = downloaded(vid, h, mark_used=False)
+    with _dl_lock:
+        _dl["meta"][str(p)] = {"got": time.time(), "dur": job["dur"]}
+    log.info("downloaded %s ahead (%.0f MB in %.0f s)", job["title"], p.stat().st_size / 1e6, time.time() - t0)
+
+
+def _remove_partials(vid, h):
+    d = cache_dir()
+    for p in d.glob(_final_name(vid, h) + ".*") if d and d.is_dir() else []:
+        if p.suffix not in VIDEO_EXTS or ".f" in p.name[len(_final_name(vid, h)):] or ".temp" in p.name:
+            p.unlink(missing_ok=True)
+
+
+def cleanup(make_room=None):
+    """Delete downloads that aren't needed any more: played a while ago, or downloaded but never played. With
+    make_room, also the least recently needed ones until the folder is under that many bytes."""
+    d = cache_dir()
+    if not d or not d.is_dir():
+        return
+    now = time.time()
+    st = _state["settings"]() or {}
+    limit = make_room or float(st.get("youtube_cache_gb") or 10) * 1e9
+    with _dl_lock:
+        busy = (_dl["running"] or {}).get("vid")
+        meta = {k: dict(v) for k, v in _dl["meta"].items()}
+    files = []
+    for p in d.iterdir():
+        if not p.is_file():
+            continue
+        if busy and p.name.startswith(busy + "-"):
+            continue                                      # being downloaded right now
+        m = meta.get(str(p), {})
+        mt = p.stat().st_mtime
+        if p.suffix not in VIDEO_EXTS or ".temp" in p.name or ".f" in p.stem.split("-")[-1]:
+            if now - mt > 6 * 3600:                         # left over from an interrupted download
+                p.unlink(missing_ok=True)
+            continue
+        used = m.get("used")
+        keep = (KEEP_AFTER + float(m.get("dur") or 0)) if used else UNUSED_KEEP
+        if now - (used or m.get("got") or mt) > keep:
+            try:
+                p.unlink()
+                log.info("removed the downloaded YouTube video %s (not needed any more)", p.name)
+            except OSError:
+                pass                                        # still open (Windows): next time
+            continue
+        files.append((used or m.get("got") or mt, p))
+    total = sum(p.stat().st_size for _, p in files)
+    for _, p in sorted(files):                           # over the limit: least recently needed first
+        if total <= limit:
+            break
+        if now - (meta.get(str(p), {}).get("used") or 0) < 600:
+            continue                                     # playing now
+        try:
+            size = p.stat().st_size
+            p.unlink()
+            total -= size
+        except OSError:
+            pass
+
+
+def download_status():
+    with _dl_lock:
+        run = _dl["running"] or {}
+        return {"downloading": run.get("title"), "queued": len(_dl["queue"]), "folder_mb": round(_cache_bytes() / 1e6)}
 
 
 def thumbnail_bytes(item_id, h):

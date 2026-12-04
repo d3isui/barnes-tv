@@ -27,6 +27,7 @@ then [Building a channel](#building-a-channel). For a quick overview of what the
   - [Sharing a channel](#sharing-a-channel)
   - [Channel recipes](#channel-recipes)
 - [YouTube](#youtube)
+  - [Smooth YouTube playback](#smooth-youtube-playback)
 - [The bumper library](#the-bumper-library)
 - [The guide channel](#the-guide-channel)
 - [The weather channel](#the-weather-channel)
@@ -642,8 +643,8 @@ them.
 
 ## YouTube
 
-Any channel can play YouTube videos alongside (or instead of) your Jellyfin library. They stream straight from
-YouTube: nothing is downloaded to disk. Under **Scheduling → What plays on this channel**, pick **▶ YouTube link**
+Any channel can play YouTube videos alongside (or instead of) your Jellyfin library. They stream from YouTube
+through this server (see [Smooth playback](#smooth-youtube-playback) below). Under **Scheduling → What plays on this channel**, pick **▶ YouTube link**
 in the type menu, paste a link and click **Add**:
 
 - **A video**: `https://www.youtube.com/watch?v=…` or `https://youtu.be/…`.
@@ -676,7 +677,6 @@ and marathons too, and as filler.
 - The list of videos is re-read with the rest of the library (**Settings → Re-scan libraries every**), so new uploads
   join the rotation.
 - Each video is looked up just before it airs (the upcoming one ahead of time), so it starts like any other program.
-  YouTube's links expire after a few hours, so nothing is stored.
 
 **What it needs**: [yt-dlp](https://github.com/yt-dlp/yt-dlp), which talks to YouTube, plus the Deno JavaScript
 runtime and yt-dlp's challenge solver. YouTube now requires these to play most videos. All three are installed by
@@ -709,13 +709,36 @@ it. Treat it like a password: anyone with it can use your YouTube account.
   change things at any time and break it until yt-dlp catches up. yt-dlp's developers warn that accounts used with it
   can, rarely, be flagged; if that worries you, sign in with a secondary account.
 - Picture quality follows **Settings → Video → Resolution** (720p by default).
-- **If a video can't be played** (a 403 from YouTube, removed, region-blocked, needs a sign-in), the channel moves
-  straight on to the next program instead of waiting: everything after it moves up, and the guide updates. Time slots
+- **If a video can't be played** even after the retries below (removed, region-blocked, needs a sign-in, or YouTube
+  keeps refusing it), the channel moves straight on to the next program instead of waiting: everything after it moves up, and the guide updates. Time slots
   and marathons keep their times; if the gap before one is too short for another program, filler or an "Up Next"
   card fills it. After 5 failures in a row the channel shows "Please Stand By" until the next program. The channel's
   **Log** says what went wrong.
 - **Subtitles and captions** work on YouTube videos too, under the channel's [Subtitles](#subtitles) settings: the
   uploader's own subtitles, YouTube's auto-generated captions, or a machine translation.
+
+### Smooth YouTube playback
+
+YouTube sometimes refuses a video's stream (an "HTTP 403"), even with a working sign-in and for videos that play fine
+in a browser: an address goes stale early, or one of YouTube's players gets turned away for a while. Three things keep
+that from skipping videos, all on by default under **Settings → YouTube → Smooth playback**:
+
+- **Stream YouTube through this server.** This server fetches each video from YouTube in pieces of a few megabytes,
+  one piece ahead of the picture, the way a browser does. When YouTube refuses a piece, it gets a fresh address for the
+  same stream (from another of YouTube's players if needed) and carries on at the same spot, so the picture doesn't
+  stop. Only this server's own ffmpeg can use it.
+- **Retries before skipping.** A video refused right as it starts is looked up afresh and tried again, twice (the
+  second time through another of YouTube's players), within a few seconds. Only then does the channel move on.
+- **Download the next video while one plays.** On a channel someone is watching, the next YouTube video (and the next
+  show after any ads) downloads in the background, so it plays from this server's disk with no address to be refused.
+  If it isn't finished in time, it streams as above. Downloads are removed a couple of hours after they've played (or
+  after four hours if they weren't needed), and the folder (`data/cache/youtube`) never grows past the **Download
+  folder size limit** (10 GB by default). Nothing is downloaded for channels nobody's watching, and videos over four
+  hours always stream.
+
+The YouTube card shows how many pieces were relayed, refused and recovered since the server started, and what's
+downloading. The channel's **Log** says where each refusal happened ("YouTube refused … (HTTP 403 at 49.5 MB)") and
+what was done about it.
 
 ---
 
@@ -1481,7 +1504,8 @@ skipping](#picking-subtitles-and-skipping).
 **🌤 Weather maps**: the **CARTO map key** for the street maps under the radar.
 
 **▶ YouTube**: what's installed for [YouTube](#youtube), **Upload cookies.txt…** / **Remove sign-in**, **Test
-playback** and **Update YouTube support**.
+playback**, **Update YouTube support**, and [Smooth playback](#smooth-youtube-playback): streaming through this server,
+downloading the next video, and the download folder's size limit.
 
 **🗄 Backup & restore**: see [Backup and restore](#backup-and-restore).
 

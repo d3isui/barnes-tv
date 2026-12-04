@@ -24,7 +24,7 @@ from PIL import Image
 
 from .config import NO_WINDOW
 from .epg import guide_entries
-from . import branding, musicinfo, themes, youtube
+from . import branding, musicinfo, themes, youtube, ytrelay
 from .graphics import (readable, GuideRenderer, ImageCache, bumper_vars, bumper_needs_weather, bumper_time_ok,
                        bumper_weather_ok, default_logo, program_label, render_bumper,
                        render_slate)
@@ -821,7 +821,18 @@ class ChannelSession(BaseSession):
     def _source(self, item, info):
         """(media address, HTTP headers, separate audio address or None, its headers)"""
         if youtube.is_youtube(item):
-            r = youtube.resolve(item, self.app.builder().H)
+            H = self.app.builder().H
+            f = youtube.downloaded(item, H)
+            if f:
+                self.logf(f"YouTube: playing {item.get('title')} from the copy downloaded ahead")
+                return str(f), None, None, None
+            attempt = self._yt_tries.get(item["id"], 0)
+            r = youtube.resolve(item, H, attempt=attempt)
+            if self.app.store.settings.get("youtube_relay", True) and r.get("v_fmt"):
+                # through this server, which fetches in pieces and gets fresh addresses when YouTube refuses one
+                base, vid, cid = self.app.local_base(), youtube.video_id(item), self.cid
+                return (ytrelay.url_for(base, vid, r["v_fmt"], cid), None,
+                        ytrelay.url_for(base, vid, r["a_fmt"], cid) if r.get("a_fmt") else None, None)
             return r["video"], r["headers"] or None, r.get("audio"), r.get("audio_headers") or None
         return self._source_media(item, info) + (None, None)
 
@@ -859,6 +870,44 @@ class ChannelSession(BaseSession):
         p = self.app.store.data_dir / "logos" / f"{ch['id']}.png"
         return str(p) if (ch.get("logo") or {}).get("file") and p.exists() else None
 
+    YT_RETRIES = 2            # fresh lookups for a YouTube video that fails as it starts, before moving on
+
+    @property
+    def _yt_tries(self):
+        d = self.__dict__.get("_yt_tries_d")
+        if d is None:
+            d = self.__dict__["_yt_tries_d"] = {}
+        return d
+
+    @staticmethod
+    def _yt_failure(play):
+        """Why a YouTube video stopped, in words: where a refusal happened tells what to fix."""
+        errs = " ".join(play.proc.errors)
+        if "403" in errs:
+            return "YouTube refused the stream (HTTP 403)"
+        if re.search(r"HTTP error 5\d\d|502|Bad Gateway", errs):
+            return "the relay couldn't get the stream from YouTube" if "/ytrelay/" in errs or "502" in errs else "YouTube's server failed"
+        if re.search(r"(timed out|Connection reset|I/O error|End of file)", errs, re.I):
+            return "the connection to YouTube dropped"
+        return (list(play.proc.errors)[-1:] or ["it stopped early"])[0][:160]
+
+    def _download_ahead(self, cur):
+        """Someone's watching: download the channel's next YouTube video (what's on next, and the next show after
+        any ads) while this one plays, so it plays from this server's disk."""
+        st = self.app.store.settings
+        if not st.get("youtube_download_next", True):
+            return
+        H = self.app.builder().H
+        cands = [(cur.upcoming or {}).get("i")]
+        try:
+            np = self.app.sched.next_program(self._channel(), cur.next_at)
+            cands.append((np or {}).get("i"))
+        except Exception:
+            pass
+        for it in cands:
+            if it and youtube.is_youtube(it):
+                youtube.want_download(it, H, self.app.ffmpeg_path(), it.get("duration"))
+
     def _skip_failed(self, entry, why):
         """A program that can't be played: tell the schedule to move on (what's next starts now). Returns the entry
         to play instead, or None when too many in a row have failed (then a "Please Stand By" card is shown)."""
@@ -870,7 +919,8 @@ class ChannelSession(BaseSession):
         self.logf(f"couldn't play {title} ({why}); moving on to what's next")
         at = max(time.time(), entry["s"])
         self.app.sched.skip_failed(self._channel(), at)
-        return self._entry_after(self._channel(), at - 0.5)
+        # what's on just after `at`: the failed program now ends there (or is gone), what follows starts there
+        return self._entry_after(self._channel(), at)
 
     def _start(self, entry, ts, offset=None, force_kind=None, burst=0.0):
         """Launch ffmpeg for a timeline entry (or a slate for its remainder)."""
@@ -1167,6 +1217,7 @@ class ChannelSession(BaseSession):
                         cur.upcoming = self._entry_after(self._channel(), cur.next_at)
                         if youtube.is_youtube((cur.upcoming or {}).get("i") or {}):     # look it up ahead of time
                             youtube.prefetch(cur.upcoming["i"], self.app.builder().H)
+                        self._download_ahead(cur)
                     if cur.media_elapsed(now) >= cur.duration - self._lat(cur.upcoming) - 0.5:
                         nxt = self._start_synced(cur.upcoming, cur.ts + cur.duration + GUARD)
                 stalled = self._stalled(cur, now)
@@ -1221,6 +1272,20 @@ class ChannelSession(BaseSession):
                         cur = self._start(cur.entry, cur.ts + max(elapsed, 0.0) + GUARD, offset=cur.offset + max(elapsed, 0.0))
                         cur.next_at = end
                         continue
+                    item = (cur.entry or {}).get("i") or {}
+                    if failed and cur.kind == "program" and youtube.is_youtube(item):
+                        why = self._yt_failure(cur)
+                        tries = self._yt_tries.get(item["id"], 0)
+                        if tries < self.YT_RETRIES:
+                            # refused or cut off as it started: a fresh lookup (the second time from another of
+                            # YouTube's players) nearly always plays, so try that before moving on
+                            self._yt_tries[item["id"]] = tries + 1
+                            youtube.forget(item)
+                            self.logf(f"YouTube: {item.get('title')} didn't start ({why}); trying again with a fresh "
+                                      f"lookup ({tries + 2} of {self.YT_RETRIES + 1})")
+                            cur = self._start_for_now(cur.ts + max(elapsed, 0.0) + 0.3)
+                            continue
+                        self.logf(f"YouTube: {item.get('title')} still didn't play after {tries + 1} tries ({why})")
                     if failed and cur.kind == "program" and cur.entry and cur.entry.get("i"):
                         # don't sit on a standby card until the next show: move what's next up and play it now
                         why = (list(cur.proc.errors)[-1:] or ["it stopped early"])[0][:160]
@@ -1235,6 +1300,7 @@ class ChannelSession(BaseSession):
                     continue
                 if cur.kind == "program":
                     self.fail_streak = 0                 # a program played through: reset the "failed in a row" count
+                    self._yt_tries.pop(((cur.entry or {}).get("i") or {}).get("id"), None)
                 if nxt is None:
                     e = self._entry_after(self._channel(), cur.next_at)
                     cur = self._start_synced(e, cur.ts + cur.duration + GUARD)

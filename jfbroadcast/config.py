@@ -32,6 +32,9 @@ DEFAULT_SETTINGS = {
     "font_path": "",                 # blank = auto
     "font_bold_path": "",
     "cjk_font_path": "",             # used for Japanese/Chinese/Korean titles
+    "youtube_relay": True,           # YouTube streams go through this server, which recovers from refusals (403)
+    "youtube_download_next": True,   # download the next YouTube video on a watched channel while the current one plays
+    "youtube_cache_gb": 10,          # ...in a folder no bigger than this
     "media_access": "stream",        # "stream" = pull from Jellyfin over HTTP, "direct" = read files from disk
     "path_mappings": [],             # [{"from": "/media", "to": "D:\\Media"}] for direct mode
     "resolution": "1280x720",

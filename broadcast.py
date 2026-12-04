@@ -154,6 +154,7 @@ def main():
     except Exception:
         logging.getLogger("update").exception("finishing the update failed")
     app = App(args.data, args.port)
+    app.bind_host = args.host
     httpd = None
     for attempt in range(40):      # after a restart the old process may still hold the port for a moment
         try:

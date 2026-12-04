@@ -14,7 +14,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import __version__, branding, epg, fontlib, themes
+from . import __version__, branding, epg, fontlib, themes, ytrelay
 from .config import NO_WINDOW, SCHEDULE_KEYS
 from .graphics import default_logo, normalize_logo, program_label
 from .jellyfin import Jellyfin, JellyfinError
@@ -185,6 +185,12 @@ class Handler(BaseHTTPRequestHandler):
         path, qs = url.path, {k: v[-1] for k, v in urllib.parse.parse_qs(url.query).items()}
         app = self.app
         if method == "GET":
+            m = re.fullmatch(r"/ytrelay/([\w-]+)/([\w-]+)", path)
+            if m:
+                # the YouTube relay: only for this computer's own ffmpeg
+                if not app.is_local_client(self.client_address[0]):
+                    return self.error(403, "only for this server's own use")
+                return ytrelay.serve(self, m.group(1), m.group(2), qs.get("ch", ""), app.channel_say(qs.get("ch", "")))
             if path in ("/", "/index.html"):
                 return self.authorized() and self.page("index.html")
             if path in ("/tv", "/tv/", "/watch", "/remote", "/remote/"):
@@ -1040,6 +1046,7 @@ class Handler(BaseHTTPRequestHandler):
         if action == "status" and method == "GET":
             ver, rt = youtube.installed()
             return self.json({"ytdlp": ver, "js_runtime": rt[0] if rt else None, "cookies": youtube.has_cookies(),
+                              "relay": ytrelay.stats(), "downloads": youtube.download_status(),
                               "update": youtube.update_status()})
         if action == "cookies" and method == "POST":         # a cookies.txt exported from a signed-in browser
             text = self.body().decode("utf-8", "replace")
