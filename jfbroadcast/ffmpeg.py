@@ -447,6 +447,8 @@ class Builder:
                 cmd += ["-ss", f"{offset:.3f}"]
             if initial_burst and re_:
                 cmd += ["-readrate_initial_burst", f"{initial_burst:.1f}"]
+            if st.get("hw_decode") and st.get("video_encoder") == "h264_nvenc" and not preview:
+                cmd += ["-hwaccel", "cuda"]    # decode on the card too (frames come back for the logo, clock...)
             cmd += self._in_queue(1024) + re_ + ["-i", source]
         n_in = 1
         # input 1: logo

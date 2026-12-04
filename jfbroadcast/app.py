@@ -304,11 +304,30 @@ class App:
             self._enc_device = device if use == "h264_vaapi" else None
             return use, problem
 
+    def hw_decode_ok(self):
+        """Settings → Video → "Decode on the NVIDIA card too", checked once per ffmpeg: if it can't (no NVIDIA card
+        or driver here), video is decoded by the processor as before instead of every channel failing."""
+        from . import hwenc
+        st = self.store.settings
+        if not st.get("hw_decode"):
+            return False
+        key = self.ffmpeg_path()
+        c = getattr(self, "_hwdec_check", None)
+        if c and c[0] == key:
+            return c[1]
+        ok, why = hwenc.test_decode(key, self.store.data_dir / "cache")
+        if ok is False:
+            log.warning("decoding on the NVIDIA card doesn't work here (%s): the processor decodes instead", why)
+        self._hwdec_check = (key, ok is not False, why)
+        return ok is not False
+
     def builder(self):
         st = self.store.settings
         use, _ = self.encoder_check()
         if use != (st.get("video_encoder") or "libx264"):
             st = dict(st, video_encoder=use)
+        if st.get("hw_decode") and (use != "h264_nvenc" or not self.hw_decode_ok()):
+            st = dict(st, hw_decode=False)
         elif use == "h264_vaapi" and getattr(self, "_enc_device", None):
             st = dict(st, vaapi_device=self._enc_device)      # the graphics device found (or set)
         b = Builder(st, self.ffmpeg_path(), self.fonts())

@@ -1753,7 +1753,10 @@ app on the TVs** to stop that.
 - **⚡ Tune for this computer** (**Settings → Video**) does the choosing for you. Say how many channels are usually
   watched at the same time and click it. It notes the processor, memory and graphics cards, finds the encoders that
   work, and times each one doing a channel's real work (scaling a 1080p picture, the logo and clock, the sound) at 720p
-  and 1080p with a few speed presets. Then it runs the best candidate that many times at once to check it keeps up,
+  and 1080p with a few speed presets (on NVIDIA, ultrafast and superfast are the same setting). It measures two things:
+  how fast one channel runs by itself (part of every channel runs on a single core, so that sets a limit however many
+  cores there are) and how much of the processor one channel keeps busy (which decides how many fit side by side).
+  With an NVIDIA card it also tries decoding on the card (NVDEC). Then it runs the best candidate that many times at once to check it keeps up,
   and suggests the encoder, resolution, preset and bitrate that look best with room to spare: sharper first, a
   graphics card over the processor when both manage, then the better-looking preset. **Use these settings** fills
   them in; **Save settings** switches. It takes one to three minutes; run it while nobody's watching, because channels
@@ -1762,6 +1765,11 @@ app on the TVs** to stop that.
   cards encode at most 8 streams at once for the whole computer, Jellyfin's own transcoding included.
 
   ![Tune for this computer](docs/screenshots/settings-tune.png)
+- **Decode the video on the NVIDIA card too (NVDEC)** (**Settings → Video**, with the NVENC encoder): the card reads the
+  video as well as writing it, so the processor only scales it and draws the logo, clock and subtitles. That leaves
+  room for more channels. It's checked when channels start; if the card can't (no NVIDIA driver here, a backup
+  restored on another computer), the processor decodes as before. Codecs the card doesn't know (AV1 on older cards)
+  are decoded by the processor automatically.
 - **Bitrates** it suggests (and good starting points by hand): 480p 1,800 kbps, 720p 3,500, 1080p 6,500 at 30 fps;
   about one and a half times that at 50 or 60 fps; about 15% more for a graphics-card encoder, which needs a little
   more for the same picture.

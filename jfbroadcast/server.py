@@ -647,7 +647,7 @@ class Handler(BaseHTTPRequestHandler):
             if old.get("map_api_key") != store.settings.get("map_api_key"):
                 app.weather.reset_radar()
             if any(old.get(k) != store.settings.get(k) for k in ("resolution", "framerate", "video_encoder",
-                                                                  "encoder_preset", "video_bitrate_kbps")):
+                                                                  "encoder_preset", "video_bitrate_kbps", "hw_decode")):
                 app.sessions.stop_all()  # encoder changes need a fresh stream
             return self.json({"ok": True})
         if path == "settings/encoders" and method == "GET":

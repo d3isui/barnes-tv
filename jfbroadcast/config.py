@@ -32,6 +32,7 @@ DEFAULT_SETTINGS = {
     "font_path": "",                 # blank = auto
     "font_bold_path": "",
     "cjk_font_path": "",             # used for Japanese/Chinese/Korean titles
+    "hw_decode": False,              # NVENC only: decode the video on the NVIDIA card too (NVDEC), saving the processor
     "youtube_relay": True,           # YouTube streams go through this server, which recovers from refusals (403)
     "youtube_download_next": True,   # (old switch, kept for older backups: False = youtube_download_mode "off")
     # when YouTube videos are downloaded to this server's disk (they then play from there):

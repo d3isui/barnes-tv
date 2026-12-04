@@ -31,8 +31,11 @@ NVENC_SESSIONS = 8         # GeForce cards: encode sessions for the whole comput
 
 PRESET_RANK = {"ultrafast": 0, "superfast": 1, "veryfast": 2, "faster": 3, "fast": 4, "medium": 5, "": 3}
 RES_RANK = {"854x480": 0, "1280x720": 1, "1920x1080": 2}
-PRESETS = {"libx264": ["superfast", "veryfast", "faster"], "h264_nvenc": ["fast", "medium"],
-           "h264_qsv": ["veryfast", "medium"]}
+PRESETS = {"libx264": ["superfast", "veryfast", "faster"],
+           # NVIDIA: ultrafast and superfast are the same NVENC preset (p1), so superfast stands for both
+           "h264_nvenc": ["superfast", "veryfast", "fast", "medium"], "h264_qsv": ["veryfast", "medium"]}
+GPU_DECODE_PRESETS = ("fast", "medium")       # NVENC also tried with the video decoded on the card (NVDEC)
+CPU_SHARE = 0.85           # of the processor's threads that channels may use (the rest: Jellyfin, this app, Windows)
 
 _job = {"running": False}
 _jlock = threading.Lock()
@@ -202,6 +205,7 @@ def _command(app, ffmpeg, cfg, clip, logo):
         st["encoder_preset"] = cfg["preset"]
     if cfg.get("device"):
         st["vaapi_device"] = cfg["device"]
+    st["hw_decode"] = bool(cfg.get("hwdec"))
     b = Builder(st, ffmpeg, app.fonts())
     b.clock_font = app.clock_font
     b.input_queue = app.ffmpeg_input_queue()
@@ -211,17 +215,21 @@ def _command(app, ffmpeg, cfg, clip, logo):
     cmd = b.segment(ch, source=str(clip), duration=RUN_SECONDS, logo_path=logo)
     cmd = [c for c in cmd if c != "-re"]                  # as fast as it goes, not in real time
     i = cmd.index("-loglevel")
-    cmd[i + 1] = "error"
-    cmd[1:1] = ["-progress", "pipe:2", "-nostats"]
+    cmd[i + 1] = "info"                                   # (for -benchmark's processor-time line)
+    cmd[1:1] = ["-progress", "pipe:2", "-nostats", "-benchmark"]
     return cmd
 
 
+BENCH = re.compile(r"bench: utime=([\d.]+)s stime=([\d.]+)s")
+
+
 def _measure(cmds):
-    """Run these ffmpeg commands at once; [speed of each] (media seconds per wall second), None for a failure."""
+    """Run these ffmpeg commands at once: ([speed of each], [error of each], [processor seconds per media second]).
+    Speed = media seconds per wall second (None for a failure)."""
     procs, t0 = [], time.time()
     for c in cmds:
         procs.append({"p": subprocess.Popen(c, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
-                                            creationflags=NO_WINDOW), "out": 0.0, "err": [], "end": None})
+                                            creationflags=NO_WINDOW), "out": 0.0, "err": [], "end": None, "cpu": None})
 
     def reader(x):
         for raw in iter(x["p"].stderr.readline, b""):
@@ -230,7 +238,11 @@ def _measure(cmds):
                 x["out"] = max(x["out"], int(line[12:]) / 1e6)
             elif line.startswith("progress=end"):
                 x["end"] = time.time()
-            elif line and "=" not in line:
+            elif line.startswith("bench: utime="):
+                m = BENCH.match(line)
+                if m:
+                    x["cpu"] = float(m.group(1)) + float(m.group(2))
+            elif re.search(r"error|failed|cannot|could not|not found|no device|unsupported|invalid", line, re.I):
                 x["err"].append(line)
     threads = [threading.Thread(target=reader, args=(x,), daemon=True) for x in procs]
     for t in threads:
@@ -247,7 +259,8 @@ def _measure(cmds):
         took = (x["end"] or time.time()) - t0
         out.append(round(x["out"] / took, 2) if x["out"] > 1 and took > 0 else None)
         x["error"] = (x["err"] or [""])[-1][:200]
-    return out, [x["error"] for x in procs]
+    cpu = [round(x["cpu"] / x["out"], 3) if x["cpu"] and x["out"] > 1 else None for x in procs]
+    return out, [x["error"] for x in procs], cpu
 
 
 def _label(enc):
@@ -255,17 +268,21 @@ def _label(enc):
     return LABELS.get(enc, enc)
 
 
-def _estimate(speed, enc):
-    """About how many channels at once, from one channel's speed. A CPU encoder shares the cores, so running several
-    at once doesn't scale perfectly; a graphics encoder leaves the CPU the reading and drawing work."""
-    if not speed:
+def _estimate(speed, enc, cpu, threads):
+    """About how many channels at once. Each channel has to run faster than real time on its own (part of an ffmpeg
+    runs on one core, so that's a limit no matter how many cores there are), and all of them together have to fit in
+    the processor: `cpu` is the processor time one channel needs per second of video, measured. Without that
+    measurement, one channel's speed is all there is to go on."""
+    if not speed or speed < HEADROOM:
         return 0
-    n = int(math.floor(speed * (0.75 if enc == "libx264" else 0.8) / HEADROOM))
-    if n == 0 and speed >= HEADROOM:      # one channel on its own doesn't share the processor with another
-        n = 1
+    if cpu and threads:
+        n = int(math.floor(threads * CPU_SHARE / (cpu * HEADROOM)))
+    else:
+        n = int(math.floor(speed * (0.75 if enc == "libx264" else 0.8) / HEADROOM))
+    n = max(1, n)
     if enc == "h264_nvenc":
         n = min(n, NVENC_SESSIONS)
-    return max(0, n)
+    return n
 
 
 def _set(**kw):
@@ -308,7 +325,13 @@ def _tune(app, channels, fps):
     busy = len(app.sessions.active)
     _set(hardware=hw, watching=busy, step="Finding the encoders that work here…")
     encs = [r for r in hwenc.find_working(ffmpeg, st) if r["ok"]]
-    _set(encoders=[{"encoder": r["encoder"], "label": r["label"], "device": r.get("device")} for r in encs])
+    hwdec = False
+    if any(r["encoder"] == "h264_nvenc" for r in encs):
+        _set(step="Checking whether the NVIDIA card can decode video too…")
+        hwdec = hwenc.test_decode(ffmpeg, app.store.data_dir / "cache")[0] is True
+    _set(encoders=[{"encoder": r["encoder"], "label": r["label"], "device": r.get("device")} for r in encs],
+         gpu_decode=hwdec)
+    threads = hw.get("threads") or os.cpu_count() or 2
     _set(step="Making a test clip…")
     clip, logo = _clip(app, ffmpeg), _logo(app)
     cfgs = []
@@ -316,30 +339,35 @@ def _tune(app, channels, fps):
         for res in ("1280x720", "1920x1080"):
             for pre in PRESETS.get(r["encoder"], [""]):
                 cfgs.append({"encoder": r["encoder"], "device": r.get("device"), "label": r["label"], "res": res,
-                             "fps": fps, "preset": pre})
+                             "fps": fps, "preset": pre, "hwdec": False})
+            if r["encoder"] == "h264_nvenc" and hwdec:
+                for pre in GPU_DECODE_PRESETS:
+                    cfgs.append({"encoder": r["encoder"], "label": r["label"] + " + NVDEC decoding", "res": res,
+                                 "fps": fps, "preset": pre, "hwdec": True})
     _set(total=len(cfgs) + 1)
     results, too_slow = [], set()
     for n, cfg in enumerate(cfgs):
-        if (cfg["encoder"], cfg["res"]) in too_slow:       # a faster preset already couldn't keep up: skip the slower
+        if (cfg["encoder"], cfg["res"], cfg["hwdec"]) in too_slow:       # a faster preset already couldn't keep up: skip the slower
             results.append(dict(cfg, speed=None, channels=0, skipped=True, problem="skipped: a faster setting was "
                                 "already too slow", bitrate=good_bitrate(cfg["res"], fps, cfg["encoder"])))
             continue
         _set(step=f"Testing {cfg['label']} at {cfg['res'].split('x')[1]}p" + (f", {cfg['preset']}" if cfg["preset"] else "")
              + "…", done=n)
         try:
-            (speed,), (err,) = _measure([_command(app, ffmpeg, cfg, clip, logo)])
+            (speed,), (err,), (cpu,) = _measure([_command(app, ffmpeg, cfg, clip, logo)])
         except Exception as e:
-            speed, err = None, str(e)
-        res = dict(cfg, speed=speed, channels=_estimate(speed, cfg["encoder"]), problem=err if not speed else "",
-                   bitrate=good_bitrate(cfg["res"], fps, cfg["encoder"]))
+            speed, err, cpu = None, str(e), None
+        res = dict(cfg, speed=speed, cpu=cpu, channels=_estimate(speed, cfg["encoder"], cpu, threads),
+                   problem=err if not speed else "", bitrate=good_bitrate(cfg["res"], fps, cfg["encoder"]))
         results.append(res)
         _set(results=results)
         if (speed or 0) < 1.0 and cfg["preset"]:
-            too_slow.add((cfg["encoder"], cfg["res"]))
+            too_slow.add((cfg["encoder"], cfg["res"], cfg["hwdec"]))
     # the best that's expected to manage the channels asked for: sharpest picture first, then a graphics encoder
     # (it leaves the processor free), then the better-looking preset
-    def key(r):
-        return (RES_RANK.get(r["res"], 0), r["encoder"] != "libx264", PRESET_RANK.get(r["preset"], 3), r["speed"] or 0)
+    def key(r):     # (also: decoding on the card leaves the processor more room)
+        return (RES_RANK.get(r["res"], 0), r["encoder"] != "libx264", PRESET_RANK.get(r["preset"], 3), r["hwdec"],
+                r["channels"], r["speed"] or 0)
     ok = sorted([r for r in results if r["channels"] >= channels], key=key, reverse=True)
     pick, checked = None, None
     for cand in ok[:3]:
@@ -348,10 +376,10 @@ def _tune(app, channels, fps):
         if channels == 1:
             pick, checked = cand, cand["speed"]
             break
-        speeds, errs = _measure([_command(app, ffmpeg, cand, clip, logo) for _ in range(channels)])
+        speeds, errs, _ = _measure([_command(app, ffmpeg, cand, clip, logo) for _ in range(channels)])
         worst = min((s or 0) for s in speeds)
         cand["together"] = worst
-        if worst >= HEADROOM * 0.9:
+        if worst >= 1.15:
             pick, checked = cand, worst
             break
         cand["channels"] = min(cand["channels"], channels - 1)
@@ -364,7 +392,7 @@ def _tune(app, channels, fps):
     rec = None
     if pick:
         rec = {"encoder": pick["encoder"], "device": pick.get("device"), "label": pick["label"], "resolution": pick["res"],
-               "preset_tested": pick["preset"],
+               "preset_tested": pick["preset"], "hw_decode": bool(pick["hwdec"]), "cpu": pick.get("cpu"),
                "framerate": fps, "preset": pick["preset"] or st.get("encoder_preset") or "veryfast",
                "bitrate": good_bitrate(pick["res"], fps, pick["encoder"]), "speed": pick["speed"],
                "channels": pick["channels"], "checked": checked, "enough": pick["channels"] >= channels}

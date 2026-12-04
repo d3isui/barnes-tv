@@ -2610,12 +2610,14 @@ async function showSettings(arg) {
     <label class="f">Speed preset<select id="encoder_preset">${["ultrafast", "superfast", "veryfast", "faster", "fast", "medium"].map((p) => `<option ${s.encoder_preset === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>
     <label class="f">Video bitrate (kbps)<input type="number" id="video_bitrate_kbps" min="500" value="${s.video_bitrate_kbps}"></label>
     <label class="f">Audio bitrate (kbps)<input type="number" id="audio_bitrate_kbps" min="64" value="${s.audio_bitrate_kbps}"></label>
+    <label class="check wide" id="hwdec_wrap"><input type="checkbox" id="hw_decode" ${s.hw_decode ? "checked" : ""}> Decode the video on the NVIDIA card too (NVDEC)
+      <span class="sub">(leaves the processor free for more channels; checked when channels start, and skipped if the card can't)</span></label>
     <label class="f" id="vaapi_wrap">Graphics device (Linux VAAPI)<select id="vaapi_device"><option value="">Automatic (AMD first)</option>
       ${s.vaapi_device ? `<option value="${esc(s.vaapi_device)}" selected>${esc(s.vaapi_device)}</option>` : ""}</select></label>
     <div class="wide tunebox"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
         <button class="btn primary small" id="tune_go" type="button">⚡ Tune for this computer</button>
         <label class="f" style="margin:0">Channels watched at the same time<input type="number" id="tune_n" min="1" max="12" value="2" style="width:90px" data-nodirty></label>
-        <span class="sub" style="flex:1;min-width:220px">Tests every encoder here at 720p and 1080p (one to three minutes), then suggests the
+        <span class="sub" style="flex:1;min-width:220px">Tests every encoder here at 720p and 1080p (two to four minutes), then suggests the
           encoder, speed preset, resolution and bitrate that look best while keeping up. Best run while nobody's watching.</span></div>
       <div id="tune_res"></div></div>
     <div class="wide row" style="gap:8px"><button class="btn small" id="enc_find" type="button">🔍 Find encoders that work here</button>
@@ -2748,7 +2750,7 @@ async function showSettings(arg) {
   }).catch(() => { });
 
   const ids = ["jellyfin_url", "jellyfin_api_key", "jellyfin_user_id", "emby_url", "emby_api_key", "emby_user_id", "plex_url", "plex_token", "public_url", "admin_password", "schedule_days", "epg_hours",
-    "library_refresh_hours", "idle_timeout_seconds", "resolution", "framerate", "video_encoder", "encoder_preset", "video_bitrate_kbps",
+    "library_refresh_hours", "idle_timeout_seconds", "resolution", "framerate", "video_encoder", "encoder_preset", "video_bitrate_kbps", "hw_decode",
     "audio_bitrate_kbps", "vaapi_device", "deinterlace", "tonemap_hdr", "media_access", "ffmpeg_path", "font_path", "font_bold_path", "cjk_font_path",
     "cast_hosts", "cast_hls_format", "cast_watchdog", "map_api_key", "lock_enabled", "lock_unlock_minutes", "lock_hide_in_jellyfin",
     "skip_mode", "skip_limit", "skip_hours", "skip_per_profile", "backup_auto", "backup_keep", "backup_folder",
@@ -2967,7 +2969,10 @@ async function waitForRestart(before, message) {
 
 // --------------------------------------------------------------------------- video encoders (GPU)
 function wireEncoders(enc) {
-  const showDev = () => ($("#vaapi_wrap").style.display = $("#video_encoder").value === "h264_vaapi" ? "" : "none");
+  const showDev = () => {
+    $("#vaapi_wrap").style.display = $("#video_encoder").value === "h264_vaapi" ? "" : "none";
+    $("#hwdec_wrap").style.display = $("#video_encoder").value === "h264_nvenc" ? "" : "none";
+  };
   $("#video_encoder").addEventListener("change", showDev); showDev();
   api("GET", "settings/encoders").then((d) => {        // the graphics devices this computer has
     const sel = $("#vaapi_device"), cur = sel.value;
@@ -2984,30 +2989,34 @@ function wireEncoders(enc) {
     const hw = t.hardware, rec = t.recommended;
     const pct = t.total ? Math.round(100 * (t.done || 0) / t.total) : 0;
     const gpuLine = (hw?.gpus || []).map((g) => `${esc(g.name)}${g.memory_gb ? ` (${g.memory_gb} GB)` : ""}${g.driver ? `, driver ${esc(g.driver)}` : ""}`).join(" · ");
-    const rows = (t.results || []).map((r) => `<tr class="${rec && r.encoder === rec.encoder && r.res === rec.resolution && (r.preset || "") === (rec.preset_tested || "") ? "pick" : ""}">
+    const rows = (t.results || []).map((r) => `<tr class="${rec && r.encoder === rec.encoder && r.res === rec.resolution && (r.preset || "") === (rec.preset_tested || "") && !!r.hwdec === !!rec.hw_decode ? "pick" : ""}">
         <td>${esc(r.label)}</td><td>${TUNE_RES[r.res] || esc(r.res)}</td><td>${esc(r.preset || "—")}</td>
         <td class="num">${r.speed ? r.speed.toFixed(1) + "×" : r.skipped ? "skipped" : "—"}</td>
+        <td class="num">${r.cpu ? r.cpu.toFixed(2) : "—"}</td>
         <td class="num">${r.speed ? (r.channels >= 1 ? `about ${r.channels}` : "too slow") : "—"}${r.together ? `<div class="sub">${t.channels} at once: ${r.together.toFixed(2)}×</div>` : ""}</td>
         <td class="sub">${esc(r.problem && !r.skipped ? r.problem : "")}</td></tr>`).join("");
     box.innerHTML = `${hw ? `<div class="sub" style="margin:10px 0 6px"><b>This computer:</b> ${esc(hw.cpu || "processor")}${hw.cores ? `, ${hw.cores} cores` : ""}${hw.threads ? ` / ${hw.threads} threads` : ""}${hw.ram_gb ? ` · ${hw.ram_gb} GB memory` : ""}${gpuLine ? ` · ${gpuLine}` : ""}${hw.docker ? " · in Docker" : ""}</div>` : ""}
       ${t.watching ? `<div class="sub warn">⚠ ${t.watching} channel${t.watching > 1 ? "s were" : " was"} running during the test, so the numbers are a bit low.</div>` : ""}
       ${t.running ? `<div class="tuneprog"><div style="width:${pct}%"></div></div><div class="sub"><span class="spin"></span> ${esc(t.step || "")}</div>` : ""}
       ${t.error ? `<div class="warnbox">Tuning stopped: ${esc(t.error)}</div>` : ""}
-      ${rec ? `<div class="tunerec"><div><b>${rec.enough ? "Suggested" : "Closest it gets"}:</b> ${esc(rec.label)} · ${TUNE_RES[rec.resolution] || esc(rec.resolution)} at ${rec.framerate} fps ·
+      ${rec ? `<div class="tunerec"><div><b>${rec.enough ? "Suggested" : "Closest it gets"}:</b> ${esc(rec.label.replace(" + NVDEC decoding", ""))}${rec.hw_decode ? ", decoding on the card too" : ""} · ${TUNE_RES[rec.resolution] || esc(rec.resolution)} at ${rec.framerate} fps ·
           preset <b>${esc(rec.preset)}</b> · <b>${rec.bitrate} kbps</b><div class="sub">${rec.enough
             ? `Should handle about ${rec.channels} channel${rec.channels === 1 ? "" : "s"} at once${rec.checked && t.channels > 1 ? ` (checked with ${t.channels} running together: ${rec.checked.toFixed(2)}× real time each)` : ""}.`
             : `Nothing here kept up with ${t.channels} channels at once with room to spare; this one manages about ${rec.channels}. Fewer channels at once, a lower resolution, or a graphics card would help.`}
           ${rec.encoder === "h264_nvenc" ? " GeForce cards encode at most 8 streams at once for the whole computer, including Jellyfin's own transcoding." : ""}</div></div>
           <button class="btn primary small" id="tune_use" type="button">Use these settings</button></div>` : ""}
       ${rows ? `<details ${t.running ? "open" : ""} style="margin-top:8px"><summary class="sub">All test results</summary><div style="overflow-x:auto"><table class="tunetab">
-        <tr><th>Encoder</th><th>Size</th><th>Preset</th><th class="num">Speed</th><th class="num">Channels</th><th></th></tr>${rows}</table></div>
-        <p class="sub">Speed is how much faster than real time one channel's work runs (1× just keeps up). The channel estimate leaves room
-          for heavier shows (4K, HEVC, HDR) and for Jellyfin itself.</p></details>` : ""}`;
+        <tr><th>Encoder</th><th>Size</th><th>Preset</th><th class="num">Speed</th><th class="num" title="Processor cores one channel keeps busy">Cores used</th><th class="num">Channels</th><th></th></tr>${rows}</table></div>
+        <p class="sub">Speed is how much faster than real time one channel runs on its own (1× just keeps up). Cores used is how much of the
+          processor one channel keeps busy. The channel estimate needs both: each channel fast enough by itself, and all of them together
+          within ${hw?.threads ? `this computer's ${hw.threads} threads` : "the processor"}, with room left for heavier shows (4K, HEVC, HDR) and for Jellyfin itself.
+          On NVIDIA, ultrafast and superfast are the same setting.</p></details>` : ""}`;
     if ($("#tune_use")) $("#tune_use").onclick = () => {
       $("#video_encoder").value = rec.encoder; showDev();
       if (rec.device && $("#vaapi_device")) $("#vaapi_device").value = rec.device;
       $("#resolution").value = rec.resolution; $("#framerate").value = String(rec.framerate);
       $("#encoder_preset").value = rec.preset; $("#video_bitrate_kbps").value = rec.bitrate;
+      $("#hw_decode").checked = !!rec.hw_decode;
       toast("Filled in: click Save settings to switch (channels being watched restart)");
     };
   };
