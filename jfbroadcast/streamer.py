@@ -5,6 +5,7 @@ nothing. While running, it walks the channel timeline: one ffmpeg process per pr
 you join mid-show), each writing MPEG-TS with a running timestamp offset. The pieces are stitched into one continuous
 transport stream (continuity counters rewritten) and fanned out to every viewer of that channel.
 """
+import hashlib
 import io
 import json
 import logging
@@ -459,7 +460,10 @@ class ChannelSession(BaseSession):
                 idx = next((n for n, s in enumerate(audio) if s.get("IsDefault")), 0)
             info["audio_index"] = idx
             info["audio_lang"] = ((audio[idx].get("Language") or "") if (audio and idx is not None) else "").lower()
-            info["source_id"] = (d.get("MediaSources") or [{}])[0].get("Id") or iid
+            src0 = (d.get("MediaSources") or [{}])[0]
+            info["source_id"] = src0.get("Id") or iid
+            # which file this is: a replaced episode (an upgrade, a re-rip) gets the same item but other subtitles
+            info["file_tag"] = str(src0.get("ETag") or src0.get("Size") or d.get("DateModified") or d.get("DateCreated") or "")
             embedded = sorted((s for s in streams if s.get("Type") == "Subtitle" and not s.get("IsExternal")),
                               key=lambda s: s.get("Index", 0))
             info["subs"] = [{"index": s.get("Index"), "codec": (s.get("Codec") or "").lower(),
@@ -467,7 +471,8 @@ class ChannelSession(BaseSession):
                              "default": bool(s.get("IsDefault")), "external": bool(s.get("IsExternal")),
                              "text": bool(s.get("IsTextSubtitleStream")) or (s.get("Codec") or "").lower() in TEXT_SUBS,
                              "rel": next((n for n, e in enumerate(embedded) if e is s), None),
-                             "title": s.get("DisplayTitle") or s.get("Title") or "", "key": s.get("PlexKey") or ""}
+                             "title": s.get("DisplayTitle") or s.get("Title") or "", "key": s.get("PlexKey") or "",
+                             "path": s.get("Path") or ""}
                             for s in streams if s.get("Type") == "Subtitle"]
             video = next((s for s in streams if s.get("Type") == "Video"), {})
             vr = f"{video.get('VideoRange', '')} {video.get('VideoRangeType', '')}".upper()
@@ -547,7 +552,8 @@ class ChannelSession(BaseSession):
             if path:
                 sub = {"kind": "text", "file": path, "title": (x["title"] or x["lang"]) + note,
                        **self.app.subtitle_style(cfg, x["lang"], x["codec"])}
-                return sub, f"Using {x['title'] or x['lang'] or 'subtitle'} ({x['codec']}, text){note}."
+                where = "a separate subtitle file" if x.get("external") else "inside the video file"
+                return sub, f"Using {x['title'] or x['lang'] or 'subtitle'} ({x['codec']}, text, {where}){note}."
             return None, f"couldn't download {x['title'] or x['codec']} from Jellyfin (see the channel Log)"
         if x["rel"] is not None and not x["external"]:
             return ({"kind": "image", "rel": x["rel"], "title": (x["title"] or x["lang"]) + note},
@@ -627,6 +633,18 @@ class ChannelSession(BaseSession):
                 opt.update({k: o.get(k) for k in ("lang", "forced", "text")})
             self.sub_override = dict(opt, show=show_key(item))
             self.no_subs.discard(item["id"])
+        self.reload()
+
+    def subtitle_delay(self, item):
+        """Seconds the viewer moved this show's subtitles (+ = later), set on a TV; 0 when not set."""
+        d = getattr(self, "sub_delay", None)
+        return float(d["seconds"]) if d and d["show"] == show_key(item) else 0.0
+
+    def set_subtitle_delay(self, item, seconds):
+        """Subtitles early or late on this show (their file is from another cut of it, say): show them `seconds`
+        later (negative: earlier), for this show's episodes until it's changed or the channel stops."""
+        seconds = max(-600.0, min(600.0, round(float(seconds), 1)))
+        self.sub_delay = {"show": show_key(item), "seconds": seconds} if seconds else None
         self.reload()
 
     YT_KIND = {"manual": "made by the uploader", "auto": "auto-generated", "translated": "auto-translated"}
@@ -768,18 +786,33 @@ class ChannelSession(BaseSession):
                                    font=Ft.path_for("0123456789:/-", True))
         return out or None
 
+    SUB_CACHE_DAYS = 3
+
     def _fetch_subtitle(self, item, info, s):
+        """The track as a file in the cache. Its name carries a fingerprint of the video file and the track, so a
+        replaced episode, a re-downloaded or edited subtitle, or tracks renumbered by a new one are fetched afresh
+        (an old copy from another cut of the episode would be off by however much that cut differs), and copies are
+        refreshed after a few days anyway."""
         ass = s["codec"] in ("ass", "ssa")
         folder = self.app.store.data_dir / "cache" / "subs"
-        path = folder / f"{fs_name(item['id'])}-{s['index']}.{'ass' if ass else 'srt'}"
-        if path.exists() and path.stat().st_size > 0:
-            return str(path)
+        fp = hashlib.md5("|".join(str(x) for x in (info.get("file_tag"), s.get("index"), s.get("codec"), s.get("lang"),
+                                                    s.get("title"), s.get("path"), s.get("forced"))).encode()).hexdigest()[:10]
+        path = folder / f"{fs_name(item['id'])}-{s['index']}-{fp}.{'ass' if ass else 'srt'}"
+        try:
+            if path.stat().st_size > 0 and time.time() - path.stat().st_mtime < self.SUB_CACHE_DAYS * 86400:
+                return str(path)
+        except OSError:
+            pass
         try:
             data = self.app.media.subtitle_bytes(item, info, s, "ass" if ass else "srt")
             if not data.strip():
                 raise ValueError("empty subtitle file")
             folder.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
+            stem = f"{fs_name(item['id'])}-{s['index']}"
+            for old in [*folder.glob(stem + ".*"), *folder.glob(stem + "-*")]:      # earlier copies of this track
+                if old != path:
+                    old.unlink(missing_ok=True)
             return str(path)
         except Exception as e:
             self.logf(f"couldn't get subtitles for {item.get('title')}: {e}")
@@ -919,6 +952,9 @@ class ChannelSession(BaseSession):
                 if up:
                     up = (up[0] + burst, up[1] + burst) + tuple(up[2:])
             sub, why = self.subtitle_choice(item, info, kind)
+            if sub and kind == "program" and self.subtitle_delay(item):
+                sub = dict(sub, delay=self.subtitle_delay(item))
+                why += f" Moved {sub['delay']:+g} s on the TV."
             credits = self.music_overlay(ch, entry, item, info, offset + entry.get("o", 0.0), duration) if kind == "program" else None
             if credits and (credits.get("ticker", {}).get("next") or musicinfo.uses_corner(credits, "bottom-left")):
                 up = None        # the ticker already says what's next / the credits sit where the banner would

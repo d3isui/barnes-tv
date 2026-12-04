@@ -816,17 +816,24 @@ class Handler(BaseHTTPRequestHandler):
             sess.details.pop(item["id"], None)        # look the tracks up fresh
         info = sess._item_info(item)
         if method == "POST":
+            body = self.body_json()
             try:
-                sess.set_subtitle_override(item, str(self.body_json().get("id") or "auto"))
-            except ValueError as err:
+                if "delay" in body:
+                    sess.set_subtitle_delay(item, body.get("delay") or 0)
+                    log.info("%s moved the subtitles of %s on %s by %+g s", self.client_address[0], item.get("title"),
+                             ch["name"], sess.subtitle_delay(item))
+                else:
+                    sess.set_subtitle_override(item, str(body.get("id") or "auto"))
+                    log.info("%s picked subtitles %s for %s on %s", self.client_address[0],
+                             (sess.sub_override or {}).get("id", "auto"), item.get("title"), ch["name"])
+            except (ValueError, TypeError) as err:
                 return self.error(400, str(err))
-            log.info("%s picked subtitles %s for %s on %s", self.client_address[0],
-                     (sess.sub_override or {}).get("id", "auto"), item.get("title"), ch["name"])
         ov = getattr(sess, "sub_override", None)
         ov = ov if ov and ov["show"] == show_key(item) else None
         auto_sub, auto_why = sess.subtitle_choice(item, info, "program", use_override=False)
         return self.json({"title": item.get("title"), "options": sess.subtitle_options(item, info),
                           "current": ov["id"] if ov else "auto", "auto": auto_why, "auto_on": bool(auto_sub),
+                          "delay": sess.subtitle_delay(item),
                           "shared": len(sess.broadcast.who) > 1})
 
     def backup_api(self, method, path, qs):

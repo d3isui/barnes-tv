@@ -497,19 +497,21 @@ class Builder:
             sub = subtitle or {}
             if sub.get("kind") == "text":
                 # libass draws at the output size. The input was seeked, so shift timestamps to the file's own
-                # clock while the subtitles are drawn, then back.
-                off = max(0.0, float(offset or 0))
+                # clock while the subtitles are drawn, then back. A delay set on the TV (subtitles from another cut
+                # of the show) shifts them on top: + shows them later.
+                off = max(0.0, float(offset or 0)) - float(sub.get("delay") or 0)
                 opts = f"filename={esc(sub['file'])}"
                 if sub.get("fontsdir"):
                     opts += f":fontsdir={esc(sub['fontsdir'])}"
                 if sub.get("style"):
                     opts += f":force_style={esc(sub['style'])}"
-                chain += [f"setpts=PTS+{off:.3f}/TB", f"subtitles={opts}", f"setpts=PTS-{off:.3f}/TB"]
+                chain += [f"setpts=PTS{off:+.3f}/TB", f"subtitles={opts}", f"setpts=PTS{-off:+.3f}/TB"]
             chain.append(f"fps={fps}")
             if sub.get("kind") == "image":
                 # bitmap subtitles (Blu-ray PGS, DVD VobSub, DVB) come from the file itself: scale to the picture, overlay
                 graph = ["[0:V:0]" + ",".join(chain) + "[vid]",
-                         f"[0:s:{int(sub['rel'])}]scale={W}:{H}:force_original_aspect_ratio=decrease[subs]",
+                         f"[0:s:{int(sub['rel'])}]" + (f"setpts=PTS{float(sub['delay']):+.3f}/TB," if sub.get("delay") else "")
+                         + f"scale={W}:{H}:force_original_aspect_ratio=decrease[subs]",
                          "[vid][subs]overlay=(W-w)/2:(H-h)/2:eof_action=pass:format=auto,format=yuv420p[base]"]
             else:
                 graph = ["[0:V:0]" + ",".join(chain) + "[base]"]

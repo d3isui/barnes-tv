@@ -665,7 +665,7 @@ document.addEventListener("keydown", (e) => {
     toggleGuide(false); tune(gsel); return;
   }
   if ($("#subpick").classList.contains("on")) {
-    if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); return navList("#subpick", e.key === "ArrowUp" ? -1 : 1); }
+    if (e.key.startsWith("Arrow")) { e.preventDefault(); return navList("#subpick", e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 1); }
     if (e.key === "Escape") return closeSubs();
     if (e.key === "Enter") return;            // presses the focused choice
   }
@@ -860,8 +860,28 @@ function closeSubs() { $("#subpick").classList.remove("on"); if (document.active
 function drawSubs(d, ch) {
   $("#subhint").innerHTML = `${esc(d.title || "")}${d.shared ? "<br>Other TVs watching this channel see the change too." : ""}`;
   const opts = [{ id: "auto", label: "Automatic (channel setting)", sub: d.auto }, { id: "off", label: "Off" }, ...d.options];
+  const showing = d.current !== "off" && (d.current !== "auto" || d.auto_on);
   $("#sublist").innerHTML = opts.map((o) => `<button class="dev ${d.current === o.id ? "on" : ""}" data-sid="${esc(o.id)}">${d.current === o.id ? "✓ " : ""}${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</button>`).join("") +
-    (d.options.length ? "" : `<p class="hint">This show has no subtitle tracks to choose from.</p>`);
+    (d.options.length ? "" : `<p class="hint">This show has no subtitle tracks to choose from.</p>`) +
+    (showing ? `<div class="subtime"><div class="lbl">Subtitle timing <b id="subdelay"></b></div>
+      <div class="row">${[-5, -1, 1, 5].map((s) => `<button class="tb" data-dt="${s}">${s > 0 ? "+" : "−"}${Math.abs(s)} s</button>`).join("")}<button class="tb" data-dt="0">Reset</button></div>
+      <p class="hint">Words come before they're said? Press +. After? Press −.</p></div>` : "");
+  // move the subtitles: the change is sent once the buttons have been left alone for a moment (each one restarts
+  // the picture at the point it's at)
+  let delay = +d.delay || 0, sendT = 0;
+  const showDelay = () => { const el = $("#subdelay"); if (el) el.textContent = delay ? `${delay > 0 ? "+" : "−"}${Math.abs(delay)} s ${delay > 0 ? "later" : "earlier"}` : "as in the file"; };
+  showDelay();
+  $$("#sublist [data-dt]").forEach((b) => (b.onclick = () => {
+    haptic();
+    const dt = +b.dataset.dt;
+    delay = dt ? Math.max(-600, Math.min(600, Math.round((delay + dt) * 10) / 10)) : 0;
+    showDelay();
+    clearTimeout(sendT);
+    sendT = setTimeout(async () => {
+      try { await tvapi("POST", "subtitles/" + ch.id, { delay }); note(delay ? `Subtitles ${Math.abs(delay)} s ${delay > 0 ? "later" : "earlier"}` : "Subtitle timing reset"); }
+      catch (e) { $("#subhint").textContent = e.message; }
+    }, 1400);
+  }));
   $$("#sublist [data-sid]").forEach((b) => (b.onclick = async () => {
     haptic();
     const o = opts.find((x) => x.id === b.dataset.sid);

@@ -927,7 +927,8 @@ own fonts and colours; Japanese, Chinese and Korean subtitles automatically use 
 
 Subtitles are drawn into the picture, so they show everywhere: Jellyfin, browsers, Chromecasts and the TV app. Text
 subtitles (SRT, ASS, VTT, including separate files next to the video) are fetched from Jellyfin; Blu-ray (PGS) and DVD
-picture subtitles are read straight from the video. Text subtitles need an ffmpeg with libass; Jellyfin's own ffmpeg
+picture subtitles are read straight from the video. Text subtitles are kept for a few days and fetched afresh when
+the episode's file or the subtitle track changes in Jellyfin (an upgraded episode, a re-downloaded subtitle). Text subtitles need an ffmpeg with libass; Jellyfin's own ffmpeg
 has it. If a show's subtitles ever stop a show from playing, it carries on without them and the channel's Log says so.
 
 Viewers can also pick a different track (or turn subtitles off) for what they're watching with the **Subtitles**
@@ -1025,6 +1026,13 @@ The picture restarts with the new subtitles in a second or two, at the same poin
 that show, so the next episode keeps it (using the closest track: same language, forced or not), until you change it
 or nobody's watching the channel any more. Subtitles are drawn into the channel's picture, so everyone watching that
 channel at the same time sees the change; the list says so when another TV is tuned in.
+
+**Subtitle timing**, under the list, moves the subtitles when they're early or late: **+1 s** / **+5 s** show them
+later (the words come before they're said), **−1 s** / **−5 s** earlier, **Reset** puts them back. The picture restarts
+at the same point once you stop pressing. Like the track, it sticks for that show until you change it or nobody's
+watching. A subtitle that's off by the same amount all the way through usually belongs to another cut of the episode
+(a release with a "previously on", a station intro or a cold open the file doesn't have, or the other way round). If
+it's off in Jellyfin's own player too, getting the matching subtitle there fixes it for good.
 
 **Skip** ends the show that's on and starts the next one, like **⏭ Skip what's on** in the admin page. If an ad or a
 bumper is playing, it's cut short instead. Press it twice (the first press says what will be skipped), so a stray

@@ -374,6 +374,11 @@
       border-radius: 12px; padding: 12px 16px; font-size: 17px; outline: none; }
     #subpick button.dev small { display: block; color: var(--sub); font-size: 13px; margin-top: 2px; }
     #subpick button.dev.on { border-color: var(--yellow); color: var(--yellow); }
+    #subpick .subtime { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+    #subpick .subtime .lbl { font-weight: 600; } #subpick .subtime .lbl b { color: var(--yellow); font-weight: 600; margin-left: 6px; }
+    #subpick .subtime .row { display: flex; gap: 8px; margin: 10px 0 4px; flex-wrap: wrap; }
+    #subpick .subtime .tb { flex: 1; min-width: 64px; background: var(--tvp-a); border: 1px solid var(--line); border-radius: 10px; padding: 10px 6px; font-size: 16px; outline: none; }
+    #subpick .subtime .tb:focus { box-shadow: 0 0 0 3px var(--yellow); }
     #subpick button.dev:focus, #subpick .x:focus { box-shadow: 0 0 0 3px var(--yellow); }
     #subpick .x { background: transparent; border: 1px solid var(--line); border-radius: 10px; padding: 10px 18px; margin-top: 6px; outline: none; }
     #note { position: fixed; top: calc(12vh + var(--safe-t)); left: 50%; transform: translateX(-50%); max-width: min(640px, 92vw); text-align: center;
