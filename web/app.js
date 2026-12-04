@@ -2597,11 +2597,15 @@ async function drawUpdates(u) {
       ${lt.page ? `<p class="sub"><a href="${esc(lt.page)}" target="_blank" rel="noopener">${lt.sha ? "See the changes on GitHub" : "Read it on GitHub"}</a></p>` : ""}</div>`;
   else if (lt) h += `<p>✅ You're on the newest version.</p>`;
   h += `<div class="row" style="margin-top:12px;gap:8px">
-    ${u.available && !u.busy ? `<button class="btn primary" id="up_install">${ic("download")} Install ${esc(lt.version)} now</button>` : ""}
+    ${u.available && !u.busy && !u.docker ? `<button class="btn primary" id="up_install">${ic("download")} Install ${esc(lt.version)} now</button>` : ""}
     <button class="btn" id="up_check" ${u.busy ? "disabled" : ""}>${ic("refresh")} Check now</button>
     ${u.rollback && !u.busy ? `<button class="btn" id="up_rollback" title="Put back the version that was running before the last update">${ic("arrowleft")} Roll back to ${esc(u.rollback.version)}</button>` : ""}</div>`;
   if (u.git) h += `<p class="sub">This copy is a git checkout: installing runs <code>git pull</code>.</p>`;
+  if (u.docker) h += `<p class="sub">${ic("info")} ${esc(u.docker_hint)}</p>`;
   $("#up_state").innerHTML = h;
+  // in Docker an update is a new image: the server can't install one by itself
+  const autoOpt = $("#update_mode") && $("#update_mode").querySelector('option[value="auto"]');
+  if (autoOpt && u.docker) { autoOpt.disabled = true; autoOpt.textContent = "Install it by itself (not in Docker)"; }
   const t = u.tvapp || {};
   let tv = `<div class="kv"><span>Built app on this server</span><b>${t.apk ? `Version ${esc(t.apk.name)} <span class="sub">(build ${t.apk.code})</span>` : "Not built yet"}</b>
     <span>App in this version's source</span><b>${t.source ? `Version ${esc(t.source.name)} <span class="sub">(build ${t.source.code})</span>` : "—"}</b></div>`;
@@ -2616,6 +2620,7 @@ async function drawUpdates(u) {
     : `<p>The source has a newer app than the one built here, but this computer can't build it yet.</p>`;
   if (!t.can_build && !t.getting_tools) tv += `<p class="sub">To build the app here, this computer needs:</p><ul class="sub">${t.missing.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>`;
   tv += `<div class="row" style="gap:8px;margin:8px 0">${t.can_build && !t.building ? `<button class="btn" id="up_build">${ic("refresh")} Rebuild the TV app now</button>` : ""}
+    ${t.can_make_key ? `<button class="btn" id="up_key">${ic("lock")} Create a new signing key</button>` : ""}
     ${t.tools_missing && !t.getting_tools ? `<button class="btn" id="up_tools">${ic("download")} Download the build tools</button>` : ""}
     <a class="btn" href="/app" target="_blank">${ic("tv")} TV app page</a></div>
     <p class="sub">TVs running app 1.5 or newer offer the update by themselves (Android asks to confirm). Older apps are told to install it once from
@@ -2632,6 +2637,11 @@ async function drawUpdates(u) {
     try { await api("POST", "update/rollback"); } catch (e) { return toast(e.message, true); }
     waitForRestart(before, `Going back to version ${u.rollback.version}…`);
   };
+  if ($("#up_key")) $("#up_key").onclick = async () => {
+    if (!confirm("Create a new signing key for the TV app?\n\nOnly do this if no TV has the app from this server yet. TVs that already " +
+      "have it can't install updates signed with a new key: for those, copy keystore.properties and its .keystore file from the " +
+      "old server into " + t.keys + " instead.")) return;
+    try { await api("POST", "update/tvapp-key"); toast("Signing key created: building the TV app"); drawUpdates(); } catch (e) { toast(e.message, true); } };
   if ($("#up_build")) $("#up_build").onclick = async () => { try { await api("POST", "update/tvapp-build"); drawUpdates(); } catch (e) { toast(e.message, true); } };
 }
 async function installUpdate(ver) {

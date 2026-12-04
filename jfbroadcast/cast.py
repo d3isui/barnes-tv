@@ -217,7 +217,7 @@ class CastManager:
 
     # ------------------------------------------------------------------ control
     def base_url(self):
-        pub = (self.app.store.settings.get("public_url") or "").rstrip("/")
+        pub = self.app.public_url()
         if pub and "localhost" not in pub and "127.0.0.1" not in pub:
             return pub
         from .app import lan_ip

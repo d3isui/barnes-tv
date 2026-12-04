@@ -30,6 +30,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "web" / "app" / "Bumperline.apk"
+# where your signing key lives (keystore.properties and its .keystore file): this folder, or BUMPERLINE_KEYS
+# (the Docker image keeps it in its data volume, so it survives the container being replaced)
+KEYS = Path(os.environ.get("BUMPERLINE_KEYS") or HERE)
 def _tools():
     env = os.environ.get("BUMPERLINE_TOOLS") or os.environ.get("BTV_TOOLS")
     if env:
@@ -153,17 +156,18 @@ def signing_key():
     """Your app-signing key, described by android-tv/keystore.properties (both stay on your computer: they're in
     .gitignore). Made on the first build with the JDK's keytool and a random password. Keep them safe: an app
     update has to be signed with the same key to install over the old version."""
-    props = HERE / "keystore.properties"
+    KEYS.mkdir(parents=True, exist_ok=True)
+    props = KEYS / "keystore.properties"
     if not props.exists():
-        legacy = HERE / "barnes-tv.keystore"     # builds before 1.14 used this fixed key: keep using it if it's here
+        legacy = KEYS / "barnes-tv.keystore"     # builds before 1.14 used this fixed key: keep using it if it's here
         if legacy.exists():
             info = {"storeFile": legacy.name, "storePassword": "barnestv", "keyAlias": "barnes", "keyPassword": "barnestv"}
         else:
             import secrets
             pw = secrets.token_urlsafe(18)
             info = {"storeFile": "release.keystore", "storePassword": pw, "keyAlias": "tvapp", "keyPassword": pw}
-            print("+ creating your signing key (android-tv/release.keystore)")
-            run(["keytool", "-genkeypair", "-keystore", HERE / info["storeFile"], "-storetype", "PKCS12",
+            print(f"+ creating your signing key ({KEYS / info['storeFile']})")
+            run(["keytool", "-genkeypair", "-keystore", KEYS / info["storeFile"], "-storetype", "PKCS12",
                  "-alias", info["keyAlias"], "-keyalg", "RSA", "-keysize", "3072", "-validity", "10000",
                  "-storepass", pw, "-keypass", pw, "-dname", "CN=TV app, O=Self-built"])
         props.write_text("".join(f"{k}={v}\n" for k, v in info.items()))
@@ -186,7 +190,7 @@ def main():
         get_tools()
         return
     if args.keystore_only:
-        print("signing key:", HERE / signing_key()["storeFile"])
+        print("signing key:", KEYS / signing_key()["storeFile"])
         return
     kit = load_kit(args.brand)
     if kit and args.apply:
@@ -240,7 +244,7 @@ versionInfo:
     unsigned = build / "unsigned.apk"
     run(["java", "-jar", APKTOOL_JAR, "b", apkdir, "-o", unsigned, "-f"])
     ks = signing_key()
-    run(["java", "-jar", SIGNER_JAR, "-a", unsigned, "-o", build / "signed", "--ks", HERE / ks["storeFile"],
+    run(["java", "-jar", SIGNER_JAR, "-a", unsigned, "-o", build / "signed", "--ks", KEYS / ks["storeFile"],
          "--ksAlias", ks["keyAlias"], "--ksPass", ks["storePassword"], "--ksKeyPass", ks["keyPassword"]])
     signed = next((build / "signed").glob("*.apk"))
     OUT.parent.mkdir(parents=True, exist_ok=True)

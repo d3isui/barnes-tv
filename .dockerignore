@@ -1,0 +1,19 @@
+# Kept out of the image: your data, secrets, local environments, builds and the docs' pictures
+.git
+.github
+data
+.venv
+venv
+**/__pycache__
+**/*.pyc
+android-tv/build
+android-tv/branding
+android-tv/branding.zip
+**/*.keystore
+**/*.jks
+android-tv/keystore.properties
+web/app/*.apk
+docs
+docker-compose*.yml
+Dockerfile
+.dockerignore

@@ -124,9 +124,10 @@ def supervise():
 
 def main():
     ap = argparse.ArgumentParser(description="Bumperline")
-    ap.add_argument("--host", default=os.environ.get("JFB_HOST", "0.0.0.0"))
-    ap.add_argument("--port", type=int, default=int(os.environ.get("JFB_PORT", 8420)))
-    ap.add_argument("--data", default=os.environ.get("JFB_DATA", os.path.join(HERE, "data")))
+    env = lambda name, dflt: os.environ.get("BUMPERLINE_" + name) or os.environ.get("JFB_" + name) or dflt   # noqa: E731
+    ap.add_argument("--host", default=env("HOST", "0.0.0.0"))
+    ap.add_argument("--port", type=int, default=int(env("PORT", 8420)))
+    ap.add_argument("--data", default=env("DATA", os.path.join(HERE, "data")))
     ap.add_argument("--debug", action="store_true")
     ap.add_argument("--no-supervise", action="store_true", help="don't run under the restart supervisor")
     args = ap.parse_args()

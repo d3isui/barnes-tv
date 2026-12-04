@@ -1,0 +1,49 @@
+name: bumperline
+# Bumperline with Docker Compose:   docker compose up -d     then open http://<this machine>:8420
+#
+# Update:                docker compose pull && docker compose up -d
+# Build it yourself:     docker compose up -d --build     (from a copy of the repository; update with git pull first)
+# Logs:                  docker compose logs -f bumperline
+services:
+  bumperline:
+    image: ghcr.io/d3isui/bumperline:latest
+    build: .
+    container_name: bumperline
+    restart: unless-stopped
+
+    # Host networking lets the server find Chromecasts on your network (that uses multicast) and makes the addresses it
+    # hands to Jellyfin, Plex and your TVs the machine's own. Docker on Linux, or Docker Desktop 4.34+ with host
+    # networking turned on (Settings -> Resources -> Network).
+    network_mode: host
+    # Without host networking: delete the line above and use "ports" instead, and set BUMPERLINE_URL below to this
+    # machine's address (inside the container the server can't see it). Chromecasts won't be found on their own then.
+    # ports:
+    #   - "8420:8420"
+
+    environment:
+      - TZ=America/Chicago                 # your time zone: the guide and schedules run on it
+      # - BUMPERLINE_URL=http://192.168.1.10:8420   # without host networking: how other devices reach this server
+      # - BUMPERLINE_PORT=8420             # another port (with host networking)
+
+    volumes:
+      - ./data:/data                       # settings, channels, logos, backups, the TV app and its signing key
+      # - /mnt/media/bumpers:/media/bumpers:ro   # a folder of your own videos (bumpers, music...), if you use one
+
+    # The container runs as user 1000. If ./data belongs to another user, put theirs here (id -u / id -g):
+    # user: "1000:1000"
+
+    # Hardware video encoding (Settings -> Video encoder):
+    # Intel / AMD (VAAPI, Quick Sync):
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:                         # the host's video and render groups, by number: getent group video render
+    #   - "44"
+    #   - "993"
+    # NVIDIA (NVENC; needs the NVIDIA Container Toolkit):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu, video, compute, utility]

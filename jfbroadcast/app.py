@@ -316,8 +316,13 @@ class App:
         b.reconnect_net = self.ffmpeg_http_option("reconnect_on_network_error")
         return b
 
+    def public_url(self):
+        """Settings -> Server address, else BUMPERLINE_URL from the environment (how a Docker container, which can't
+        see the network's own address, is told it), else "" (work it out)."""
+        return ((self.store.settings.get("public_url") or "").strip() or os.environ.get("BUMPERLINE_URL", "").strip()).rstrip("/")
+
     def default_base(self):
-        pub = (self.store.settings.get("public_url") or "").rstrip("/")
+        pub = self.public_url()
         return pub or f"http://{lan_ip()}:{self.port}"
 
     def music_paths(self):

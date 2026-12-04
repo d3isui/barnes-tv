@@ -66,7 +66,7 @@ then [Building a channel](#building-a-channel). For a quick overview of what the
 
 | | |
 |---|---|
-| **Python 3.10+** | Windows: `winget install Python.Python.3.12`, or get it from python.org (tick "Add to PATH"). Linux: usually already installed. Install `python3-venv` if needed. |
+| **Python 3.10+** (or [Docker](#run-it-in-docker)) | Windows: `winget install Python.Python.3.12`, or get it from python.org (tick "Add to PATH"). Linux: usually already installed. Install `python3-venv` if needed. |
 | **ffmpeg** | Found automatically. It looks for **Jellyfin's own ffmpeg** first (`C:\Program Files\Jellyfin\Server\ffmpeg.exe` or `/usr/lib/jellyfin-ffmpeg/ffmpeg`), then for any ffmpeg on your PATH. |
 | **Pillow, PyChromecast, yt-dlp, Deno** | Installed automatically by the start script (yt-dlp and Deno are only used for [YouTube](#youtube)). |
 | **A Jellyfin API key** | Create one in Jellyfin: **Dashboard → API Keys → +**. |
@@ -109,7 +109,7 @@ prompt, because those override every allow rule. At the end it prints the addres
 If you skip this, Windows Firewall will ask the first time instead.
 
 - The task starts at boot, before anyone signs in, and restarts the server if it ever quits.
-- To stop it by hand, use **End** on the "Bumperline Broadcast" task in Task Scheduler: that stops the server and all
+- To stop it by hand, use **End** on the "Bumperline" task in Task Scheduler: that stops the server and all
   its ffmpeg processes. **Run** starts it again.
 - After installing it, close any `start.bat` window: only one copy can use port 8420.
 - To ride out power cuts, set the PC's BIOS/UEFI option **Restore on AC power loss** (also called *After power
@@ -119,6 +119,72 @@ If you skip this, Windows Firewall will ask the first time instead.
 - `-Uninstall` removes the task and its firewall rules.
 - The task runs as the SYSTEM account. If you use direct media access with network shares, use UNC paths
   (`\\server\share`), not mapped drive letters.
+
+### Run it in Docker
+
+Bumperline comes as a Docker image for regular PCs and servers (amd64) and ARM machines like a Raspberry Pi 4 or 5
+(arm64): `ghcr.io/d3isui/bumperline`. It has everything inside: ffmpeg (with hardware encoding support), the YouTube
+tools, and Java for building the TV app.
+
+1. Make a folder for it and put [`docker-compose.yml`](docker-compose.yml) from this repository in it.
+2. In that file, set `TZ` to your time zone (the guide and schedules run on it).
+3. Run `docker compose up -d`, then open **http://&lt;that machine&gt;:8420** and carry on with
+   [Connect your media servers](#connect-your-media-servers).
+
+Everything Bumperline keeps is in the `data` folder next to `docker-compose.yml` (the container's `/data`): settings,
+channels, logos, backups, the TV app it builds, the app's signing key and the TV app's build tools. Back that folder
+up and you can replace the container at will.
+
+**Updating.** Settings → Updates still tells you when there's a new version, but installs it the Docker way: run
+`docker compose pull && docker compose up -d` (a tool like Watchtower can do that for you). Building the image
+yourself instead? From a copy of the repository: `git pull && docker compose up -d --build`.
+
+**Networking.** The compose file uses host networking (`network_mode: host`). That way the server finds the
+Chromecasts on your network, and the addresses it hands to Jellyfin, Plex and your TVs are the machine's own. Docker
+on Linux supports it; Docker Desktop on Windows and Mac does from version 4.34, once you turn it on under Settings →
+Resources → Network. Without host networking, publish the port instead (`ports: ["8420:8420"]`) and tell the
+server its address with `BUMPERLINE_URL=http://<machine's address>:8420` (or **Settings → Server address**):
+inside the container it can't see it. Casting then can't find Chromecasts by itself.
+
+**Settings for the container** (`environment:` in the compose file):
+
+| Variable | What it does |
+| --- | --- |
+| `TZ` | Your time zone, e.g. `America/Chicago`. |
+| `BUMPERLINE_URL` | How other devices reach this server, e.g. `http://192.168.1.10:8420`. Not needed with host networking. |
+| `BUMPERLINE_PORT` | Another port than 8420. |
+
+**Your data folder's owner.** The container runs as user 1000. If your `data` folder belongs to someone else, either
+give it to 1000 (`sudo chown -R 1000:1000 data`) or set `user: "<uid>:<gid>"` in the compose file to its owner. If the
+container can't write there, its log says so and how to fix it.
+
+**Media files.** With the usual **stream** media access, nothing else is needed: Bumperline gets everything from
+Jellyfin, Emby or Plex over the network. For **direct** media access, mount your media folders into the container
+(read-only is fine, e.g. `- /mnt/media:/mnt/media:ro`), ideally at the same paths your media server uses. Otherwise
+add path mappings (**Settings → Media access & tools**, see the [Settings reference](#settings-reference)).
+
+**Hardware encoding.** For Intel or AMD graphics (VAAPI, Quick Sync), pass the GPU in with `devices: ["/dev/dri:/dev/dri"]`
+and add the host's `video` and `render` groups by number under `group_add` (`getent group video render` shows them).
+For NVIDIA (NVENC), install the NVIDIA Container Toolkit and use the `deploy:` block in the compose file. Then pick the
+encoder in **Settings → Video encoder**.
+
+**The TV app.** The image has Java, so this server can build the Android TV app. In **Settings → Updates**:
+
+1. Click **Download the build tools** (once: about 90 MB, kept in `data/tools`).
+2. Give it a signing key:
+   - **Moving from another Bumperline server whose TVs already have the app:** copy `keystore.properties` and its
+     `.keystore` file from that server's `android-tv` folder into `data/keys`. TVs only accept updates signed with
+     the same key.
+   - **New setup, no TV has the app yet:** click **Create a new signing key**.
+
+The server then builds the app and keeps it up to date, as on any other computer.
+
+**Moving an existing install into Docker.** Stop the old server, copy its `data` folder to the new `data` folder
+(and the signing key into `data/keys`, as above), then `docker compose up -d`. Remove the old Windows startup task with
+`scripts\install-windows-startup.ps1 -Uninstall` so the two don't compete for the port.
+
+**A smaller image.** Building the image yourself with `--build-arg WITH_JDK=0` leaves Java out (about 250 MB less);
+that server then can't build the TV app.
 
 ### Connect your media servers
 

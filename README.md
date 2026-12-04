@@ -122,6 +122,10 @@ You need **Python 3.10+**, a **Jellyfin or Emby API key** or a **Plex token** (s
 5. Back in the app, click **+ New channel**, pick what plays, and save. Tune in at `http://localhost:8420/tv`, from
    the TV app, or from your media server's Live TV.
 
+**Docker instead?** Put [`docker-compose.yml`](docker-compose.yml) in a folder, set your time zone in it, and run
+`docker compose up -d` (images for amd64 and arm64: `ghcr.io/d3isui/bumperline`). See
+[Run it in Docker](GUIDE.md#run-it-in-docker).
+
 Want it to start with Windows, survive power cuts, or reach your other devices through the firewall? The
 **[User Guide](GUIDE.md#getting-started)** walks through all of it.
 

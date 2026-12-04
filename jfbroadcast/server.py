@@ -53,7 +53,7 @@ class Handler(BaseHTTPRequestHandler):
     # ------------------------------------------------------------------ helpers
     @property
     def base(self):
-        pub = (self.app.store.settings.get("public_url") or "").rstrip("/")
+        pub = self.app.public_url()
         if pub:
             return pub
         host = self.headers.get("Host")
@@ -533,6 +533,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(res, 200 if res.get("ok") else 409)
         if path == "update/tvapp-tools" and method == "POST":
             return self.json(app.updater.get_tools())
+        if path == "update/tvapp-key" and method == "POST":
+            res = app.updater.make_key()
+            return self.json(res, 200 if res.get("ok") else 409)
         if path == "update/tvapp-build" and method == "POST":
             res = app.updater.maybe_rebuild_tvapp(force=True)
             return self.json(res, 200 if res.get("ok") else 409)

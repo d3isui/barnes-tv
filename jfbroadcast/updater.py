@@ -224,8 +224,13 @@ def tools_dir():
     return new
 
 
+def keys_dir(root=ROOT):
+    """Where the TV app's signing key lives: android-tv/, or BUMPERLINE_KEYS (Docker keeps it in the data volume)."""
+    return Path(os.environ.get("BUMPERLINE_KEYS") or root / "android-tv")
+
+
 def signing_key_here(root=ROOT):
-    a = root / "android-tv"
+    a = keys_dir(root)
     return (a / "keystore.properties").is_file() or (a / "barnes-tv.keystore").is_file()   # (the pre-1.14 key file)
 
 
@@ -236,15 +241,16 @@ def build_tools(root=ROOT):
     if not jdk:
         missing.append("a Java JDK (javac): install one, e.g. from adoptium.net")
     if not signing_key_here(root):
-        missing.append("the app's signing key: copy android-tv/keystore.properties and its .keystore file from the computer "
-                       "where you built the app (a new key can't update the app already on your TVs)")
+        missing.append(f"the app's signing key: copy keystore.properties and its .keystore file into {keys_dir(root)} from the "
+                       "computer where you built the app (a new key can't update the app already on your TVs), or, if no TV "
+                       "has this app yet, create a new key")
     t = tools_dir()
     jar = Path(os.environ.get("ANDROID_JAR") or t / "ap" / "android-28" / "android.jar")
     dx = next(t.glob("d2j/*/lib/dx-*.jar"), None)
     tools_missing = not all(p and Path(p).is_file() for p in (jar, t / "apktool.jar", t / "signer.jar", dx))
     if tools_missing:
         missing.append(f"the build tools (Download the build tools fetches them into {t})")
-    env = dict(os.environ, BTV_TOOLS=str(t), ANDROID_JAR=str(jar))
+    env = dict(os.environ, BUMPERLINE_TOOLS=str(t), ANDROID_JAR=str(jar))
     if jdk:
         env["PATH"] = str(jdk) + os.pathsep + env.get("PATH", "")
         env["JAVA_HOME"] = str(jdk.parent)
@@ -460,12 +466,15 @@ class Updater:
             "checked": self.state.get("checked"), "error": self.state.get("error") or "",
             "mode": self.settings.get("update_mode") or "notify", "hour": int(self.settings.get("update_hour", 4)),
             "repo": self.repo(), "source": self.source(), "branch": self.branch(), "busy": self.busy, "progress": self.progress,
-            "last_install": self.state.get("last_install"), "rollback": rb, "git": self.git_checkout(),
+            "last_install": self.state.get("last_install"), "rollback": None if IN_DOCKER else rb, "git": self.git_checkout(),
+            "docker": IN_DOCKER, "docker_hint": DOCKER_UPDATE if IN_DOCKER else "",
             "tvapp": {"apk": {"code": apk[0], "name": apk[1]} if apk else None,
                       "source": {"code": src[0], "name": src[1]} if src else None,
                       "can_build": not missing, "missing": missing, "building": self.building,
                       "jdk": str(jdk) if jdk else None, "tools_missing": tools_missing, "getting_tools": self.getting_tools,
-                      "build_error": self.build_error, "outdated": bool(apk and src and src[0] > apk[0]),
+                      "build_error": self.build_error, "keys": str(keys_dir()),
+                      "can_make_key": not signing_key_here() and bool(jdk) and not (apk and apk[0]),
+                      "no_key": not signing_key_here(), "outdated": bool(apk and src and src[0] > apk[0]),
                       "rebuild": self.settings.get("tvapp_rebuild", True) is not False,
                       "prompt": self.settings.get("tvapp_prompt", True) is not False},
         }
@@ -477,7 +486,7 @@ class Updater:
             return
         if time.time() - (self.state.get("checked") or 0) >= CHECK_EVERY:
             self.check(quiet=True)
-        if mode == "auto" and self.available() and not self.busy:
+        if mode == "auto" and self.available() and not self.busy and not IN_DOCKER:
             hour = int(self.settings.get("update_hour", 4))
             if time.localtime().tm_hour == hour % 24 and not self._anyone_watching():
                 log.info("installing the update to %s automatically", self.available()["version"])
@@ -493,6 +502,8 @@ class Updater:
 
     # ---- installing
     def install(self, background=False):
+        if IN_DOCKER:
+            return {"ok": False, "error": DOCKER_UPDATE}
         if background:
             threading.Thread(target=self.install, daemon=True, name="update-install").start()
             return {"ok": True, "started": True}
@@ -645,6 +656,8 @@ class Updater:
             return None
 
     def rollback(self):
+        if IN_DOCKER:
+            return {"ok": False, "error": "In Docker, go back to an earlier version by running that version's image."}
         if not self.lock.acquire(blocking=False):
             return {"ok": False, "error": "An update is being installed."}
         self.busy = "rolling back"
@@ -778,6 +791,25 @@ class Updater:
             self.building = False
             self._save()
 
+    def make_key(self):
+        """Create a new signing key for the TV app (only when there's none: a new key can't update an app that TVs
+        already have, so on a server whose TVs have the app, copy the old key over instead)."""
+        if signing_key_here():
+            return {"ok": False, "error": "There's already a signing key."}
+        if not find_jdk():
+            return {"ok": False, "error": "Creating a key needs a Java JDK (keytool)."}
+        env = dict(os.environ)
+        env["PATH"] = str(find_jdk()) + os.pathsep + env.get("PATH", "")
+        r = subprocess.run([sys.executable, str(ROOT / "android-tv" / "build.py"), "--keystore-only"], cwd=ROOT / "android-tv",
+                           env=env, capture_output=True, text=True, timeout=120)
+        if r.returncode != 0 or not signing_key_here():
+            return {"ok": False, "error": ((r.stderr or r.stdout).strip().splitlines() or ["couldn't create the key"])[-1]}
+        log.info("created a new signing key for the TV app in %s", keys_dir())
+        self.state.pop("build_failed_for", None)
+        self._save()
+        self.maybe_rebuild_tvapp(force=True)
+        return {"ok": True, "keys": str(keys_dir())}
+
     def get_tools(self):
         """Download the TV app's build tools (android-tv/build.py --get-tools), checked against known checksums."""
         if self.getting_tools:
@@ -787,7 +819,7 @@ class Updater:
 
         def go():
             try:
-                env = dict(os.environ, BTV_TOOLS=str(tools_dir()))
+                env = dict(os.environ, BUMPERLINE_TOOLS=str(tools_dir()))
                 r = subprocess.run([sys.executable, str(ROOT / "android-tv" / "build.py"), "--get-tools"], cwd=ROOT / "android-tv",
                                    env=env, capture_output=True, text=True, timeout=1800)
                 if r.returncode != 0:
@@ -818,3 +850,9 @@ class Updater:
 
 
 WEB_APK = ROOT / "web" / "app" / "Bumperline.apk"
+# the Docker image sets this: there, updates come as a new image (files changed inside a container are lost when
+# it's replaced), so the updater only tells you about new versions
+IN_DOCKER = bool(os.environ.get("BUMPERLINE_DOCKER"))
+DOCKER_UPDATE = ("This server runs in Docker: update it by pulling the new image, e.g. "
+                 "docker compose pull && docker compose up -d (or, if you build the image yourself: "
+                 "git pull && docker compose up -d --build).")
