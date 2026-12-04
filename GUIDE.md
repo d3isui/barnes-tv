@@ -1768,8 +1768,10 @@ app on the TVs** to stop that.
 - **Decode the video on the NVIDIA card too (NVDEC)** (**Settings → Video**, with the NVENC encoder): the card reads the
   video as well as writing it, so the processor only scales it and draws the logo, clock and subtitles. That leaves
   room for more channels. It's checked when channels start; if the card can't (no NVIDIA driver here, a backup
-  restored on another computer), the processor decodes as before. Codecs the card doesn't know (AV1 on older cards)
-  are decoded by the processor automatically.
+  restored on another computer), the processor decodes as before. Only video the card is sure to handle goes to it
+  (H.264, HEVC, MPEG-2, VC-1, VP8, VP9); AV1 and anything unusual stay with the processor, and a program the card
+  still can't decode is restarted straight away with the processor decoding it. YouTube videos are decoded by the
+  processor.
 - **Bitrates** it suggests (and good starting points by hand): 480p 1,800 kbps, 720p 3,500, 1080p 6,500 at 30 fps;
   about one and a half times that at 50 or 60 fps; about 15% more for a graphics-card encoder, which needs a little
   more for the same picture.

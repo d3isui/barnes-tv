@@ -424,7 +424,8 @@ class Builder:
     # ------------------------------------------------------------ commands
     def segment(self, ch, *, source=None, image=None, concat=None, duration, offset=0.0, ts_offset=0.0, audio_index=None,
                 has_audio=True, hdr=False, logo_path=None, music=None, up_next=None, headers=None, preview=False,
-                initial_burst=0.0, subtitle=None, audio_source=None, audio_headers=None, credits=None):
+                initial_burst=0.0, subtitle=None, audio_source=None, audio_headers=None, credits=None,
+                hw_decode_ok=True):
         """source = media URL/path, or image = slate PNG. Produces MPEG-TS on stdout (or one JPEG if preview).
         audio_source: the sound comes from a separate address (YouTube sends picture and sound separately)."""
         st, W, H, fps = self.st, self.W, self.H, self.fps
@@ -447,7 +448,7 @@ class Builder:
                 cmd += ["-ss", f"{offset:.3f}"]
             if initial_burst and re_:
                 cmd += ["-readrate_initial_burst", f"{initial_burst:.1f}"]
-            if st.get("hw_decode") and st.get("video_encoder") == "h264_nvenc" and not preview:
+            if st.get("hw_decode") and st.get("video_encoder") == "h264_nvenc" and not preview and hw_decode_ok:
                 cmd += ["-hwaccel", "cuda"]    # decode on the card too (frames come back for the logo, clock...)
             cmd += self._in_queue(1024) + re_ + ["-i", source]
         n_in = 1

@@ -310,6 +310,11 @@ class Proc:
             pass
 
 
+# what an NVIDIA card's decoder (NVDEC) handles on every card since 2016 (GTX 10 series). AV1 only arrived with the
+# RTX 30 series, and asking an older card for it fails outright instead of falling back, so it's left to the processor.
+NVDEC_CODECS = {"h264", "hevc", "h265", "mpeg2video", "mpeg1video", "vc1", "vp8", "vp9"}
+
+
 class Play:
     def __init__(self, proc, entry, offset, duration, ts, kind):
         self.proc, self.entry, self.offset, self.duration, self.ts, self.kind = proc, entry, offset, duration, ts, kind
@@ -430,6 +435,7 @@ class ChannelSession(BaseSession):
         self.reload_evt = threading.Event()
         self.details = {}
         self.no_subs = set()       # items whose subtitles made ffmpeg fail: play them without
+        self.no_hwdec = set()      # items the NVIDIA card wouldn't decode: the processor decodes them
 
     # ------------------------------------------------------------------ helpers
     def _channel(self):
@@ -478,6 +484,7 @@ class ChannelSession(BaseSession):
             video = next((s for s in streams if s.get("Type") == "Video"), {})
             vr = f"{video.get('VideoRange', '')} {video.get('VideoRangeType', '')}".upper()
             info["hdr"] = "HDR" in vr or "DOVI" in vr or "HLG" in vr
+            info["vcodec"] = (video.get("Codec") or "").lower()
             info["meta"] = {"artists": d.get("Artists") or ([d["AlbumArtist"]] if d.get("AlbumArtist") else []),
                             "album": d.get("Album") or "", "year": d.get("ProductionYear"),
                             "studio": ((d.get("Studios") or [{}])[0] or {}).get("Name") or ""}
@@ -1075,7 +1082,8 @@ class ChannelSession(BaseSession):
             cmd = b.segment(ch, source=src, headers=headers, audio_source=audio_src, audio_headers=audio_headers,
                             offset=offset + entry.get("o", 0.0),
                             audio_index=info["audio_index"], has_audio=info["has_audio"], hdr=info["hdr"],
-                            up_next=up, initial_burst=burst, subtitle=sub, credits=credits, **common)
+                            up_next=up, initial_burst=burst, subtitle=sub, credits=credits,
+                            hw_decode_ok=info.get("vcodec") in NVDEC_CODECS and item["id"] not in self.no_hwdec, **common)
             label = f"{kind}: {item.get('title')}" + (f" [subtitles: {sub.get('title') or sub['kind']}]" if sub else "")
             self.now_playing = {"entry": entry, "started": now}
         else:
@@ -1097,6 +1105,7 @@ class ChannelSession(BaseSession):
         self.logf(f"start {label} offset={offset:.1f}s dur={duration:.1f}s ts={ts:.1f}")
         play = Play(Proc(cmd, self.logf, label), entry, offset, duration, ts, kind)
         play.subs = bool(locals().get("sub"))
+        play.hwdec = "-hwaccel" in cmd
         play.local = getattr(self, "_src_local", None) if kind in ("program", "filler", "commercial", "bumper") else None
         self._src_local = None
         return play
@@ -1329,6 +1338,13 @@ class ChannelSession(BaseSession):
                         # under 50 kB, and is handled below as before.)
                         self._recover(cur, "the source stopped early")
                         cur = self._start_for_now(cur.ts + max(elapsed, 0.0) + 0.3)
+                        continue
+                    if failed and getattr(cur, "hwdec", False) and cur.entry and cur.entry.get("i"):
+                        # the NVIDIA card couldn't decode this one (a codec or profile it doesn't have): the processor can
+                        self.no_hwdec.add(cur.entry["i"]["id"])
+                        self.logf(f"the NVIDIA card couldn't decode {cur.entry['i'].get('title')}; the processor decodes it")
+                        cur = self._start(cur.entry, cur.ts + max(elapsed, 0.0) + GUARD, offset=cur.offset + max(elapsed, 0.0))
+                        cur.next_at = end
                         continue
                     if failed and getattr(cur, "subs", False) and cur.entry and cur.entry.get("i"):
                         # the subtitles were the problem more often than not: carry on without them
