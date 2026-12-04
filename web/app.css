@@ -424,3 +424,14 @@ input[type=color]::-moz-color-swatch { border: 0; border-radius: 7px; }
 .ghsub { font-weight: 700; margin-top: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
 label.dim { opacity: .45; }
 .ghpresets { flex-wrap: wrap; gap: 6px; }
+
+.tunebox { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--panel2); }
+.tuneprog { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 8px 0 6px; }
+.tuneprog > div { height: 100%; background: var(--accent); transition: width var(--mid); }
+.tunerec { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 10px; padding: 10px 12px;
+  border-radius: 8px; background: #2ea04322; border: 1px solid #2ea04366; }
+.tunerec > div { flex: 1; min-width: 240px; }
+.tunetab { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 6px; }
+.tunetab th, .tunetab td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tunetab .num { text-align: right; white-space: nowrap; }
+.tunetab tr.pick td { background: #2ea04318; font-weight: 600; }

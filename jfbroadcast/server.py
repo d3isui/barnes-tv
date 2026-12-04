@@ -653,6 +653,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "settings/encoders" and method == "GET":
             from . import hwenc
             return self.json({"nodes": hwenc.render_nodes(), "platform": sys.platform})
+        if path == "settings/tune":           # "Tune for this computer": hardware, encoder speed tests, a recommendation
+            from . import tuner
+            if method == "POST":
+                body = self.body_json() or {}
+                started = tuner.start(app, body.get("channels") or 2, body.get("fps"))
+                return self.json(dict(tuner.status(), started=started))
+            return self.json(tuner.status())
         if path == "settings/encoders" and method == "POST":         # try every encoder this computer might have
             from . import hwenc
             return self.json({"results": hwenc.find_working(app.ffmpeg_path(), store.settings),

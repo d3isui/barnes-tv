@@ -1750,6 +1750,21 @@ app on the TVs** to stop that.
 - **Use your GPU** if you have one: **Settings → Video → Encoder**: NVENC (NVIDIA), QSV (Intel) or AMF (AMD) on
   Windows, and NVENC (NVIDIA) or VAAPI (AMD and Intel) on Linux. **🔍 Find encoders that work here** tells you which
   ones this computer has.
+- **⚡ Tune for this computer** (**Settings → Video**) does the choosing for you. Say how many channels are usually
+  watched at the same time and click it. It notes the processor, memory and graphics cards, finds the encoders that
+  work, and times each one doing a channel's real work (scaling a 1080p picture, the logo and clock, the sound) at 720p
+  and 1080p with a few speed presets. Then it runs the best candidate that many times at once to check it keeps up,
+  and suggests the encoder, resolution, preset and bitrate that look best with room to spare: sharper first, a
+  graphics card over the processor when both manage, then the better-looking preset. **Use these settings** fills
+  them in; **Save settings** switches. It takes one to three minutes; run it while nobody's watching, because channels
+  being watched slow the tests. **All test results** shows every speed (1× just keeps up) and how many channels each
+  setting should manage. The estimate leaves room for heavier shows (4K, HEVC, HDR) and for Jellyfin itself. GeForce
+  cards encode at most 8 streams at once for the whole computer, Jellyfin's own transcoding included.
+
+  ![Tune for this computer](docs/screenshots/settings-tune.png)
+- **Bitrates** it suggests (and good starting points by hand): 480p 1,800 kbps, 720p 3,500, 1080p 6,500 at 30 fps;
+  about one and a half times that at 50 or 60 fps; about 15% more for a graphics-card encoder, which needs a little
+  more for the same picture.
 - **AMD graphics on Linux** work through VAAPI with the open-source Mesa drivers that come with most distributions.
   If VAAPI isn't offered or doesn't work, install your distribution's Mesa VA-API driver (for example
   `libva-mesa-driver` on Arch, `mesa-va-drivers` on Debian/Ubuntu), and make sure the user that runs the server is in
