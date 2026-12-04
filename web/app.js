@@ -2682,10 +2682,16 @@ async function showSettings(arg) {
     <label class="check"><input type="checkbox" id="youtube_relay" ${s.youtube_relay !== false ? "checked" : ""}> Stream YouTube through this server</label>
     <p class="sub" style="margin-top:2px">This server fetches the video from YouTube in pieces, like a browser does. When YouTube refuses a piece
       (the "403" that used to skip a video), it gets a fresh address and carries on, so the picture doesn't stop.</p>
-    <label class="check"><input type="checkbox" id="youtube_download_next" ${s.youtube_download_next !== false ? "checked" : ""}> Download the next video while one plays</label>
-    <p class="sub" style="margin-top:2px">Only on channels someone is watching. The next YouTube video then plays from this server's disk. Downloads
-      are removed once they've played.</p>
-    <div class="form"><label class="f">Download folder size limit (GB)<input type="number" id="youtube_cache_gb" min="1" max="500" value="${esc(s.youtube_cache_gb ?? 10)}"></label></div>
+    <div class="form" style="margin-top:10px">
+      <label class="f wide">Download videos to this server<select id="youtube_download_mode">${[
+        ["watching", "When someone keeps watching (recommended)"], ["ahead", "As soon as anyone tunes in (the old way)"], ["off", "Never: always stream"]]
+        .map(([v, l]) => `<option value="${v}" ${(s.youtube_download_mode || (s.youtube_download_next === false ? "off" : "watching")) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="f yt_w">Download a video after it's been watched for (minutes)<input type="number" id="youtube_download_after_minutes" min="0" max="120" value="${esc(s.youtube_download_after_minutes ?? 10)}"></label>
+      <label class="f yt_w">Download the next video this long before it airs (minutes)<input type="number" id="youtube_download_lead_minutes" min="0" max="60" value="${esc(s.youtube_download_lead_minutes ?? 5)}"></label>
+      <p class="sub wide" id="yt_mode_note" style="margin:0"></p>
+      <label class="f wide yt_dl">Download folder <span class="sub">(blank = the data folder; a fast drive such as an SSD works best)</span>
+        <input type="text" id="youtube_cache_dir" value="${esc(s.youtube_cache_dir || "")}" placeholder="e.g. D:\\YouTube or /mnt/ssd/youtube"></label>
+      <label class="f yt_dl">Download folder size limit (GB)<input type="number" id="youtube_cache_gb" min="1" max="500" value="${esc(s.youtube_cache_gb ?? 10)}"></label></div>
     <div class="sub" id="yt_stats"></div></div>
   <div class="card"><h2>🗄 Backup &amp; restore</h2>
     <p class="sub" style="margin-top:0">A backup holds everything you've set up: settings, channels, bumpers, themes, profiles and their pictures,
@@ -2741,8 +2747,18 @@ async function showSettings(arg) {
     "cast_hosts", "cast_hls_format", "cast_watchdog", "map_api_key", "lock_enabled", "lock_unlock_minutes", "lock_hide_in_jellyfin",
     "skip_mode", "skip_limit", "skip_hours", "skip_per_profile", "backup_auto", "backup_keep", "backup_folder",
     "update_mode", "update_hour", "update_repo", "update_source", "tvapp_prompt", "tvapp_rebuild",
-    "youtube_relay", "youtube_download_next", "youtube_cache_gb"];
-  const nums = new Set(["youtube_cache_gb", "update_hour", "backup_keep", "skip_limit", "skip_hours", "lock_unlock_minutes", "schedule_days", "epg_hours", "library_refresh_hours", "idle_timeout_seconds", "framerate", "video_bitrate_kbps", "audio_bitrate_kbps"]);
+    "youtube_relay", "youtube_download_mode", "youtube_download_after_minutes", "youtube_download_lead_minutes", "youtube_cache_dir", "youtube_cache_gb"];
+  const nums = new Set(["youtube_cache_gb", "youtube_download_after_minutes", "youtube_download_lead_minutes", "update_hour", "backup_keep", "skip_limit", "skip_hours", "lock_unlock_minutes", "schedule_days", "epg_hours", "library_refresh_hours", "idle_timeout_seconds", "framerate", "video_bitrate_kbps", "audio_bitrate_kbps"]);
+  const ytMode = () => {
+    const m = $("#youtube_download_mode").value;
+    $$(".yt_w").forEach((el) => (el.style.display = m === "watching" ? "" : "none"));
+    $$(".yt_dl").forEach((el) => (el.style.display = m === "off" ? "none" : ""));
+    $("#yt_mode_note").textContent = {
+      watching: "A YouTube video streams at first. Once someone has watched it that long, the rest is downloaded and playback moves to the copy on disk as soon as it's ready. While someone is still watching, the next YouTube video is downloaded before it airs. Channels nobody watches, or that someone only flicks past, download nothing.",
+      ahead: "As soon as anyone tunes in to a channel, its next YouTube videos are downloaded while the current one plays (even if they only stay a few seconds).",
+      off: "Videos always stream from YouTube. Nothing is downloaded." }[m];
+  };
+  $("#youtube_download_mode").onchange = ytMode; ytMode();
   const skipFields = () => $$(".skiplim").forEach((el) => (el.style.display = $("#skip_mode").value === "limited" ? "" : "none"));
   $("#skip_mode").onchange = skipFields; skipFields();
   const collect = () => {
@@ -2787,6 +2803,7 @@ async function showSettings(arg) {
       const r = y.relay || {}, dl = y.downloads || {};
       $("#yt_stats").textContent = `Since the server started: ${r.pieces || 0} pieces relayed, ${r.refused || 0} refused by YouTube, ` +
         `${r.recovered || 0} recovered, ${r.failed || 0} given up. Download folder: ${dl.folder_mb || 0} MB` +
+        (dl.folder ? ` in ${dl.folder}` : "") + (dl.free_gb != null ? ` (${dl.free_gb} GB free)` : "") + (dl.folder_error ? ` (⚠ ${dl.folder_error})` : "") +
         (dl.downloading ? `, downloading ${dl.downloading}` : "") + (dl.queued ? ` (${dl.queued} waiting)` : "") + ".";
       if (y.update.running) setTimeout(ytStatus, 3000);
     } catch (e) { $("#yt_status").textContent = e.message; }

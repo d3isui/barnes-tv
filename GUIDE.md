@@ -841,12 +841,28 @@ that from skipping videos, all on by default under **Settings → YouTube → Sm
   stop. Only this server's own ffmpeg can use it.
 - **Retries before skipping.** A video refused right as it starts is looked up afresh and tried again, twice (the
   second time through another of YouTube's players), within a few seconds. Only then does the channel move on.
-- **Download the next video while one plays.** On a channel someone is watching, the next YouTube video (and the next
-  show after any ads) downloads in the background, so it plays from this server's disk with no address to be refused.
-  If it isn't finished in time, it streams as above. Downloads are removed a couple of hours after they've played (or
-  after four hours if they weren't needed), and the folder (`data/cache/youtube`) never grows past the **Download
-  folder size limit** (10 GB by default). Nothing is downloaded for channels nobody's watching, and videos over four
-  hours always stream.
+- **Download videos to this server.** A video that plays from this server's disk has no address to be refused and
+  no connection to drop. **Download videos to this server** has three choices:
+  - **When someone keeps watching** (the default). A video streams at first. Once someone has watched it for
+    **10 minutes** (you can change this), the rest is downloaded in the background, and as soon as it's there the
+    channel moves over to the copy on disk at the same spot (a restart of the picture of about a second, if that).
+    While someone is still watching, the next YouTube video is downloaded **5 minutes** before it airs (also
+    changeable), so it plays from disk from the start. A channel nobody watches, or that someone only flicks past,
+    downloads nothing.
+  - **As soon as anyone tunes in** (the way it used to work): the channel's next YouTube videos download as soon as
+    anyone opens the channel, even for a few seconds.
+  - **Never: always stream.**
+
+  **Download folder** puts the downloads where you like, for example on a fast SSD: write the full path
+  (`D:\YouTube`, `/mnt/ssd/youtube`). Blank is the data folder's `cache/youtube`. The page checks that it can write
+  there before saving; after a change, the old folder's downloads are removed (only this app's own files, named like
+  `dQw4w9WgXcQ-720.mkv`; anything else in that folder stays). Downloads are removed a couple of hours after they've
+  played (or after four hours if they weren't needed), never while one is playing, and the folder never grows past
+  the **Download folder size limit** (10 GB by default). Videos over four hours always stream.
+
+  A video playing from disk isn't restarted for being slow: that's this computer's encoder or drive, not YouTube,
+  and starting it again only makes it worse. If a downloaded copy won't play at all, it's deleted and the video
+  streams instead.
 
 The YouTube card shows how many pieces were relayed, refused and recovered since the server started, and what's
 downloading. The channel's **Log** says where each refusal happened ("YouTube refused … (HTTP 403 at 49.5 MB)") and

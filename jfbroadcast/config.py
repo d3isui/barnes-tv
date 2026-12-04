@@ -33,7 +33,16 @@ DEFAULT_SETTINGS = {
     "font_bold_path": "",
     "cjk_font_path": "",             # used for Japanese/Chinese/Korean titles
     "youtube_relay": True,           # YouTube streams go through this server, which recovers from refusals (403)
-    "youtube_download_next": True,   # download the next YouTube video on a watched channel while the current one plays
+    "youtube_download_next": True,   # (old switch, kept for older backups: False = youtube_download_mode "off")
+    # when YouTube videos are downloaded to this server's disk (they then play from there):
+    #   "watching" = stream first; download a video once someone has watched it for youtube_download_after_minutes,
+    #                and the next one youtube_download_lead_minutes before it airs while someone is still watching
+    #   "ahead"    = download the next videos as soon as anyone tunes in to the channel (the way it used to work)
+    #   "off"      = always stream
+    "youtube_download_mode": "watching",
+    "youtube_download_after_minutes": 10,
+    "youtube_download_lead_minutes": 5,
+    "youtube_cache_dir": "",         # where downloads go ("" = the data folder's cache/youtube)
     "youtube_cache_gb": 10,          # ...in a folder no bigger than this
     "media_access": "stream",        # "stream" = pull from Jellyfin over HTTP, "direct" = read files from disk
     "path_mappings": [],             # [{"from": "/media", "to": "D:\\Media"}] for direct mode
@@ -297,6 +306,9 @@ class Store:
             if self.path.exists():
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
                 self._settings = deep_merge(DEFAULT_SETTINGS, raw.get("settings", {}))
+                if "youtube_download_mode" not in raw.get("settings", {}) and \
+                        raw.get("settings", {}).get("youtube_download_next") is False:
+                    self._settings["youtube_download_mode"] = "off"      # downloading was turned off: it stays off
                 self._channels = [deep_merge(CHANNEL_DEFAULT, c) for c in raw.get("channels", [])]
                 raw_wx = {c.get("id"): (c.get("weather") or {}) for c in raw.get("channels", [])}
                 for c in self._channels:         # weather channels from before "Future radar": add that screen once

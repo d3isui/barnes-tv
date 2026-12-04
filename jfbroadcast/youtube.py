@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -503,9 +504,65 @@ UNUSED_KEEP = 4 * 3600         # one downloaded for a video that never played
 VIDEO_EXTS = (".mkv", ".mp4", ".webm")
 
 
-def cache_dir():
+def default_cache_dir():
     d = _state.get("data_dir")
     return (Path(d) / "cache" / "youtube") if d else None
+
+
+def cache_dir():
+    """Where downloads go: Settings → YouTube → Download folder, or the data folder's cache/youtube."""
+    custom = str((_state["settings"]() or {}).get("youtube_cache_dir") or "").strip()
+    if custom:
+        return Path(os.path.expandvars(os.path.expanduser(custom)))
+    return default_cache_dir()
+
+
+def check_folder(path):
+    """None if downloads can go in this folder (it's made if needed), else what's wrong, in words."""
+    path = str(path or "").strip()
+    if not path:
+        return None
+    p = Path(os.path.expandvars(os.path.expanduser(path)))
+    if not p.is_absolute():
+        return f"“{path}” isn't a full path. Write the whole path, like D:\\YouTube or /mnt/ssd/youtube."
+    try:
+        p.mkdir(parents=True, exist_ok=True)
+        t = p / f".bumperline-write-test-{os.getpid()}"
+        t.write_bytes(b"ok")
+        t.unlink()
+    except OSError as e:
+        return f"Can't write to “{path}”: {e.strerror or e}"
+    return None
+
+
+OUR_FILE = re.compile(r"^[A-Za-z0-9_-]{11}-\d{3,4}\.")      # {video id}-{height}.mkv and its partial files
+
+
+def sweep_folder(path):
+    """Remove this app's downloads from a folder that isn't the download folder any more (only files named like
+    ours: anything else in it is left alone)."""
+    p = Path(os.path.expandvars(os.path.expanduser(str(path)))) if path else default_cache_dir()
+    n = 0
+    if p and p.is_dir() and p != cache_dir():
+        for f in p.iterdir():
+            if f.is_file() and OUR_FILE.match(f.name):
+                try:
+                    f.unlink()
+                    n += 1
+                except OSError:
+                    pass
+    if n:
+        log.info("removed %d downloaded YouTube files from the old download folder %s", n, p)
+    return n
+
+
+def download_mode(st=None):
+    """"watching" (the default), "ahead" (the old way) or "off"."""
+    st = st or (_state["settings"]() or {})
+    m = st.get("youtube_download_mode")
+    if m not in ("watching", "ahead", "off"):
+        m = "watching" if st.get("youtube_download_next", True) else "off"
+    return m
 
 
 def _final_name(vid, height):
@@ -528,16 +585,40 @@ def downloaded(item_or_id, height=720, mark_used=True):
     return None
 
 
+def downloading(item_or_id):
+    """Is this video being downloaded now (or waiting to be)?"""
+    vid = video_id(item_or_id) if is_youtube(item_or_id) else str(item_or_id)
+    with _dl_lock:
+        return (_dl["running"] or {}).get("vid") == vid or any(q["vid"] == vid for q in _dl["queue"])
+
+
+def touch(path):
+    """A downloaded file is playing: keep it (cleanup never removes one used in the last 10 minutes)."""
+    with _dl_lock:
+        _dl["meta"].setdefault(str(path), {})["used"] = time.time()
+
+
+def discard(path):
+    """A downloaded copy that wouldn't play: delete it (the video streams instead, and can be downloaded again)."""
+    try:
+        Path(path).unlink()
+        log.info("removed the downloaded YouTube video %s (it wouldn't play)", Path(path).name)
+    except OSError:
+        pass
+    with _dl_lock:
+        _dl["meta"].pop(str(path), None)
+
+
 def _cache_bytes():
     d = cache_dir()
     return sum(p.stat().st_size for p in d.iterdir() if p.is_file()) if d and d.is_dir() else 0
 
 
-def want_download(item, height, ffmpeg, duration=None):
+def want_download(item, height, ffmpeg, duration=None, first=False, why=""):
     """Start downloading this video in the background (one at a time), unless it's already here or on its way, or
-    downloading is turned off."""
+    downloading is turned off. first: ahead of anything waiting (the video that's on now)."""
     st = _state["settings"]() or {}
-    if not is_youtube(item) or not st.get("youtube_download_next", True) or not ffmpeg:
+    if not is_youtube(item) or download_mode(st) == "off" or not ffmpeg:
         return
     vid = video_id(item)
     if downloaded(vid, height, mark_used=False):
@@ -553,9 +634,15 @@ def want_download(item, height, ffmpeg, duration=None):
             return                          # it failed lately: don't hammer YouTube
         if (_dl["running"] or {}).get("vid") == vid or any(q["vid"] == vid for q in _dl["queue"]):
             return
-        _dl["queue"].append({"vid": vid, "h": int(height), "ffmpeg": ffmpeg, "dur": dur, "limit": limit,
-                             "title": item.get("title") or vid})
-        del _dl["queue"][:-4]               # only the next few matter
+        job = {"vid": vid, "h": int(height), "ffmpeg": ffmpeg, "dur": dur, "limit": limit,
+               "title": item.get("title") or vid}
+        if first:
+            _dl["queue"].insert(0, job)
+        else:
+            _dl["queue"].append(job)
+        del _dl["queue"][4:]                # only the next few matter
+        if why:
+            log.info("downloading %s (%s)", job["title"], why)
         if _dl["running"] is None:
             _dl["running"] = {"vid": None}
             threading.Thread(target=_download_worker, daemon=True, name="yt-download").start()
@@ -631,6 +718,8 @@ def cleanup(make_room=None):
     now = time.time()
     st = _state["settings"]() or {}
     limit = make_room or float(st.get("youtube_cache_gb") or 10) * 1e9
+    if not make_room and str(st.get("youtube_cache_dir") or "").strip():
+        sweep_folder(None)                          # moved to its own folder: nothing stays in the old one
     with _dl_lock:
         busy = (_dl["running"] or {}).get("vid")
         meta = {k: dict(v) for k, v in _dl["meta"].items()}
@@ -673,7 +762,14 @@ def cleanup(make_room=None):
 def download_status():
     with _dl_lock:
         run = _dl["running"] or {}
-        return {"downloading": run.get("title"), "queued": len(_dl["queue"]), "folder_mb": round(_cache_bytes() / 1e6)}
+        out = {"downloading": run.get("title"), "queued": len(_dl["queue"]), "mode": download_mode()}
+    try:
+        out["folder_mb"] = round(_cache_bytes() / 1e6)
+        out["folder"] = str(cache_dir() or "")
+        out["free_gb"] = round(shutil.disk_usage(cache_dir()).free / 1e9, 1) if cache_dir() and cache_dir().is_dir() else None
+    except OSError as e:
+        out["folder_error"] = str(e)
+    return out
 
 
 def thumbnail_bytes(item_id, h):

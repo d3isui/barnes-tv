@@ -314,6 +314,7 @@ class Play:
     def __init__(self, proc, entry, offset, duration, ts, kind):
         self.proc, self.entry, self.offset, self.duration, self.ts, self.kind = proc, entry, offset, duration, ts, kind
         self.next_at = entry["s"] + entry["d"]          # schedule time of the entry that follows this one
+        self.local = None                               # a YouTube video playing from its downloaded copy (path)
 
     def media_elapsed(self, now=None):
         return ((now or time.time()) - self.proc.first_byte) if self.proc.first_byte else 0.0
@@ -820,11 +821,13 @@ class ChannelSession(BaseSession):
 
     def _source(self, item, info):
         """(media address, HTTP headers, separate audio address or None, its headers)"""
+        self._src_local = None
         if youtube.is_youtube(item):
             H = self.app.builder().H
             f = youtube.downloaded(item, H)
             if f:
-                self.logf(f"YouTube: playing {item.get('title')} from the copy downloaded ahead")
+                self.logf(f"YouTube: playing {item.get('title')} from the downloaded copy")
+                self._src_local = str(f)
                 return str(f), None, None, None
             attempt = self._yt_tries.get(item["id"], 0)
             r = youtube.resolve(item, H, attempt=attempt)
@@ -891,11 +894,68 @@ class ChannelSession(BaseSession):
             return "the connection to YouTube dropped"
         return (list(play.proc.errors)[-1:] or ["it stopped early"])[0][:160]
 
-    def _download_ahead(self, cur):
-        """Someone's watching: download the channel's next YouTube video (what's on next, and the next show after
-        any ads) while this one plays, so it plays from this server's disk."""
+    def _yt_downloads(self, cur, now):
+        """YouTube downloads the default way ("watching"): a video streams at first; once someone has watched it for
+        a while (Settings → YouTube, 10 minutes), the rest is downloaded and playback moves to the copy on disk as soon
+        as it's there. While someone is still watching, the next YouTube video is downloaded a few minutes before it
+        airs. Nobody watching, or only flicking past: nothing is downloaded. Returns True to switch to a finished
+        download now."""
+        if self.broadcast.count == 0:
+            self._watch_since = None
+            return False
+        if getattr(self, "_watch_since", None) is None:
+            self._watch_since = now
+        if now - getattr(self, "_yt_check", 0) < 3:
+            return False
+        self._yt_check = now
+        if cur.local and now - getattr(cur, "touched", 0) > 60:     # playing from disk: keep it from being cleaned up
+            cur.touched = now
+            youtube.touch(cur.local)
         st = self.app.store.settings
-        if not st.get("youtube_download_next", True):
+        mode = youtube.download_mode(st)
+        e = cur.entry or {}
+        item = e.get("i") or {}
+        H = self.app.builder().H
+        if youtube.is_youtube(item) and cur.kind in ("program", "filler") and not cur.local:
+            pos = float(e.get("o") or 0) + cur.offset + cur.media_elapsed(now)
+            left = float(item.get("duration") or 0) - pos
+            if youtube.downloaded(item, H, mark_used=False):
+                if cur.duration - cur.media_elapsed(now) > 30:
+                    self.logf(f"YouTube: {item.get('title')} is downloaded now; switching to the copy on disk")
+                    return True
+            elif mode == "watching" and left > 180 and not youtube.downloading(item):
+                seen = getattr(self, "_yt_seen", None)
+                if not seen or seen[0] != item.get("id"):
+                    seen = self._yt_seen = (item.get("id"), now)
+                after = max(0.0, float(st.get("youtube_download_after_minutes") or 0)) * 60
+                watched = now - max(seen[1], self._watch_since)
+                if watched >= after:
+                    youtube.want_download(item, H, self.app.ffmpeg_path(), item.get("duration"), first=True,
+                                          why=f"watched for {watched / 60:.0f} min on channel {self.ch.get('number')}")
+                    self.logf(f"YouTube: someone has watched {item.get('title')} for {watched / 60:.0f} min; downloading "
+                              f"the rest to play it from disk")
+        if mode == "watching" and now - self._watch_since >= 120:
+            # the next YouTube video(s), a few minutes before they air
+            lead = max(0.0, float(st.get("youtube_download_lead_minutes") or 0)) * 60
+            if getattr(cur, "yt_next", None) is None:
+                cands = [cur.upcoming] if getattr(cur, "upcoming", None) else []
+                try:
+                    cands.append(self.app.sched.next_program(self._channel(), cur.next_at))
+                except Exception:
+                    pass
+                cur.yt_next = [x for x in cands if x and youtube.is_youtube(x.get("i") or {})]
+            for x in cur.yt_next:
+                if x["s"] - now <= lead and not youtube.downloaded(x["i"], H, mark_used=False):
+                    youtube.want_download(x["i"], H, self.app.ffmpeg_path(), x["i"].get("duration"),
+                                          why=f"airs in {max(0, x['s'] - now) / 60:.0f} min on channel {self.ch.get('number')}, "
+                                              f"which someone is watching")
+        return False
+
+    def _download_ahead(self, cur):
+        """The old way ("ahead"): as soon as anyone tunes in, download the channel's next YouTube video (what's on
+        next, and the next show after any ads) while this one plays, so it plays from this server's disk."""
+        st = self.app.store.settings
+        if youtube.download_mode(st) != "ahead":
             return
         H = self.app.builder().H
         cands = [(cur.upcoming or {}).get("i")]
@@ -1037,6 +1097,8 @@ class ChannelSession(BaseSession):
         self.logf(f"start {label} offset={offset:.1f}s dur={duration:.1f}s ts={ts:.1f}")
         play = Play(Proc(cmd, self.logf, label), entry, offset, duration, ts, kind)
         play.subs = bool(locals().get("sub"))
+        play.local = getattr(self, "_src_local", None) if kind in ("program", "filler", "commercial", "bumper") else None
+        self._src_local = None
         return play
 
     def _entry_after(self, ch, t):
@@ -1146,7 +1208,7 @@ class ChannelSession(BaseSession):
         if waiting and now - waiting > self.STALL_SECONDS and cur.proc.proc.poll() is None:
             return f"nothing came from the source for {int(now - waiting)} s"
         slow = getattr(self, "_slow_windows", 0)
-        if slow >= self.SLOW_WINDOWS and youtube.is_youtube(e["i"]) and self._slow_retried != cur:
+        if slow >= self.SLOW_WINDOWS and youtube.is_youtube(e["i"]) and not cur.local and self._slow_retried != cur:
             # once per play: if it's just as slow after a fresh lookup, it's the encoder or the connection here
             self._slow_retried = None
             return f"the video only arrived at {self.speed:.2f}x real time for {slow * 20} s"
@@ -1220,6 +1282,9 @@ class ChannelSession(BaseSession):
                         self._download_ahead(cur)
                     if cur.media_elapsed(now) >= cur.duration - self._lat(cur.upcoming) - 0.5:
                         nxt = self._start_synced(cur.upcoming, cur.ts + cur.duration + GUARD)
+                if cur.proc.first_byte and nxt is None and self._yt_downloads(cur, now):
+                    self.reload_evt.set()                # its download finished: carry on from the copy on disk
+                    continue
                 stalled = self._stalled(cur, now)
                 if stalled:
                     # the source stopped sending (or crawls): start what's on again from where the schedule is now,
@@ -1273,6 +1338,9 @@ class ChannelSession(BaseSession):
                         cur.next_at = end
                         continue
                     item = (cur.entry or {}).get("i") or {}
+                    if failed and cur.local:
+                        self.logf(f"YouTube: the downloaded copy of {item.get('title')} wouldn't play; streaming it instead")
+                        youtube.discard(cur.local)
                     if failed and cur.kind == "program" and youtube.is_youtube(item):
                         why = self._yt_failure(cur)
                         tries = self._yt_tries.get(item["id"], 0)

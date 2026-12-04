@@ -631,6 +631,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, str(e))
             if patch.get("lock_enabled") and not store.settings.get("lock_code_hash"):
                 return self.error(400, "Choose a lock code before turning the channel lock on")
+            if "youtube_cache_dir" in patch:
+                from . import youtube
+                patch["youtube_cache_dir"] = str(patch["youtube_cache_dir"] or "").strip()
+                bad = youtube.check_folder(patch["youtube_cache_dir"])
+                if bad:
+                    return self.error(400, "YouTube download folder: " + bad)
+                was = store.settings.get("youtube_cache_dir") or ""
+                if patch["youtube_cache_dir"] != was:      # the old folder's downloads aren't needed any more
+                    threading.Timer(2, youtube.sweep_folder, args=(was or None,)).start()
             old = store.settings
             store.update_settings(patch)
             if any(old.get(k) != store.settings.get(k) for k in ("station_name", "station_short", "brand_color", "brand_recolor")):
