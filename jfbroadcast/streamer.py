@@ -933,10 +933,9 @@ class ChannelSession(BaseSession):
                 after = max(0.0, float(st.get("youtube_download_after_minutes") or 0)) * 60
                 watched = now - max(seen[1], self._watch_since)
                 if watched >= after:
-                    youtube.want_download(item, H, self.app.ffmpeg_path(), item.get("duration"), first=True,
-                                          why=f"watched for {watched / 60:.0f} min on channel {self.ch.get('number')}")
-                    self.logf(f"YouTube: someone has watched {item.get('title')} for {watched / 60:.0f} min; downloading "
-                              f"the rest to play it from disk")
+                    got = youtube.want_download(item, H, self.app.ffmpeg_path(), item.get("duration"), first=True,
+                                                why=f"watched for {watched / 60:.0f} min on channel {self.ch.get('number')}")
+                    self._yt_say(item, got, f"someone has watched it for {watched / 60:.0f} min")
         if mode == "watching" and now - self._watch_since >= 120:
             # the next YouTube video(s), a few minutes before they air
             lead = max(0.0, float(st.get("youtube_download_lead_minutes") or 0)) * 60
@@ -948,11 +947,38 @@ class ChannelSession(BaseSession):
                     pass
                 cur.yt_next = [x for x in cands if x and youtube.is_youtube(x.get("i") or {})]
             for x in cur.yt_next:
-                if x["s"] - now <= lead and not youtube.downloaded(x["i"], H, mark_used=False):
-                    youtube.want_download(x["i"], H, self.app.ffmpeg_path(), x["i"].get("duration"),
-                                          why=f"airs in {max(0, x['s'] - now) / 60:.0f} min on channel {self.ch.get('number')}, "
-                                              f"which someone is watching")
+                if x["s"] - now <= lead and not youtube.downloaded(x["i"], H, mark_used=False) and \
+                        not youtube.downloading(x["i"]):
+                    got = youtube.want_download(x["i"], H, self.app.ffmpeg_path(), x["i"].get("duration"),
+                                                why=f"airs in {max(0, x['s'] - now) / 60:.0f} min on channel "
+                                                    f"{self.ch.get('number')}, which someone is watching")
+                    self._yt_say(x["i"], got, f"it airs in {max(0, x['s'] - now) / 60:.0f} min")
         return False
+
+    def _yt_say(self, item, got, because):
+        """The channel log line for a download request: once per video and outcome (it's asked every few seconds)."""
+        said = self.__dict__.setdefault("_yt_said", {})
+        key = (item.get("id"), got)
+        if got in ("here", "busy", "off") or key in said:
+            return
+        if len(said) > 200:
+            said.clear()
+        said[key] = True
+        st = self.app.store.settings
+        t = item.get("title")
+        if got == "queued":
+            self.logf(f"YouTube: downloading {t} to play it from disk ({because})")
+        elif got == "too_big":
+            gb = youtube.estimate_gb(item.get("duration"), self.app.builder().H)
+            self.logf(f"YouTube: {t} is too long to download with a {st.get('youtube_cache_gb', 10)} GB download folder "
+                      f"(about {gb:.1f} GB); it keeps streaming. A bigger size limit (Settings → YouTube) lets long "
+                      f"videos download")
+        elif got == "full":
+            self.logf(f"YouTube: not downloading {t} yet: the download folder is full of videos still in use; "
+                      f"trying again in a few minutes")
+        elif got == "failed":
+            self.logf(f"YouTube: downloading {t} failed a moment ago (the server log has why); it keeps streaming "
+                      f"and tries again in half an hour")
 
     def _download_ahead(self, cur):
         """The old way ("ahead"): as soon as anyone tunes in, download the channel's next YouTube video (what's on

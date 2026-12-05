@@ -497,7 +497,7 @@ def refresh_stream(vid, fmt, attempt):
 # On a channel someone is watching, the next YouTube video is downloaded while the current one plays; it then plays
 # from this server's disk (no address to be refused). Files go once they've played (or weren't needed), and the folder
 # never grows past the size set in Settings -> YouTube.
-_dl = {"queue": [], "running": None, "meta": {}, "failed": {}}
+_dl = {"queue": [], "running": None, "meta": {}, "failed": {}, "why": {}}
 _dl_lock = threading.Lock()
 KEEP_AFTER = 2 * 3600          # a file is kept this long after it was last needed (more for long videos)
 UNUSED_KEEP = 4 * 3600         # one downloaded for a video that never played
@@ -614,38 +614,53 @@ def _cache_bytes():
     return sum(p.stat().st_size for p in d.iterdir() if p.is_file()) if d and d.is_dir() else 0
 
 
+GB_PER_HOUR = ((360, 0.3), (480, 0.4), (720, 0.7), (1080, 1.4), (1440, 3.0), (2160, 6.0))   # H.264 + AAC, roughly
+
+
+def estimate_gb(duration, height):
+    """About how big a download of this video at this height will be."""
+    rate = next((r for h, r in GB_PER_HOUR if height <= h), GB_PER_HOUR[-1][1])
+    return float(duration or 0) / 3600 * rate
+
+
 def want_download(item, height, ffmpeg, duration=None, first=False, why=""):
     """Start downloading this video in the background (one at a time), unless it's already here or on its way, or
-    downloading is turned off. first: ahead of anything waiting (the video that's on now)."""
+    downloading is turned off. first: ahead of anything waiting (the video that's on now).
+    Returns "queued", "here" (downloaded or on its way), "busy" (several others waiting), or why it won't: "off", "too_big" (more than half the
+    download folder's size limit), "failed" (it failed in the last half hour) or "full" (the folder is full of
+    videos still in use)."""
     st = _state["settings"]() or {}
     if not is_youtube(item) or download_mode(st) == "off" or not ffmpeg:
-        return
+        return "off"
     vid = video_id(item)
     if downloaded(vid, height, mark_used=False):
-        return
+        return "here"
     import shutil
     ffmpeg = shutil.which(str(ffmpeg)) or str(ffmpeg)      # yt-dlp wants a path, not just a name
     limit = float(st.get("youtube_cache_gb") or 10) * 1e9
     dur = float(duration or item.get("duration") or 0)
-    if dur > 4 * 3600:
-        return                              # a very long video: stream it
+    if estimate_gb(dur, height) * 1e9 > limit * 0.5:
+        return "too_big"                    # it would push everything else out of the folder: stream it
     with _dl_lock:
         if time.time() - _dl["failed"].get(vid, 0) < 1800:
-            return                          # it failed lately: don't hammer YouTube
+            return _dl["why"].get(vid, "failed")       # don't hammer YouTube (or a full disk)
         if (_dl["running"] or {}).get("vid") == vid or any(q["vid"] == vid for q in _dl["queue"]):
-            return
+            return "here"
         job = {"vid": vid, "h": int(height), "ffmpeg": ffmpeg, "dur": dur, "limit": limit,
                "title": item.get("title") or vid}
         if first:
             _dl["queue"].insert(0, job)
+            del _dl["queue"][4:]            # only the next few matter (the ones dropped are asked for again)
+        elif len(_dl["queue"]) >= 4:
+            return "busy"                   # plenty waiting already: ask again later
         else:
             _dl["queue"].append(job)
-        del _dl["queue"][4:]                # only the next few matter
         if why:
             log.info("downloading %s (%s)", job["title"], why)
         if _dl["running"] is None:
             _dl["running"] = {"vid": None}
             threading.Thread(target=_download_worker, daemon=True, name="yt-download").start()
+    return "queued"
 
 
 def _download_worker():
@@ -662,6 +677,7 @@ def _download_worker():
             log.warning("downloading YouTube video %s failed: %s", job["vid"], e)
             with _dl_lock:
                 _dl["failed"][job["vid"]] = time.time()
+                _dl["why"][job["vid"]] = "failed"
         cleanup()
 
 
@@ -673,7 +689,10 @@ def _download(job):
         return
     cleanup(make_room=job["limit"] * 0.85)
     if _cache_bytes() > job["limit"] * 0.85:
-        log.info("not downloading %s ahead: the YouTube download folder is full", job["title"])
+        log.info("not downloading %s: the YouTube download folder is full of videos still in use", job["title"])
+        with _dl_lock:
+            _dl["failed"][vid] = time.time() - 1200        # try again in 10 minutes
+            _dl["why"][vid] = "full"
         return
     base = _final_name(vid, h)
     args = ["--no-playlist", "-f", FORMAT.format(h=h), "--merge-output-format", "mkv", "--remux-video", "mkv",

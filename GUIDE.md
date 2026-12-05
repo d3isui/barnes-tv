@@ -858,7 +858,8 @@ that from skipping videos, all on by default under **Settings → YouTube → Sm
   there before saving; after a change, the old folder's downloads are removed (only this app's own files, named like
   `dQw4w9WgXcQ-720.mkv`; anything else in that folder stays). Downloads are removed a couple of hours after they've
   played (or after four hours if they weren't needed), never while one is playing, and the folder never grows past
-  the **Download folder size limit** (10 GB by default). Videos over four hours always stream.
+  the **Download folder size limit** (10 GB by default). A video that would take more than half the limit streams
+  instead (with 10 GB, about 7 hours at 720p); the channel's log says so once, and a bigger limit lets it download.
 
   A video playing from disk isn't restarted for being slow: that's this computer's encoder or drive, not YouTube,
   and starting it again only makes it worse. If a downloaded copy won't play at all, it's deleted and the video
